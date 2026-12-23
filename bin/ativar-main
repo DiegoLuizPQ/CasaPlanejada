@@ -1,0 +1,198 @@
+#!/bin/bash
+# Transição única dos clones da VM goootech-clientes. Não executa migrações.
+set +x
+set -Eeuo pipefail
+umask 077
+export HOME=/home/goootech GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
+export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
+web=$HOME/web/casaplanejada.goootech.net
+app=$web/private/casaplanejada
+site=$web/public_html
+q=$HOME/web/quati.goootech.net/public_html
+release=66b4efd8231614a6e1f201bf493329b349d5ef21
+merged=72c28bb8f02c977e920c0796876d1b4f85e71e5e
+quati=0834cf679cb9de3f42c3a5b64d2be5be7aea1cb4
+qtree=2ce7689cf54ada838d0e8372a9e3913458980cba
+ctree=5eb7f9c3eea679360546099c6b5fca2e97062a30
+stop() { echo "INTERROMPIDO | $*" >&2; exit 1; }
+trap 'echo "Falha na linha $LINENO" >&2' ERR
+[[ $(id -un) == goootech && $# == 0 ]] || stop 'Use goootech sem argumentos.'
+script=$(realpath "$0")
+cd "$app"
+[[ $(pwd -P) == "$app" && $(realpath "$q") == "$q" && $(realpath "$site") == "$site" &&
+   ! -L $web/private/.casa-install.lock ]] || stop 'Caminhos inesperados.'
+exec 9>>"$web/private/.casa-install.lock"
+flock -n 9 || stop 'Outro instalador ativo.'
+gitq() { git -C "$q" "$@"; }
+check_repo() {
+    local dir=$1 name=$2 op
+    [[ $(git -C "$dir" rev-parse --show-toplevel) == "$dir" && -d $dir/.git && ! -L $dir/.git ]] || stop "Clone inválido em $name."
+    case "$(git -C "$dir" remote get-url origin)" in
+        "git@github.com:DiegoLuizPQ/$name.git"|"ssh://git@ssh.github.com:443/DiegoLuizPQ/$name.git") ;;
+        *) stop "Origem SSH divergente em $name." ;;
+    esac
+    git -C "$dir" diff --quiet && git -C "$dir" diff --cached --quiet || stop "Alterações locais em $name."
+    for op in rebase-apply rebase-merge MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD sequencer index.lock; do
+        [[ ! -e $dir/.git/$op ]] || stop "Operação Git pendente em $name."
+    done
+}
+check_repo "$app" CasaPlanejada
+check_repo "$q" Quati
+# FETCH_HEAD foi conferido pelo operador. Este commit só pode acrescentar este próprio arquivo.
+casa=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+[[ $(git rev-parse "$casa^") == "$merged" && $(git rev-parse "$merged^{tree}") == "$ctree" &&
+   $(git diff --name-status "$merged" "$casa") == $'A\tbin/ativar-main' ]] || stop 'Destino CasaPlanejada não reconhecido.'
+git cat-file blob "$casa:bin/ativar-main" | cmp -s - "$script" || stop 'Script diferente do commit conferido.'
+oldC=$(git rev-parse HEAD)
+oldQ=$(gitq rev-parse HEAD)
+branchC=$(git branch --show-current)
+branchQ=$(gitq branch --show-current)
+echo "ORIGEM | CasaPlanejada $oldC | Quati $oldQ"
+[[ $oldC == "$release" || $oldC == "$casa" ]] || stop 'Confirme primeiro a instalação MariaDB 1.2.0. Não execute migração por cima de dados.'
+[[ $oldQ == 3f23f15* || $oldQ == "$quati" ]] || stop 'Revisão inicial inesperada do Quati.'
+[[ $branchC != main || $oldC == "$casa" ]] && [[ $branchQ != main || $oldQ == "$quati" ]] || stop 'main já ativa em revisão diferente.'
+if [[ $oldC == "$release" && ( -e bin/ativar-main || -L bin/ativar-main ) ]]; then stop 'Colisão no publicador.'; fi
+fetch_target() {
+    local dir=$1 to=$2 name=$3 prev
+    git -C "$dir" fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main
+    [[ $(git -C "$dir" rev-parse refs/remotes/origin/main) == "$to" ]] || stop "main remota mudou em $name."
+    if git -C "$dir" show-ref --verify --quiet refs/heads/main; then
+        prev=$(git -C "$dir" rev-parse refs/heads/main)
+        git -C "$dir" merge-base --is-ancestor "$prev" "$to" || stop "main local divergente em $name."
+        if [[ $prev != "$to" ]] && git -C "$dir" worktree list --porcelain | grep -Fx 'branch refs/heads/main' >/dev/null; then
+            stop "main ocupada em $name."
+        fi
+    fi
+    echo "DESTINO_OK | $name $to"
+}
+fetch_target "$app" "$casa" CasaPlanejada
+fetch_target "$q" "$quati" Quati
+[[ $(gitq rev-parse "$quati^{tree}") == "$qtree" ]] || stop 'Árvore do Quati divergente.'
+# O commit local do Quati contém cherry-picks. Nenhuma diferença de execução é permitida.
+gitq diff --quiet "$oldQ" "$quati" -- . ':(exclude).github/**' ':(exclude)tests/**' ':(exclude)docs/**' ':(exclude)README.md' ||
+    stop 'Arquivos de execução do Quati divergentes. Nenhuma troca autorizada.'
+gitq merge-base --is-ancestor 8b35a1f5fbe1cb04aabe44aae24d146b4eaf1175 "$quati"
+gitq merge-base --is-ancestor 122dc70bae67889cf3e91b9decbb7ab60aabdd04 "$quati"
+git merge-base --is-ancestor "$release" "$casa"
+echo ARVORES_OK
+
+validate() {
+    local file module runtime
+    [[ $(cat VERSION.txt) == 1.2.0 && -d var && ! -L var && -f var/mariadb.ready && ! -L var/mariadb.ready &&
+       ! -e var/projects.sqlite && ! -L var/projects.sqlite ]] || stop 'Estado MariaDB inválido.'
+    for file in var/database.json var/config.json var/client.json; do
+        [[ -O $file && -f $file && ! -L $file && $(stat -c %a "$file") == 600 ]] || stop 'Confira arquivos privados.'
+    done
+    for file in index.php estado.php entrar.php foto.php sair.php oidc/callback.php; do
+        [[ -f $site/$file && $(realpath "$site/$file") == "$site/$file" ]] &&
+            printf "<?php\nrequire '%s/public/%s';\n" "$app" "$file" | cmp -s - "$site/$file" || stop "Entrada Hestia divergente em $file."
+    done
+    php bin/projetos.php
+    php -r '
+        require "app/Database.php";
+        try {
+            $db=Database::connect();
+            exit($db->query("SELECT DATABASE(),CURRENT_USER()")->fetch(PDO::FETCH_NUM) === ["goootech_casaplanejada","goootech_casaweb@localhost"] ? 0 : 1);
+        } catch (Throwable $e) { exit(1); }' || stop 'Banco ou conta local divergente.'
+    for module in Continuity.php Controller/CancellationMfa.php; do
+        runtime=$q/oidc/vendor/simplesamlphp/simplesamlphp/modules/quati/src/$module
+        [[ -f $runtime && $(realpath "$runtime") == "$runtime" ]] &&
+            gitq cat-file blob "$quati:oidc/modules/quati/src/$module" | cmp -s - "$runtime" ||
+            stop "Módulo instalado divergente em $module."
+    done
+    (
+        cd "$q"
+        php bin/check-oidc-trust
+        php bin/oidc-continuity --check | php -r '
+            $r=json_decode(stream_get_contents(STDIN),true);
+            exit(($r["enabled"]??false)===true && ($r["schema_ready"]??false)===true ? 0 : 1);'
+        php -r '
+            require "oidc/vendor/autoload.php";
+            require "vendor/autoload.php";
+            require "config/environment.php";
+            exit(class_exists("OTPHP\\TOTP") && App\Service\OidcContinuityPolicy::idle()===3600 &&
+                App\Service\OidcEntryPolicy::allowed("/quati/cancellation-mfa","POST",[],[]) &&
+                !App\Service\OidcEntryPolicy::allowed("/quati/cancellation-mfa","GET",[],[]) ? 0 : 1);'
+    )
+    php bin/conferir-registro.php "$q" --require-session
+    php bin/verificar.php
+    php bin/testar-site.php
+    echo 'VALIDACAO_OK | MariaDB, HTTPS, recursos, OIDC, foto, sessão 3600 s e módulos do Quati'
+}
+validate
+backup=$(mktemp -d "$web/private/main-before.XXXXXXXX")
+ref=backup/${backup##*/}
+printf '%s\n' "$oldC" "$branchC" "$oldQ" "$branchQ" > "$backup/origem"
+for dir in "$app" "$q"; do
+    git -C "$dir" branch --no-track "$ref" HEAD
+    git -C "$dir" for-each-ref --format='%(refname) %(objectname)' refs/heads/main >> "$backup/origem"
+done
+echo "RESGUARDO | $backup | $ref"
+restore() {
+    local dir=$1 prev=$2 branch=$3 target=$4 head
+    head=$(git -C "$dir" rev-parse HEAD) || return 1
+    [[ $head == "$prev" || $head == "$target" ]] || return 1
+    if [[ -n $branch ]]; then
+        [[ $(git -C "$dir" rev-parse "refs/heads/$branch") == "$prev" ]] || return 1
+        git -C "$dir" switch -q --no-overwrite-ignore --no-guess "$branch" || return 1
+    else
+        git -C "$dir" switch -q --no-overwrite-ignore --detach "$prev" || return 1
+    fi
+    [[ $(git -C "$dir" rev-parse HEAD) == "$prev" && $(git -C "$dir" branch --show-current) == "$branch" ]]
+}
+rollback() {
+    local rc=$? ok=1
+    trap - EXIT ERR TERM INT
+    set +e
+    restore "$app" "$oldC" "$branchC" "$casa" || ok=0
+    restore "$q" "$oldQ" "$branchQ" "$quati" || ok=0
+    if [[ $ok == 1 ]]; then (set -e; validate); ok=$?; else ok=1; fi
+    if [[ $ok == 0 ]]; then
+        echo CHECKOUT_ANTERIOR_RESTAURADO
+    else
+        echo 'RECUPERACAO_NAO_CONFIRMADA | Conferir os dois clones.'
+    fi
+    exit "$rc"
+}
+activate() {
+    local dir=$1 old=$2 to=$3 prev
+    [[ $(git -C "$dir" rev-parse HEAD) == "$old" ]] || stop 'HEAD alterado durante a operação.'
+    if [[ $(git -C "$dir" branch --show-current) != main ]]; then
+        if git -C "$dir" show-ref --verify --quiet refs/heads/main; then
+            prev=$(git -C "$dir" rev-parse refs/heads/main)
+            git -C "$dir" merge-base --is-ancestor "$prev" "$to" || stop 'main local divergente.'
+            if [[ $prev != "$to" ]]; then
+                git -C "$dir" fetch -q --no-tags --no-write-fetch-head . "$to:refs/heads/main"
+            fi
+        else
+            git -C "$dir" branch --no-track main "$to"
+        fi
+        [[ $(git -C "$dir" rev-parse refs/heads/main) == "$to" ]] || stop 'main local mudou.'
+        git -C "$dir" switch -q --no-overwrite-ignore --no-guess main
+    fi
+    if ! git -C "$dir" config --get-all remote.origin.fetch | grep -Ex '\+?refs/heads/(main:refs/remotes/origin/main|\*:refs/remotes/origin/\*)' >/dev/null; then
+        git -C "$dir" remote set-branches --add origin main
+    fi
+    git -C "$dir" branch -q --set-upstream-to=origin/main main
+}
+check_repo "$app" CasaPlanejada
+check_repo "$q" Quati
+trap rollback EXIT
+trap 'exit 143' INT TERM
+activate "$q" "$oldQ" "$quati"
+activate "$app" "$oldC" "$casa"
+validate
+for dir in "$app" "$q"; do
+    expected=$casa
+    name=CasaPlanejada
+    if [[ $dir == "$q" ]]; then expected=$quati; name=Quati; fi
+    check_repo "$dir" "$name"
+    [[ $(git -C "$dir" branch --show-current) == main &&
+       $(git -C "$dir" rev-parse HEAD) == "$expected" &&
+       $(git -C "$dir" rev-parse '@{upstream}') == "$expected" &&
+       $(git -C "$dir" rev-parse --abbrev-ref '@{upstream}') == origin/main ]] || stop "Erro ao confirmar main em $name."
+    echo "MAIN_OK | $name $expected"
+done
+trap - EXIT TERM INT
+echo 'PUBLICACAO_CONFIRMADA'
+echo 'VALIDACAO_FINAL_OK'
