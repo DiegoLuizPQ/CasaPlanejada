@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 ini_set('display_errors', '0');
 const ROOT = __DIR__.'/..';
+require_once __DIR__.'/toasts.php';
 $version = trim(file_get_contents(ROOT.'/VERSION.txt'));
 if (!preg_match('/^\d+\.\d+\.\d+$/D', $version)) {
     http_response_code(503);
@@ -18,6 +19,14 @@ header("Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src
 
 function asset(string $file): string
 {
+    // No Hestia os recursos são publicados em outra raiz, antes da troca do PHP.
+    // Com public/ servido diretamente (desenvolvimento), use os arquivos do próprio clone.
+    if (in_array($file, ['site.css', 'site.js'], true)
+        && realpath($_SERVER['DOCUMENT_ROOT'] ?? '') !== realpath(ROOT.'/public')) {
+        $hash = hash_file('sha256', ROOT.'/public/assets/'.$file);
+        if ($hash === false) throw new RuntimeException('Recurso indisponível.');
+        return '/assets/site.'.$hash.'.'.pathinfo($file, PATHINFO_EXTENSION);
+    }
     return '/assets/'.$file.'?v='.VERSION;
 }
 
@@ -34,6 +43,12 @@ function redirect(string $url): never
 
 function sessionOpen(): void
 {
+    if (is_dir(ROOT.'/var/sessions') && session_save_path(ROOT.'/var/sessions') === false) {
+        throw new RuntimeException('Diretório de sessões indisponível');
+    }
+    ini_set('session.gc_maxlifetime', '3660');
+    ini_set('session.gc_probability', '1');
+    ini_set('session.gc_divisor', '100');
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
     ini_set('session.use_trans_sid', '0');
@@ -43,9 +58,10 @@ function sessionOpen(): void
     if (!session_start()) throw new RuntimeException('Falha de sessão');
 }
 
-function resetLogin(string $notice): void
+function resetLogin(string $notice, string $kind = 'error'): void
 {
-    $_SESSION = ['notice' => $notice];
+    $_SESSION = [];
+    flashToast($kind, $notice);
     session_regenerate_id(true);
 }
 
@@ -71,11 +87,18 @@ function loginError(Throwable $error, string $step): void
         : 'O acesso pelo Quati está indisponível agora. Tente novamente em instantes.');
 }
 
-function checkLogin(): bool
+function checkLogin(bool $force = false, bool $activity = false, bool $poll = false): bool
 {
     if (!isset($_SESSION['auth'])) return false;
+    if (isset($_SESSION['auth']['idle']) && $_SESSION['auth']['idle'] <= time()) {
+        resetLogin('Sua sessão expirou. Entre novamente pelo Quati.', 'warning');
+        return false;
+    }
+    // Um clique pode iniciar outra navegação enquanto o Quati gira a credencial.
+    // Conclua a gravação da sessão mesmo se o navegador já tiver cancelado o fetch.
+    ignore_user_abort(true);
     try {
-        quati()->validateProfile($_SESSION['auth']);
+        quati()->validateProfile($_SESSION['auth'], $force, $activity, $poll);
         return true;
     } catch (Throwable $error) {
         loginError($error, 'sessao');

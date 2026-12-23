@@ -1,3 +1,4 @@
+import {installFixture} from './database.mjs';
 // Teste local. Toda configuração, chave, sessão e identidade é temporária.
 import {strict as assert} from 'node:assert';
 import {spawn, execFileSync} from 'node:child_process';
@@ -23,33 +24,71 @@ try {
     const jwk = {...publicKey.export({format:'jwk'}),alg:'RS256',use:'sig',kid:'local'};
     const encode = v => Buffer.from(JSON.stringify(v)).toString('base64url');
     let mode = '', flow, tokens = 0;
+    let rotations = 0, signals = 0, refresh, deadline;
+    const epoch = () => Math.floor(Date.now()/1000);
+    const lifetime = () => ({token_type:'Bearer',expires_in:300,refresh_token:refresh,
+        session_expires_at:epoch()+43200,idle_deadline:deadline});
     provider = createServer({cert:read('cert'),key:read('key')},async (req,res)=>{
         res.setHeader('Content-Type','application/json');
         function send(value,status=200) {res.statusCode=status;res.end(JSON.stringify(value));}
         switch(req.url) {
         case '/oidc/module.php/oidc/.well-known/openid-configuration':
-            return send({issuer,authorization_endpoint:issuer+'/login',token_endpoint:issuer+'/token',
+            return send({issuer,scopes_supported:['goootech:session'],grant_types_supported:['refresh_token'],authorization_endpoint:issuer+'/login',token_endpoint:issuer+'/token',
                 jwks_uri:issuer+'/keys',userinfo_endpoint:issuer+'/me'});
+        case '/oidc/module.php/quati/avatar':
+            assert.equal(req.headers.authorization,'Bearer token.local');
+            if (mode==='missing') return send({},404);
+            if (mode==='old') return send({},403);
+            if (mode==='bad-type') return send({},200);
+            res.setHeader('Content-Type','image/jpeg');
+            if (mode==='large') return res.end(Buffer.alloc(1048577));
+            if (mode==='bad-image') return res.end('invalid');
+            return res.end(Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAGAAYABAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAP/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//2Q==','base64'));
         case '/keys': return send({keys:[jwk]});
         case '/token': {
             tokens++;
             let body = '';
             for await (const part of req) body += part;
             const form = Object.fromEntries(new URLSearchParams(body));
-            assert.equal(form.client_secret,config.secret);
+            assert.equal(form.client_secret,undefined);
+            assert.equal(req.headers.authorization,'Basic '+Buffer.from(config.client+':'+config.secret).toString('base64'));
             assert.equal(form.client_id,config.client);
+            if (form.grant_type === 'refresh_token') {
+                assert.equal(form.refresh_token,refresh);
+                rotations++;
+                if (mode==='invalid-refresh') return send({},400);
+                refresh = 'rotated-'+rotations;
+                return send({access_token:'token.local',...lifetime()});
+            }
             assert.equal(form.grant_type,'authorization_code');
             assert.equal(form.code,'ok');
             assert.equal(form.redirect_uri,flow.redirect_uri);
             assert.equal(createHash('sha256').update(form.code_verifier).digest('base64url'),flow.code_challenge);
             const now = Math.floor(Date.now()/1000);
             const claims = {iss:issuer,sub:'identidade',aud:config.client,iat:now,exp:now+300,nonce:flow.nonce};
+            claims.at_hash = createHash('sha256').update('token.local').digest().subarray(0,16).toString('base64url');
+            if (mode === 'at_hash') claims.at_hash = 'divergente';
             if (mode === 'expired') claims.exp = now-1;
             if (['nonce','iss','aud'].includes(mode)) claims[mode] = 'outro';
             const data = encode({alg:'RS256',kid:'local'})+'.'+encode(claims);
             const signature = sign('RSA-SHA256',Buffer.from(mode==='signature'?'outro':data),privateKey);
+            refresh = 'initial-secret';
+            deadline = epoch()+3600;
             return send({id_token:data+'.'+signature.toString('base64url'),access_token:'token.local',
-                token_type:'Bearer',expires_in:300});
+                ...lifetime()});
+        }
+        case '/oidc/module.php/quati/activity-challenge':
+        case '/oidc/module.php/quati/activity': {
+            let body = '';
+            for await (const part of req) body += part;
+            assert.equal(req.headers.authorization,'Basic '+Buffer.from(config.client+':'+config.secret).toString('base64'));
+            const form = new URLSearchParams(body);
+            assert.equal(form.get('access_token'),'token.local');
+            if (req.url.endsWith('-challenge')) return send({challenge:'f'.repeat(64)});
+            assert.equal(form.get('challenge'),'f'.repeat(64));
+            signals++;
+            deadline = epoch()+3600;
+            return send({idle_deadline:deadline});
         }
         case '/me':
             assert.equal(req.headers.authorization,'Bearer token.local');
@@ -71,6 +110,7 @@ try {
     server.stderr.resume();
     const origin = base.replace('http:','https:');
     php('bin/configurar.php',origin);
+    installFixture(dir,'--install');
     const config = JSON.parse(read('var/config.json'));
     write('var/config.json',JSON.stringify({...config,issuer}));
     assert.throws(()=>php('bin/configurar.php',origin));
@@ -93,7 +133,7 @@ try {
         assert.ok(start.next.startsWith(issuer+'/login?'), 'Descoberta local falhou');
         flow = Object.fromEntries(new URL(start.next).searchParams);
         assert.equal(flow.code_challenge_method,'S256');
-        assert.equal(flow.scope,'openid email profile');
+        assert.equal(flow.scope,'openid email profile goootech:avatar goootech:session');
         assert.equal(flow.redirect_uri,origin+'/oidc/callback.php');
         const original = cookie;
         const callback = '/oidc/callback.php?code=ok&state='+(fault==='state'?'erro':flow.state);
@@ -102,7 +142,7 @@ try {
         const page = (await get('/')).text;
         if (fault) {
             assert.doesNotMatch(page,/ana@example|name="csrf"/);
-            assert.match(page,/role="status"/);
+            toast(page,'error');
         } else {
             assert.match(page,/ana@example.test/);
             assert.match(page,/Ana &lt;Lima&gt;/);
@@ -110,7 +150,18 @@ try {
         }
         return {page,callback};
     }
+    function toast(html, kind, message) {
+        assert.ok(html.includes('class="toast" data-kind="'+kind+'"'));
+        const role = ['warning','error'].includes(kind) ? 'alert' : 'status';
+        assert.ok(html.includes('class="toast-text" role="'+role+'"'));
+        assert.ok(html.includes('aria-label="Fechar aviso"'));
+        assert.ok(!html.includes('wrap notice'));
+        if (message) assert.ok(html.includes(message));
+    }
     const initial = (await get('/')).text;
+    assert.ok(!initial.includes('class="toast"'));
+    assert.doesNotMatch(initial,/data-account-menu/);
+    assert.equal((await get('/foto.php')).status,401);
     const version = read('VERSION.txt').trim();
     for (const name of ['site.css','site.js','casa.webp','logo.svg','favicon.svg','manifest.php']) {
         assert.ok(initial.includes(name+'?v='+version));
@@ -118,26 +169,111 @@ try {
     assert.equal((await get('/sair.php')).status,403);
     await login('state');
     assert.equal(tokens,0);
-    for (const fault of ['nonce','aud','iss','expired','signature','sub','unverified']) await login(fault);
+    for (const fault of ['nonce','aud','iss','expired','signature','at_hash','sub','unverified']) await login(fault);
     console.log('OK · CSRF, state, nonce, destinatário, emissor, expiração, assinatura, perfil e e-mail');
     const {page,callback} = await login();
+    assert.match(page,/data-account-menu/);
+    assert.ok(page.includes('https://quati.goootech.net/conta?secao=perfil'));
+    assert.equal((await get('/foto.php?user=other')).status,400);
+    assert.equal((await get('/foto.php')).status,200);
+    for (mode of ['missing','old','bad-type','bad-image','large']) {
+        assert.equal((await get('/foto.php')).status,204);
+        assert.match((await get('/')).text,/data-account-menu/);
+    }
+    mode = '';
+    console.log('OK · menu, foto privada, ausência, permissão, tamanho e formato');
     const csrf = page.match(/name="csrf" value="([^"]+)"/)[1];
-    assert.equal((await get('/sair.php',{csrf:'errado'})).status,403);
+    const setAuth = args => php('-d','session.save_path='+dir,'-r',
+        'session_id($argv[1]); session_start(); foreach(json_decode($argv[2],true) as $k=>$v) $_SESSION["auth"][$k]=$v; session_write_close();',
+        cookie.split('=')[1],JSON.stringify(args));
+    assert.doesNotMatch(page,/initial-secret/);
+    assert.equal((await get('/estado.php',{csrf:'invalid'})).status,403);
+    setAuth({expires:epoch()-3240,idle:epoch()+60,refreshUntil:epoch()+60});
+    deadline = epoch()+60;
+    assert.ok(JSON.parse((await get('/estado.php')).text).login);
+    assert.equal(rotations,0);
+    assert.equal(signals,0);
+    const renewed = JSON.parse((await get('/estado.php',{csrf})).text);
+    assert.ok(renewed.remaining>=3598 && renewed.remaining<=3600);
+    assert.equal(rotations,1);
+    assert.equal(signals,1);
+    await get('/estado.php');
+    assert.equal(signals,1);
+    console.log('OK · retorno aos 59 min, rotação, CSRF e consulta passiva');
+    const create = {action:'create',name:'Casa <A>',description:'"Teste" & sol',csrf};
+    const invalid = await get('/',{...create,csrf:'invalid'});
+    assert.equal(invalid.status,403);
+    toast(invalid.text,'error','Sessão inválida');
+    assert.doesNotMatch(invalid.text,/ana@example|name="csrf"/);
+    assert.equal((await get('/',create)).next,'/');
+    const list = (await get('/')).text;
+    toast(list,'success','Projeto criado.');
+    assert.ok(!(await get('/')).text.includes('class="toast"'));
+    assert.match(list,/Casa &lt;A&gt;/);
+    assert.match(list,/&quot;Teste&quot; &amp; sol/);
+    const id = list.match(/data-id="([a-f0-9]{32})"/)[1];
+    const edit = {id,revision:'1',csrf,action:'edit',name:'Casa do campo'};
+    setAuth({sub:'outra'});
+    mode='sub';
+    assert.doesNotMatch((await get('/')).text,/Casa &lt;A&gt;/);
+    for (const action of ['edit','delete']) {
+        await get('/',{...edit,action});
+        toast((await get('/')).text,'warning','já foi excluído');
+    }
+    setAuth({sub:'identidade'});
+    mode='';
+    await get('/',edit);
+    const edited = (await get('/')).text;
+    assert.match(edited,/Casa do campo/);
+    toast(edited,'success','Projeto atualizado.');
+    await get('/',{...edit,action:'delete'});
+    toast((await get('/')).text,'warning','já foi excluído');
+    await get('/',{...edit,action:'delete',revision:'2'});
+    const removed = (await get('/')).text;
+    assert.match(removed,/Nenhum projeto ainda/);
+    toast(removed,'success','Projeto excluído.');
+    for (const name of ['  ','a'.repeat(101)]) {
+        await get('/',{...create,name});
+        const rejected = (await get('/')).text;
+        assert.match(rejected,/Nenhum projeto ainda/);
+        toast(rejected,'warning');
+    }
+    console.log('OK · CRUD, isolamento entre contas, concorrência, limites e escape HTML');
+    const forbidden = await get('/sair.php',{csrf:'errado'});
+    assert.equal(forbidden.status,403);
+    toast(forbidden.text,'error');
     assert.equal((await get('/sair.php',{csrf})).next,'/');
+    toast((await get('/')).text,'info','Você saiu do CasaPlanejada');
+    assert.ok(!(await get('/')).text.includes('class="toast"'));
+    console.log('OK · toasts de projeto, conflito, validação, erro e saída, sem repetição');
     const before = tokens;
     await get(callback);
     assert.equal(tokens,before);
     assert.doesNotMatch((await get('/')).text,/ana@example/);
     console.log('OK · Code + PKCE, perfil, rotação da sessão, saída e reuso do retorno');
-    for (const failure of ['revoked','unavailable','timeout']) {
+    for (const failure of ['revoked','unavailable','timeout','absolute','invalid-refresh']) {
         await login();
         mode = failure;
         const id = cookie.split('=')[1];
-        const key = failure==='timeout'?'expires':'checked';
+        if (failure==='invalid-refresh') {
+            setAuth({expires:epoch()-1});
+            assert.doesNotMatch((await get('/')).text,/ana@example/);
+            continue;
+        }
+        const key = failure==='timeout'?'idle':failure==='absolute'?'absolute':'checked';
         php('-d','session.save_path='+dir,'-r','session_id($argv[1]); session_start(); $_SESSION["auth"][$argv[2]]=0; session_write_close();',id,key);
         assert.equal(JSON.parse((await get('/estado.php')).text).login,'');
         assert.doesNotMatch((await get('/')).text,/ana@example/);
     }
+    const fresh = (await login()).page.match(/name="csrf" value="([^"]+)"/)[1];
+    setAuth({idle:epoch()});
+    assert.equal(JSON.parse((await get('/estado.php',{csrf:fresh})).text).login,'');
+    toast((await get('/')).text,'warning','Sua sessão expirou');
+    const fresh2 = (await login()).page.match(/name="csrf" value="([^"]+)"/)[1];
+    mode='revoked';
+    await get('/',{...create,csrf:fresh2});
+    assert.doesNotMatch((await get('/')).text,/ana@example/);
+    assert.match((await login()).page,/Nenhum projeto ainda/);
     write('VERSION.txt','99.0.1');
     assert.equal(JSON.parse((await get('/estado.php')).text).version,'99.0.1');
     assert.match((await get('/fontes.php')).text,/woff2\?v=99.0.1/);

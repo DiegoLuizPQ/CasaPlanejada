@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Primeira instalação no Hestia, como goootech. Nunca recebe segredos na linha de comando.
+set +x
+set -Eeuo pipefail
+umask 077
+export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
+domain=casaplanejada.goootech.net
+web=/home/goootech/web/$domain
+site=$web/public_html
+app=$web/private/casaplanejada
+quati=/home/goootech/web/quati.goootech.net/public_html
+branch=feature/quati-casaplanejada-sso
+target=122dc70bae67889cf3e91b9decbb7ab60aabdd04
+stop() { echo "INTERROMPIDO: $*" >&2; exit 1; }
+qgit() { git -C "$quati" "$@"; }
+test "$(id -un)" = goootech || stop 'Execute como goootech.'
+cd "$app"
+[[ $(pwd -P) == "$app" && -d $site && ! -L $site && -w $site ]] || stop 'Confira as pastas do Hestia.'
+[[ $(git rev-parse HEAD) == "${1:?Informe o commit validado}" && -z $(git status --porcelain) ]] || stop 'Clone do CasaPlanejada divergente.'
+exec 9>"$web/private/.casa-install.lock"
+flock -n 9 || stop 'Instalação em andamento.'
+[[ -f $quati/bin/register-oidc-client && -f $quati/oidc/vendor/autoload.php ]] || stop 'Quati não localizado.'
+case "$(qgit remote get-url origin)" in
+    git@github.com:DiegoLuizPQ/Quati.git|ssh://git@ssh.github.com:443/DiegoLuizPQ/Quati.git) ;;
+    *) stop 'Confira a origem SSH do Quati.' ;;
+esac
+old=$(qgit rev-parse HEAD)
+oldbranch=$(qgit branch --show-current)
+echo "Quati atual $old. CasaPlanejada $1."
+qgit diff --quiet && qgit diff --cached --quiet || stop 'Há mudanças locais no Quati.'
+qgit fetch --no-tags origin "refs/heads/$branch:refs/remotes/origin/$branch"
+[[ $(qgit rev-parse "origin/$branch") == "$target" ]] || stop 'Versão do Quati divergente.'
+qgit diff --quiet "$old" "$target" -- config/oidc-trusted-clients.php backend/src/Service/TrustedOidcClients.php oidc/modules/quati/src/Continuity.php || stop 'Publique o Quati com a política de sessão antes de instalar.'
+for item in "$site"/* "$site"/.[!.]* "$site"/..?*; do
+    [[ -e "$item" || -L "$item" ]] || continue
+    case "$(basename "$item")" in
+        .well-known|.well-known.*) continue ;;
+        index.html|robots.txt|favicon.ico) [[ -f $item && ! -L $item ]] || stop 'Arquivo inicial inesperado.' ;;
+        *) stop "public_html não está vazio. Conferir $(basename "$item") antes da publicação." ;;
+    esac
+done
+php -r 'exit(PHP_VERSION_ID >= 80300 && extension_loaded("pdo_mysql") ? 0 : 1);' || stop 'Requer PHP 8.3+ com pdo_mysql.'
+curl -fsS --max-time 20 -o /dev/null "https://$domain/index.html" 2>/dev/null ||
+    curl -sS --max-time 20 -o /dev/null "https://$domain/"
+echo '[1/5] Dependências e arquivos privados'
+composer install --no-dev --prefer-dist --no-interaction --no-plugins --no-scripts --optimize-autoloader
+composer check-platform-reqs --no-dev --no-plugins
+if [[ ! -e var/config.json && ! -e var/client.json ]]; then
+    php bin/configurar.php "https://$domain"
+fi
+[[ -f var/config.json && -f var/client.json && ! -L var && ! -L var/config.json && ! -L var/client.json ]] || stop 'Configuração parcial. Não gere outro segredo.'
+mkdir -p var/sessions
+chmod 700 var var/sessions
+chmod 600 var/client.json var/config.json
+if [[ -f var/mariadb.ready ]]; then php bin/projetos.php; else php bin/projetos.php --install; fi
+backup=$(mktemp -d "$web/private/casa-before.XXXXXXXX")
+echo "Resguardo: $backup"
+printf '%s\n' "$old" > "$backup/quati.sha"
+printf '%s\n' "$oldbranch" > "$backup/quati.branch"
+stage=$backup/stage
+mkdir -p "$stage/oidc" "$backup/original" "$backup/retirado"
+cp -R public/assets public/favicon.ico "$stage/"
+for ext in css js; do
+    digest=$(sha256sum "public/assets/site.$ext" | cut -d' ' -f1)
+    cp "public/assets/site.$ext" "$stage/assets/site.$digest.$ext"
+done
+# A raiz padrão serve apenas recursos públicos e pontos de entrada sem credenciais.
+for page in public/*.php public/oidc/*.php; do
+    file=${page#public/}
+    printf "<?php\nrequire '%s/%s';\n" "$app" "$page" > "$stage/$file"
+    php -l "$stage/$file" >/dev/null
+done
+find "$stage" -type d -exec chmod 755 {} +
+find "$stage" -type f -exec chmod 644 {} +
+echo '[2/5] Confirmação da continuidade do Quati'
+php bin/verificar.php
+echo '[3/5] Registro do cliente, sem substituir credenciais'
+status=0
+php bin/conferir-registro.php "$quati" || status=$?
+case $status in
+  3) bash bin/registrar-quati.sh "$quati" >"$backup/registro.log" 2>&1 || stop 'Falha no cadastro. Não compartilhe o log bruto.'
+     php bin/conferir-registro.php "$quati" ;;
+  0) php bin/verificar.php ;;
+  *) stop 'Registro incompatível ou indisponível.' ;;
+esac
+published=()
+php bin/conferir-registro.php "$quati" --grant-avatar
+php bin/conferir-registro.php "$quati" --grant-session
+php bin/conferir-registro.php "$quati" --require-session
+restore() {
+    local rc=$?
+    trap - EXIT
+    set +e
+    echo "Falha na publicação. Restaurando arquivos. Registro e segredos preservados em área privada." >&2
+    for item in "${published[@]}"; do mv -T "$site/$item" "$backup/retirado/$item" || echo "Confira $item"; done
+    for item in index.html favicon.ico; do
+        if [[ -f $backup/original/$item && ! -e $site/$item ]]; then mv "$backup/original/$item" "$site/$item"; fi
+    done
+    echo "Quati após tentativa: $(qgit rev-parse HEAD). Resguardo: $backup"
+    exit "$rc"
+}
+echo '[4/5] Confiança do Quati e publicação do CasaPlanejada'
+[[ $(qgit rev-parse HEAD) == "$old" ]] && qgit diff --quiet && qgit diff --cached --quiet || stop 'Quati mudou durante a instalação.'
+trap restore EXIT
+(cd "$quati" && php bin/check-oidc-trust)
+for item in index.html favicon.ico; do
+    if [[ -f $site/$item ]]; then mv "$site/$item" "$backup/original/"; fi
+done
+for item in assets favicon.ico oidc foto.php entrar.php sair.php estado.php fontes.php manifest.php index.php; do
+    [[ ! -e $site/$item && ! -L $site/$item ]] || stop "Conflito na publicação de $item."
+    mv -T "$stage/$item" "$site/$item"
+    published+=("$item")
+done
+echo '[5/5] HTTPS, versão pública, sessão anônima e início de login'
+php bin/testar-site.php
+trap - EXIT
+echo "PUBLICADO | CasaPlanejada $(cat VERSION.txt) | Quati $(qgit rev-parse HEAD) | $backup"
+echo "Pendente: entrar no navegador, conferir o perfil, sair e entrar outra vez."
