@@ -4,7 +4,20 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A versão inicial dispensa banco de dados próprio. Projetos, medidas dos cômodos, comparação de terrenos, elétrica e hidráulica são etapas futuras.
 
-## Instalação automatizada no Hestia da Goootech · 1.0.1
+## Menu de conta · 1.0.2
+
+O avatar abre o Menu de Conta v1 da Goootech com nome, e-mail, Dados pessoais no Quati e saída local.
+A foto privada é consultada com o token da sessão e o escopo `goootech:avatar` pelo servidor.
+O navegador recebe somente a imagem via `/foto.php`, sem cache. Sem foto, aparece o ícone de pessoa.
+Após a atualização, saia e entre de novo para obter o escopo. Não há acesso ao CPF nem à renovação do Mutum.
+
+Para atualizar a instalação 1.0.1 no Hestia, use o script `bin/atualizar-menu.sh` do commit aprovado,
+passando o SHA completo desse mesmo commit antes de trocar a versão ativa. Ele confere a origem,
+preserva os demais arquivos do Quati e habilita o escopo exclusivamente no registro de casaplanejada-web.
+A versão local do Quati pode ter SHA diferente por incluir as mudanças de MFA. O script salva os commits
+anteriores no diretório privado de resguardo e tenta restaurar o estado anterior em caso de falha.
+
+## Instalação automatizada no Hestia da Goootech · 1.0.2
 
 Use uma única modalidade de instalação. Na VM goootech-clientes, mantenha a raiz padrão do domínio em
 `public_html`, PHP-FPM como `goootech`, HTTPS obrigatório e acesso do PHP à pasta `private` do domínio.
@@ -58,6 +71,7 @@ Com os dois projetos na mesma máquina e sob o mesmo usuário, rode o comando ab
 
 ```bash
 bash bin/registrar-quati.sh /home/goootech/web/quati.goootech.net/public_html
+php bin/conferir-registro.php /home/goootech/web/quati.goootech.net/public_html --grant-avatar
 ```
 
 | Parâmetro | Valor |
@@ -65,10 +79,10 @@ bash bin/registrar-quati.sh /home/goootech/web/quati.goootech.net/public_html
 | Emissor | https://quati.goootech.net |
 | Cliente confidencial | `casaplanejada-web` |
 | Retorno exato | `https://casaplanejada.goootech.net/oidc/callback.php` |
-| Escopos | `openid email profile` |
+| Escopos | `openid email profile goootech:avatar` |
 | Variável temporária do registro | `CASAPLANEJADA_OIDC_SECRET` |
 
-Em servidores separados, transfira somente `var/client.json` para o Quati e injete o mesmo segredo na variável indicada por meio do cofre do servidor. No Quati, execute `php bin/register-oidc-client /caminho/privado/client.json`. Evite colocar o segredo na linha de comando. Não é necessário editar o código do provedor. O Quati pode solicitar confirmação antes do retorno.
+Em servidores separados, transfira somente `var/client.json` para o Quati e injete o mesmo segredo na variável indicada por meio do cofre do servidor. No Quati, execute `php bin/register-oidc-client /caminho/privado/client.json`. Evite colocar o segredo na linha de comando. A política do Quati 0.1.41 e o escopo da foto no registro são necessários. O Quati pode solicitar confirmação antes do retorno.
 
 ### 3. Homologar com uma conta de teste
 

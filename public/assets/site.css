@@ -15,7 +15,7 @@ header {border-bottom:1px solid var(--border);position:relative;z-index:3}
 .bar,nav,.actions,.heading,footer .wrap {display:flex;align-items:center}
 .bar,footer .wrap {justify-content:space-between}
 .bar {height:90px}
-.brand,.button,.actions a,.hint,.more,.identity,.kicker {display:inline-flex;align-items:center}
+.brand,.button,.actions a,.hint,.more,.kicker {display:inline-flex;align-items:center}
 .brand {font-weight:800;letter-spacing:-1.3px;font-size:1.48rem;gap:10px;color:var(--green)}
 .brand b {font-weight:600;color:var(--clay)}
 nav {gap:clamp(26px,3.25vw,52px);margin-right:6%}
@@ -44,9 +44,8 @@ p {color:var(--muted)}
 .actions a:not(.button) svg,.more svg {width:17px}
 .hint {font-size:.85rem;gap:7px;color:#5d695f}
 .hint svg {width:16px}
-.identity {display:flex;margin:24px 0;gap:16px;overflow-wrap:anywhere;color:var(--muted)}
-.identity svg,.symbol {background:#e5eddf;color:var(--green);width:52px;height:52px;padding:13px;border-radius:50%}
-.identity strong {color:var(--ink)}
+.more {margin-top:28px}
+.symbol {background:#e5eddf;color:var(--green);width:52px;height:52px;padding:13px;border-radius:50%}
 .illustration {position:relative;width:114%;margin-left:-2.5%;mix-blend-mode:multiply;pointer-events:none}
 .illustration::before {content:'';position:absolute;inset:-12% -14% -11% -13%;background-image:linear-gradient(#a2987524 1px,transparent 1px),linear-gradient(90deg,#a2987524 1px,transparent 1px);background-size:29px 29px;mask-image:radial-gradient(ellipse closest-side,#000 35%,transparent 100%)}
 .illustration img {display:block;width:100%;height:auto;mix-blend-mode:multiply;mask-image:linear-gradient(to right,transparent,#000 7%,#000 96%,transparent),linear-gradient(transparent,#000 8%,#000 95%,transparent);mask-composite:intersect}
@@ -65,13 +64,13 @@ h3 {font-size:1.34rem;letter-spacing:-.03em;margin:16px 0 5px;font-weight:700}
 article p {max-width:235px}
 .faq {display:grid;grid-template-columns:42% 1fr;padding-block:98px}
 .faq h2 {margin-top:14px}
-details {border-bottom:1px solid var(--border);padding:20px 0}
-details:first-child {padding-top:0}
+.faq details {border-bottom:1px solid var(--border);padding:20px 0}
+.faq details:first-child {padding-top:0}
 summary {font-size:1.12rem;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:24px;font-weight:600}
 summary::-webkit-details-marker {display:none}
-summary::after {content:'+';color:var(--clay);font-size:1.6rem;font-weight:400;line-height:1}
-details[open] summary::after {content:'−'}
-details p {margin:12px 32px 0 0}
+.faq summary::after {content:'+';color:var(--clay);font-size:1.6rem;font-weight:400;line-height:1}
+.faq details[open] summary::after {content:'−'}
+.faq details p {margin:12px 32px 0 0}
 footer {border-top:1px solid var(--border);padding:30px 0;color:var(--muted);font-size:.85rem}
 footer .brand {font-size:1.15rem;letter-spacing:-.8px;gap:7px}
 footer img {width:29px;height:auto}
@@ -147,3 +146,30 @@ footer img {width:29px;height:auto}
   .heading span {font-size:.66rem}
 }
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}.button{transition:none}}
+
+/* Goootech · Menu de Conta v1, adaptado do Quati. */
+.account-menu {position:relative;flex:none}
+.account-menu summary {width:52px;height:52px;justify-content:center;border-radius:50%}
+.account-menu summary:hover,.account-menu[open] summary {background:#e3edf7}
+.account-avatar {display:grid;place-items:center;position:relative;overflow:hidden;width:42px;height:42px;border:1px solid #d8cdc2;border-radius:50%;background:#f7f2ed;color:#153052}
+.account-avatar::after {content:"";position:absolute;inset:0;background:center/cover no-repeat url('/foto.php')}
+.account-menu-options{--account-menu-bg:#fff;--account-menu-card:#f7f2ed;--account-menu-text:#153052;--account-menu-muted:#526174;--account-menu-border:#d8cdc2;--account-menu-focus:#984a27;--menu-hover:#e3edf7;--menu-active:#cbddee;--account-menu-width:360px;--account-menu-radius:28px;--account-card-radius:20px}
+.account-menu-options{align-items:stretch;position:absolute;z-index:1001;top:calc(100% + 12px);right:0;width:var(--account-menu-width);max-width:calc(100vw - 32px);max-height:calc(100dvh - 90px - 24px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:flex;flex-direction:column;gap:0;padding:12px;border:1px solid var(--account-menu-border);border-radius:var(--account-menu-radius);background:var(--account-menu-bg);color:var(--account-menu-text);box-shadow:0 12px 48px #0003;text-align:left;line-height:1.5;font-family:DM,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.account-menu-profile{display:flex;flex-direction:column;align-items:center;flex-shrink:0;gap:0;padding:24px 16px;border-radius:var(--account-card-radius);background:var(--account-menu-card);text-align:center;overflow-wrap:anywhere}
+.account-menu-profile .menu-avatar{display:grid;place-items:center;width:76px;height:76px;margin:0 0 16px;border:0;outline:0;border-radius:50%;background:var(--account-menu-card);color:var(--account-menu-text);flex-shrink:0}
+.account-menu-profile .menu-avatar>svg{width:30px;height:30px;stroke-width:1.7}
+.account-menu-profile .menu-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.account-menu-identity{min-width:0;width:100%;flex:none}
+.account-menu-identity strong{display:block;margin:0 0 6px;font-size:21px;font-weight:700;line-height:1.2;letter-spacing:-.4px;overflow-wrap:anywhere;color:var(--account-menu-text)}
+.account-menu-identity .account-menu-email{display:block;margin:0 0 12px;font-size:14px;line-height:1.5;color:var(--account-menu-text);overflow-wrap:anywhere}
+.account-menu-options>a,.account-menu-options form button{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-shrink:0;width:100%;min-height:48px;padding:12px 18px;border:0;border-radius:20px;background:transparent;color:var(--account-menu-text);font:inherit;font-size:15px;font-weight:550;line-height:1.5;text-align:left;text-decoration:none}
+.account-menu-options svg{width:21px;height:21px;flex-shrink:0;color:currentColor}
+.account-menu-options form{border:0;padding:0;margin:0;background:transparent;border-radius:20px;overflow:visible;flex-shrink:0}
+.account-menu-options a:hover,.account-menu-options button:hover,.account-menu-options a:focus-visible,.account-menu-options button:focus-visible{background:var(--menu-hover);color:var(--account-menu-text);text-decoration:none}
+.account-menu-options a:active,.account-menu-options button:active{background:var(--menu-active)}
+.account-menu-options a:focus-visible,.account-menu-options button:focus-visible{outline:3px solid var(--account-menu-focus);outline-offset:3px}
+@media(max-width:760px){
+  .account-menu {order:2}
+  .account-menu-options {max-width:calc(94vw - 16px);max-height:calc(100dvh - 96px)}
+  .bar:has(.account-menu) #menu {width:44px;height:44px}
+}

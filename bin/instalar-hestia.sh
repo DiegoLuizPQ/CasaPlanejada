@@ -10,7 +10,8 @@ site=$web/public_html
 app=$web/private/casaplanejada
 quati=/home/goootech/web/quati.goootech.net/public_html
 branch=feature/quati-casaplanejada-sso
-target=421f2291c461c191e3ca0edfcb653901e523ef5b
+target=20d732d8957578041b6029b786c4e3f6740e349b
+previous=421f2291c461c191e3ca0edfcb653901e523ef5b
 base=c12521c2483a2cf3017b7439dd37f10a0efbf054
 stop() { echo "INTERROMPIDO: $*" >&2; exit 1; }
 qgit() { git -C "$quati" "$@"; }
@@ -30,11 +31,13 @@ oldbranch=$(qgit branch --show-current)
 echo "Quati atual $old. CasaPlanejada $1."
 qgit diff --quiet && qgit diff --cached --quiet || stop 'Há mudanças locais no Quati.'
 qgit fetch --no-tags origin "refs/heads/$branch:refs/remotes/origin/$branch"
-[[ $(qgit rev-parse "origin/$branch") == "$target" && $(qgit rev-parse "$target^") == "$base" ]] || stop 'Versão remota do Quati divergente.'
+[[ $(qgit rev-parse "origin/$branch") == "$target" && $(qgit rev-parse "$target^") == "$previous" && $(qgit rev-parse "$previous^") == "$base" ]] || stop 'Versão remota do Quati divergente.'
 files=(README.md backend/src/Release.php config/oidc-trusted-clients.php docs/security/official-sso.md tests/TrustedOidcClientsTest.php)
 next=$target
 if qgit diff --quiet "$old" "$target" -- "${files[@]}"; then
     next=$old
+elif qgit diff --quiet "$old" "$previous" -- "${files[@]}"; then
+    base=$previous
 elif ! qgit diff --quiet "$old" "$base" -- "${files[@]}"; then
     stop 'Há outra versão da política ou dos arquivos do Quati. Informe apenas o SHA.'
 fi
@@ -79,7 +82,7 @@ if [[ $next != "$old" ]] && ! qgit diff --quiet "$base" "$old"; then
     # Se a VM contém a versão do cancelamento do Mutum, preserve seus arquivos.
     # Compor apenas o delta do SSO em checkout temporário, sem push nem troca da branch existente.
     qgit worktree add --detach "$backup/preparo" "$old"
-    git -C "$backup/preparo" -c user.name='Implantacao Goootech' -c user.email='deploy@localhost' cherry-pick -x "$target"
+    git -C "$backup/preparo" -c user.name='Implantacao Goootech' -c user.email='deploy@localhost' cherry-pick -x "$base..$target"
     next=$(git -C "$backup/preparo" rev-parse HEAD)
     qgit branch "deploy/casaplanejada-${backup##*.}" "$next"
     qgit worktree remove "$backup/preparo"
@@ -96,6 +99,8 @@ case $status in
   *) stop 'Registro incompatível ou indisponível.' ;;
 esac
 published=()
+php bin/conferir-registro.php "$quati" --grant-avatar
+php bin/conferir-registro.php "$quati" --require-avatar
 switched=0
 restore() {
     local rc=$?
@@ -127,7 +132,7 @@ fi
 for item in index.html favicon.ico; do
     if [[ -f $site/$item ]]; then mv "$site/$item" "$backup/original/"; fi
 done
-for item in assets favicon.ico oidc entrar.php sair.php estado.php fontes.php manifest.php index.php; do
+for item in assets favicon.ico oidc foto.php entrar.php sair.php estado.php fontes.php manifest.php index.php; do
     [[ ! -e $site/$item && ! -L $site/$item ]] || stop "Conflito na publicação de $item."
     mv -T "$stage/$item" "$site/$item"
     published+=("$item")

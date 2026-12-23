@@ -30,6 +30,15 @@ try {
         case '/oidc/module.php/oidc/.well-known/openid-configuration':
             return send({issuer,authorization_endpoint:issuer+'/login',token_endpoint:issuer+'/token',
                 jwks_uri:issuer+'/keys',userinfo_endpoint:issuer+'/me'});
+        case '/oidc/module.php/quati/avatar':
+            assert.equal(req.headers.authorization,'Bearer token.local');
+            if (mode==='missing') return send({},404);
+            if (mode==='old') return send({},403);
+            if (mode==='bad-type') return send({},200);
+            res.setHeader('Content-Type','image/jpeg');
+            if (mode==='large') return res.end(Buffer.alloc(1048577));
+            if (mode==='bad-image') return res.end('invalid');
+            return res.end(Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAGAAYABAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAP/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//2Q==','base64'));
         case '/keys': return send({keys:[jwk]});
         case '/token': {
             tokens++;
@@ -96,7 +105,7 @@ try {
         assert.ok(start.next.startsWith(issuer+'/login?'), 'Descoberta local falhou');
         flow = Object.fromEntries(new URL(start.next).searchParams);
         assert.equal(flow.code_challenge_method,'S256');
-        assert.equal(flow.scope,'openid email profile');
+        assert.equal(flow.scope,'openid email profile goootech:avatar');
         assert.equal(flow.redirect_uri,origin+'/oidc/callback.php');
         const original = cookie;
         const callback = '/oidc/callback.php?code=ok&state='+(fault==='state'?'erro':flow.state);
@@ -114,6 +123,8 @@ try {
         return {page,callback};
     }
     const initial = (await get('/')).text;
+    assert.doesNotMatch(initial,/data-account-menu/);
+    assert.equal((await get('/foto.php')).status,401);
     const version = read('VERSION.txt').trim();
     for (const name of ['site.css','site.js','casa.webp','logo.svg','favicon.svg','manifest.php']) {
         assert.ok(initial.includes(name+'?v='+version));
@@ -124,6 +135,16 @@ try {
     for (const fault of ['nonce','aud','iss','expired','signature','at_hash','sub','unverified']) await login(fault);
     console.log('OK · CSRF, state, nonce, destinatário, emissor, expiração, assinatura, perfil e e-mail');
     const {page,callback} = await login();
+    assert.match(page,/data-account-menu/);
+    assert.ok(page.includes('https://quati.goootech.net/conta?secao=perfil'));
+    assert.equal((await get('/foto.php?user=other')).status,400);
+    assert.equal((await get('/foto.php')).status,200);
+    for (mode of ['missing','old','bad-type','bad-image','large']) {
+        assert.equal((await get('/foto.php')).status,204);
+        assert.match((await get('/')).text,/data-account-menu/);
+    }
+    mode = '';
+    console.log('OK · menu, foto privada, ausência, permissão, tamanho e formato');
     const csrf = page.match(/name="csrf" value="([^"]+)"/)[1];
     assert.equal((await get('/sair.php',{csrf:'errado'})).status,403);
     assert.equal((await get('/sair.php',{csrf})).next,'/');

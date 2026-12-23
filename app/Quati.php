@@ -83,7 +83,7 @@ final class Quati
         ];
         $session['flow'] = $flow;
         return $metadata['authorization_endpoint'].'?'.http_build_query([
-            'response_type' => 'code', 'scope' => 'openid email profile',
+            'response_type' => 'code', 'scope' => 'openid email profile goootech:avatar',
             'client_id' => $this->config['client'], 'redirect_uri' => $this->config['origin'].'/oidc/callback.php',
             'state' => $flow['state'], 'nonce' => $flow['nonce'],
             'code_challenge_method' => 'S256',
@@ -151,15 +151,42 @@ final class Quati
         return $nonce.sodium_crypto_secretbox($token, $nonce, hex2bin($this->config['session_key']));
     }
 
-    public function validateProfile(array &$auth, bool $force = false): void
+    private function accessToken(array $auth): string
     {
         if ($auth['issuer'] !== $this->config['issuer'] || $auth['expires'] <= time()) throw new LoginRequired();
-        if (!$force && time() - $auth['checked'] < 60) return;
         $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
         $token = sodium_crypto_secretbox_open(substr($auth['token'], $n), substr($auth['token'], 0, $n),
             hex2bin($this->config['session_key']));
         if ($token === false) throw new LoginRequired();
-        $info = $this->request($auth['endpoint'], null, $token);
+        return $token;
+    }
+
+    public function avatar(array $auth): ?string
+    {
+        $token = $this->accessToken($auth);
+        $curl = curl_init($this->config['issuer'].'/oidc/module.php/quati/avatar');
+        $image = '';
+        curl_setopt_array($curl, [
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 5,
+            CURLOPT_HTTPHEADER => ['Accept: image/jpeg', 'Authorization: Bearer '.$token],
+            CURLOPT_WRITEFUNCTION => static function ($curl, string $chunk) use (&$image): int {
+                if (strlen($image) + strlen($chunk) > 1048576) return 0;
+                $image .= $chunk;
+                return strlen($chunk);
+            },
+        ]);
+        if (!curl_exec($curl) || curl_getinfo($curl, CURLINFO_RESPONSE_CODE) !== 200
+            || curl_getinfo($curl, CURLINFO_CONTENT_TYPE) !== 'image/jpeg') return null;
+        $info = @getimagesizefromstring($image);
+        return $info && $info[2] === IMAGETYPE_JPEG && $info[0] === 384 && $info[1] === 384 ? $image : null;
+    }
+
+    public function validateProfile(array &$auth, bool $force = false): void
+    {
+        if ($auth['issuer'] !== $this->config['issuer'] || $auth['expires'] <= time()) throw new LoginRequired();
+        if (!$force && time() - $auth['checked'] < 60) return;
+        $info = $this->request($auth['endpoint'], null, $this->accessToken($auth));
         if (($info['sub'] ?? null) !== $auth['sub'] || ($info['email_verified'] ?? false) !== true
             || !is_string($info['email'] ?? null) || $info['email'] === '') throw new LoginRequired();
         $auth['email'] = $info['email'];

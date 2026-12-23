@@ -61,7 +61,25 @@ $features = [
     <a href="#duvidas">Dúvidas</a>
 </nav>
 <?php if ($logged): ?>
-<form action="/sair.php" method="post"><input type="hidden" name="csrf" value="<?= escape($csrf) ?>"><button class="button small"><?php icon('exit') ?> Sair</button></form>
+<details class="account-menu" data-account-menu>
+    <summary aria-label="Menu da conta" aria-controls="account-menu-options">
+        <span class="account-avatar" aria-hidden="true"><?php icon('user') ?></span>
+    </summary>
+    <section id="account-menu-options" class="account-menu-options" aria-label="Conta Goootech">
+        <div class="account-menu-profile">
+            <div class="account-avatar menu-avatar" aria-hidden="true"><?php icon('user') ?></div>
+            <div class="account-menu-identity">
+                <strong><?= escape($account['name'] ?: 'Sua conta') ?></strong>
+                <span class="account-menu-email"><?= escape($account['email']) ?></span>
+            </div>
+        </div>
+        <a href="https://quati.goootech.net/conta?secao=perfil"><?php icon('user') ?> Dados pessoais</a>
+        <form action="/sair.php" method="post">
+            <input type="hidden" name="csrf" value="<?= escape($csrf) ?>">
+            <button type="submit"><?php icon('exit') ?> Sair</button>
+        </form>
+    </section>
+</details>
 <?php else: ?>
 <a class="button small" href="/entrar.php"><?php icon('user') ?> Entrar</a>
 <?php endif ?>
@@ -81,7 +99,6 @@ $features = [
     <div class="kicker">Minha conta</div>
     <h1 class="greeting">Olá<?= $account['name'] !== '' ? ', <em>'.escape(explode(' ', $account['name'])[0]).'</em>' : '' ?>!</h1>
     <p>Seu acesso está confirmado. Em breve, você poderá criar seu primeiro projeto e definir as medidas dos cômodos.</p>
-    <div class="identity"><?php icon('user') ?><div><strong><?= escape($account['name'] ?: 'Conta Quati') ?></strong><br><?= escape($account['email']) ?></div></div>
     <a class="more" href="#planejamento">Conhecer as próximas etapas <?php icon('down') ?></a>
 <?php endif ?>
 </div>
@@ -99,9 +116,9 @@ $features = [
 <div><div class="kicker">Dúvidas frequentes</div><h2>Antes de começar</h2></div>
 <div>
 <details><summary>Já posso criar meu projeto?</summary><p>Por enquanto, você pode criar sua conta pelo Quati e acessar sua área pessoal. A próxima etapa será cadastrar os projetos e os cômodos com suas medidas.</p></details>
-<details><summary>Como entro ou crio uma conta?</summary><p>Escolha “Entrar” e siga para o Quati. Lá, use sua conta ou faça o cadastro e confirme seu e-mail. Autorize o acesso para voltar ao CasaPlanejada. Se a solicitação expirar durante o cadastro, basta entrar novamente.</p></details>
+<details><summary>Como entro ou crio uma conta?</summary><p>Escolha “Entrar” e siga para o Quati. Lá, use sua conta ou faça o cadastro e confirme seu e-mail. Depois de entrar, você volta ao CasaPlanejada. Se a solicitação expirar durante o cadastro, basta entrar novamente.</p></details>
 <details><summary>Preciso pagar ou ter uma empresa?</summary><p>Não. O CasaPlanejada é gratuito e foi pensado para quem quer planejar a própria casa.</p></details>
-<details><summary>Quais dados o CasaPlanejada recebe?</summary><p>O Quati confirma sua identidade e compartilha seu identificador, seu e-mail confirmado e seu nome, se informado. Sua senha fica no Quati. Ao sair aqui, você encerra apenas a sessão do CasaPlanejada.</p></details>
+<details><summary>Quais dados o CasaPlanejada recebe?</summary><p>O Quati confirma sua identidade e compartilha seu identificador, seu e-mail confirmado e, se cadastrados, seu nome e sua foto. Sua senha fica no Quati. Ao sair aqui, você encerra apenas a sessão do CasaPlanejada.</p></details>
 </div></section>
 </main>
 <footer><div class="wrap"><?php brand() ?><span>Versão <?= VERSION ?></span></div></footer>
