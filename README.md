@@ -1,0 +1,82 @@
+# CasaPlanejada
+
+Um espaço gratuito para quem vai construir a própria casa. A primeira versão inclui a página pública, entrada e cadastro pelo Quati, área pessoal com nome e e-mail confirmado e saída local. Não exige empresa, licença, assinatura ou integração com o Mutum.
+
+O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A versão inicial dispensa banco de dados próprio. Projetos, medidas dos cômodos, comparação de terrenos, elétrica e hidráulica são etapas futuras.
+
+## Instalação no HestiaCP
+
+Use PHP 8.3 ou 8.4 com cURL, OpenSSL, Sodium e sessões, Composer 2, relógio sincronizado e HTTPS válido. Defina o domínio `casaplanejada.goootech.net` e habilite o redirecionamento para HTTPS. O PHP-FPM deve executar como proprietário dos arquivos privados, com diretório de sessões gravável e isolado.
+
+**Sirva somente o conteúdo de [public/](public/).** Nunca exponha a raiz do repositório, nem `var/`, `.git/` ou `vendor/`. No Hestia com raiz padrão `public_html`, configure antes a raiz personalizada `public_html/public` tanto no Nginx quanto no Apache. Se houver restrições de open_basedir, libere a leitura do projeto pelo PHP. Mantenha o cache de páginas do servidor desativado para PHP e preserve a query string dos recursos estáticos. Omita a query do retorno OIDC nos logs de acesso.
+
+### 1. Preparar a aplicação
+
+O exemplo supõe o usuário de hospedagem `goootech` e um diretório de destino vazio. Execute como esse usuário, após ajustar a raiz pública. Se o Hestia gerou uma página padrão, guarde-a fora do destino antes de clonar.
+
+```bash
+set -eu
+cd /home/goootech/web/casaplanejada.goootech.net/public_html
+git clone --branch main https://github.com/DiegoLuizPQ/CasaPlanejada.git .
+composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+composer check-platform-reqs
+php bin/configurar.php https://casaplanejada.goootech.net
+php bin/verificar.php
+```
+
+A configuração cria `var/config.json` com segredos aleatórios e `var/client.json` com os dados de registro. O diretório é privado e ignorado pelo Git. Preserve os arquivos em atualizações e backups protegidos. O configurador recusa sobrescrita. Não envie o conteúdo de config.json por mensagem. O verificador consulta os metadados públicos do Quati sem enviar o segredo.
+
+### 2. Registrar o cliente no Quati uma única vez
+
+Com os dois projetos na mesma máquina e sob o mesmo usuário, rode o comando abaixo **na raiz do CasaPlanejada**. Ajuste o argumento para a pasta que contém `bin/register-oidc-client` no Quati. A operação cadastra o aplicativo no provedor. Se ele já existir, confira o registro no servidor antes de qualquer mudança.
+
+```bash
+bash bin/registrar-quati.sh /home/goootech/web/quati.goootech.net/public_html
+```
+
+| Parâmetro | Valor |
+| --- | --- |
+| Emissor | https://quati.goootech.net |
+| Cliente confidencial | `casaplanejada-web` |
+| Retorno exato | `https://casaplanejada.goootech.net/oidc/callback.php` |
+| Escopos | `openid email profile` |
+| Variável temporária do registro | `CASAPLANEJADA_OIDC_SECRET` |
+
+Em servidores separados, transfira somente `var/client.json` para o Quati e injete o mesmo segredo na variável indicada por meio do cofre do servidor. No Quati, execute `php bin/register-oidc-client /caminho/privado/client.json`. Evite colocar o segredo na linha de comando. Não é necessário editar o código do provedor. O Quati pode solicitar confirmação antes do retorno.
+
+### 3. Homologar com uma conta de teste
+
+1. Abra [CasaPlanejada](https://casaplanejada.goootech.net) em janela privada. Confira a versão do rodapé e os arquivos estáticos.
+2. Clique em **Entrar**. No Quati, crie uma conta e confirme o e-mail. Se o cadastro levar mais de dez minutos ou terminar no portal, volte ao CasaPlanejada e entre novamente.
+3. Confirme o acesso quando solicitado. Depois do retorno, confira nome, e-mail e endereço limpo na raiz do site. Recarregue e confirme a continuidade da sessão.
+4. Teste **Sair** e o botão Voltar do navegador. A saída é local. Caso o Quati ainda esteja conectado, uma nova entrada pode reaproveitar a conta.
+5. Entre outra vez. Revogue a sessão no Quati e confira a próxima revalidação. Se a sessão expirar, use **Entrar** novamente.
+
+## Sessão e proteção dos dados
+
+O fluxo usa Authorization Code com PKCE S256, state e nonce descartáveis. O backend confere assinatura RS256 pelas chaves do emissor, destinatário, tempos, nonce e perfil. O cookie de sessão tem Secure, HttpOnly e SameSite=Lax. O token de acesso fica cifrado no servidor. O sistema verifica a sessão central via userinfo a cada 60 segundos de uso ou antes de servir uma página quando a última confirmação tiver mais de 60 segundos. A indisponibilidade do provedor durante a revalidação bloqueia a área pessoal. A validade local é limitada pela validade do token. Não há renovação silenciosa nesta versão.
+
+Ao adicionar operações sensíveis, use a validação forçada de perfil antes de executá-las e proteja cada alteração com CSRF. A saída do portal não é instantânea nas demais abas.
+
+## Atualizar o sistema
+
+[VERSION.txt](VERSION.txt) é a fonte única da versão. Para uma correção, troque, por exemplo, `1.0.0` por `1.0.1` no mesmo commit da alteração. O PHP lê o arquivo a cada requisição. HTML e estado de sessão usam no-store. CSS, JS, fontes, imagens, manifesto e ícones recebem a versão na URL. Use `asset()` para novos arquivos. A aba visível verifica mudanças a cada minuto, ao voltar ao primeiro plano e ao recuperar conexão. Com JavaScript desligado, basta navegar ou atualizar a página. Atalhos já instalados podem seguir o cache do sistema operacional.
+
+```bash
+set -eu
+cd /home/goootech/web/casaplanejada.goootech.net/public_html
+git pull --ff-only origin main
+composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+php bin/verificar.php
+cat VERSION.txt
+```
+
+Se o PHP-FPM não revalidar arquivos alterados no OPcache, recarregue o serviço no deploy. Preserve `var/`. Não repita o registro.
+
+## Testes locais
+
+Instale também Node.js 22+ e OpenSSL CLI. Execute `composer install` e `composer test`. A suíte cria uma cópia descartável com provedor HTTPS local, chaves temporárias e conta fictícia. Exercita o retorno, vínculo com o perfil, falhas, saída, sessão e atualização de versão. Não acessa contas reais.
+
+## Identidade visual
+
+O símbolo une o contorno da casa, as divisórias da planta e a porta aberta. A marca utiliza verde #174B3C, terracota #B95431 e papel #FCFAF4. [Símbolo vetorial](public/assets/logo.svg) · [Favicon](public/assets/favicon.svg) · [Ícone 512 px](public/assets/icon-512.png). DM Sans e Fraunces estão hospedadas localmente com as licenças OFL no diretório de recursos.

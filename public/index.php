@@ -1,0 +1,108 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/app/core.php';
+sessionOpen();
+$logged = checkLogin();
+$account = $_SESSION['auth'] ?? [];
+$notice = $_SESSION['notice'] ?? '';
+unset($_SESSION['notice']);
+$csrf = $_SESSION['csrf'] ?? '';
+session_write_close();
+
+function icon(string $id): void
+{
+    static $paths = [
+        'arrow' => 'M4 12h16m-7-7 7 7-7 7',
+        'user' => 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4.5 21a7.5 7 0 0 1 15 0',
+        'exit' => 'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',
+        'menu' => 'M3 6h18M3 12h18M3 18h18',
+        'plan' => 'M3 3h18v18H3zM3 12h5m4 0h9M12 3v9m3 0v4m0 3v2M7 3v4H3',
+        'land' => 'm2 9 10-5 10 5-10 5zM2 13l10 5 10-5M2 17l10 5 10-5',
+        'power' => 'M13 2 4 14h7l-1 8 10-13h-8z',
+        'water' => 'M12 2C10 6 5 10 5 15a7 7 0 1 0 14 0c0-5-5-9-7-13ZM8.5 15a3.5 3.5 0 0 0 3.5 3.5',
+        'lock' => 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+        'down' => 'M12 3v18m-7-7 7 7 7-7',
+    ];
+    echo '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'.$paths[$id].'"/></svg>';
+}
+function brand(): void
+{
+    ?><a class="brand" href="#inicio" aria-label="CasaPlanejada, início"><img src="<?= asset('logo.svg') ?>" width="40" height="44" alt=""><span>Casa<b>Planejada</b></span></a><?php
+}
+$features = [
+    ['plan','Cômodos','Defina os ambientes e as medidas de cada um.'],
+    ['land','Terrenos','Veja como a sua planta se encaixa em cada lote.'],
+    ['power','Elétrica','Marque tomadas, interruptores e pontos de luz.'],
+    ['water','Hidráulica','Localize os pontos de água e as saídas de esgoto.'],
+];
+?>
+<!doctype html>
+<html lang="pt-BR" data-version="<?= VERSION ?>" data-login="<?= $logged ? substr(hash('sha256', $csrf), 0, 32) : '' ?>">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CasaPlanejada | <?= $logged ? 'Minha conta' : 'Planeje sua casa' ?></title>
+<meta name="theme-color" content="#fcfaf4">
+<meta name="description" content="Um espaço gratuito para pensar a sua casa, dos cômodos ao terreno e às instalações. Acesse com a sua conta Quati.">
+<link rel="icon" href="/favicon.ico?v=<?= VERSION ?>" sizes="any">
+<link rel="icon" type="image/svg+xml" href="<?= asset('favicon.svg') ?>">
+<link rel="apple-touch-icon" href="<?= asset('icon-180.png') ?>">
+<link rel="manifest" href="/manifest.php?v=<?= VERSION ?>">
+<link rel="stylesheet" href="/fontes.php?v=<?= VERSION ?>">
+<link rel="stylesheet" href="<?= asset('site.css') ?>">
+<script defer src="<?= asset('site.js') ?>"></script>
+</head>
+<body id="inicio">
+<header><div class="wrap bar">
+<?php brand() ?>
+<nav id="nav" aria-label="Principal">
+    <a href="#inicio" aria-current="location"><?= $logged ? 'Minha conta' : 'Início' ?></a>
+    <a href="#planejamento">Como funciona</a>
+    <a href="#duvidas">Dúvidas</a>
+</nav>
+<?php if ($logged): ?>
+<form action="/sair.php" method="post"><input type="hidden" name="csrf" value="<?= escape($csrf) ?>"><button class="button small"><?php icon('exit') ?> Sair</button></form>
+<?php else: ?>
+<a class="button small" href="/entrar.php"><?php icon('user') ?> Entrar</a>
+<?php endif ?>
+<button id="menu" aria-controls="nav" aria-expanded="false" aria-label="Abrir menu"><?php icon('menu') ?></button>
+</div></header>
+<main>
+<?php if ($notice): ?><div class="wrap notice" role="status"><?= escape($notice) ?></div><?php endif ?>
+<section class="wrap hero">
+<div class="intro">
+<?php if (!$logged): ?>
+    <div class="kicker">Planejamento residencial</div>
+    <h1>Sua casa,<br><em>do seu jeito.<svg aria-hidden="true" viewBox="0 0 380 18" preserveAspectRatio="none"><path d="M2 15Q148 -5 377 8Q378 9 374 10Q183 3 4 17Z"/></svg></em></h1>
+    <p>Um espaço gratuito para planejar sua casa, das medidas de cada cômodo aos detalhes da construção.</p>
+    <div class="actions"><a class="button" href="/entrar.php">Entrar com Quati <?php icon('arrow') ?></a><a href="#planejamento">Como funciona <?php icon('down') ?></a></div>
+    <div class="hint"><?php icon('lock') ?> Você pode criar sua conta no Quati ao entrar.</div>
+<?php else: ?>
+    <div class="kicker">Minha conta</div>
+    <h1 class="greeting">Olá<?= $account['name'] !== '' ? ', <em>'.escape(explode(' ', $account['name'])[0]).'</em>' : '' ?>!</h1>
+    <p>Seu acesso está confirmado. Em breve, você poderá criar seu primeiro projeto e definir as medidas dos cômodos.</p>
+    <div class="identity"><?php icon('user') ?><div><strong><?= escape($account['name'] ?: 'Conta Quati') ?></strong><br><?= escape($account['email']) ?></div></div>
+    <a class="more" href="#planejamento">Conhecer as próximas etapas <?php icon('down') ?></a>
+<?php endif ?>
+</div>
+<div class="illustration"><img fetchpriority="high" src="<?= asset('casa.webp') ?>" width="1536" height="1024" alt="Aquarela de uma casa térrea com telhado de barro, jardim e varanda de madeira."></div>
+</section>
+<section id="planejamento" class="features"><div class="wrap">
+<div class="heading"><h2>O que você vai planejar</h2><span>Em breve</span></div>
+<div class="grid">
+<?php foreach ($features as [$id,$title,$text]): ?>
+<article><div class="symbol"><?php icon($id) ?></div><h3><?= $title ?></h3><p><?= $text ?></p></article>
+<?php endforeach ?>
+</div>
+</div></section>
+<section id="duvidas" class="wrap faq">
+<div><div class="kicker">Dúvidas frequentes</div><h2>Antes de começar</h2></div>
+<div>
+<details><summary>Já posso criar meu projeto?</summary><p>Por enquanto, você pode criar sua conta pelo Quati e acessar sua área pessoal. A próxima etapa será cadastrar os projetos e os cômodos com suas medidas.</p></details>
+<details><summary>Como entro ou crio uma conta?</summary><p>Escolha “Entrar” e siga para o Quati. Lá, use sua conta ou faça o cadastro e confirme seu e-mail. Autorize o acesso para voltar ao CasaPlanejada. Se a solicitação expirar durante o cadastro, basta entrar novamente.</p></details>
+<details><summary>Preciso pagar ou ter uma empresa?</summary><p>Não. O CasaPlanejada é gratuito e foi pensado para quem quer planejar a própria casa.</p></details>
+<details><summary>Quais dados o CasaPlanejada recebe?</summary><p>O Quati confirma sua identidade e compartilha seu identificador, seu e-mail confirmado e seu nome, se informado. Sua senha fica no Quati. Ao sair aqui, você encerra apenas a sessão do CasaPlanejada.</p></details>
+</div></section>
+</main>
+<footer><div class="wrap"><?php brand() ?><span>Versão <?= VERSION ?></span></div></footer>
+</body></html>

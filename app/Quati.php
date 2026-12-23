@@ -1,0 +1,156 @@
+<?php
+declare(strict_types=1);
+
+use Firebase\JWT\JWK;
+use Firebase\JWT\JWT;
+
+final class LoginRequired extends RuntimeException {}
+
+final class Quati
+{
+    public function __construct(private readonly array $config)
+    {
+        foreach (['origin', 'issuer'] as $field) {
+            if (!preg_match('#^https://[a-z0-9.-]+(:[0-9]+)?$#D', $config[$field])) {
+                throw new RuntimeException('Origem inválida');
+            }
+        }
+        if (strlen($config['secret']) < 32 || strlen(hex2bin($config['session_key'])) !== 32) {
+            throw new RuntimeException('Configuração incompleta');
+        }
+    }
+
+    private static function base64url(string $bytes): string
+    {
+        return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+    }
+
+    private function request(string $url, ?array $form = null, ?string $token = null): array
+    {
+        if (!str_starts_with($url, $this->config['issuer'].'/')) {
+            throw new RuntimeException('Origem do endpoint divergente');
+        }
+        $curl = curl_init($url);
+        $headers = ['Accept: application/json'];
+        if ($token !== null) $headers[] = 'Authorization: Bearer '.$token;
+        curl_setopt_array($curl, [
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT => 15,
+        ]);
+        if ($form !== null) curl_setopt($curl, CURLOPT_POSTFIELDS, http_build_query($form));
+        $body = curl_exec($curl);
+        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        if ($token !== null && in_array($status, [401, 403], true)) {
+            throw new LoginRequired();
+        }
+        if ($status !== 200 || $body === false) {
+            throw new RuntimeException('Serviço de identidade indisponível', $status);
+        }
+        return json_decode($body, true, 32, JSON_THROW_ON_ERROR);
+    }
+
+    private function discover(): array
+    {
+        $issuer = $this->config['issuer'];
+        $data = $this->request($issuer.'/oidc/module.php/oidc/.well-known/openid-configuration');
+        if (($data['issuer'] ?? null) !== $issuer) throw new RuntimeException('Emissor inválido');
+        foreach (['authorization_endpoint', 'token_endpoint', 'jwks_uri', 'userinfo_endpoint'] as $key) {
+            if (!str_starts_with($data[$key] ?? '', $issuer.'/')) throw new RuntimeException('Endpoint inválido');
+        }
+        return $data;
+    }
+
+    public function start(array &$session): string
+    {
+        $metadata = $this->discover();
+        $flow = [
+            'state' => bin2hex(random_bytes(32)),
+            'nonce' => bin2hex(random_bytes(32)),
+            'verifier' => self::base64url(random_bytes(64)),
+            'created' => time(),
+            'metadata' => $metadata,
+        ];
+        $session['flow'] = $flow;
+        return $metadata['authorization_endpoint'].'?'.http_build_query([
+            'response_type' => 'code', 'scope' => 'openid email profile',
+            'client_id' => $this->config['client'], 'redirect_uri' => $this->config['origin'].'/oidc/callback.php',
+            'state' => $flow['state'], 'nonce' => $flow['nonce'],
+            'code_challenge_method' => 'S256',
+            'code_challenge' => self::base64url(hash('sha256', $flow['verifier'], true)),
+        ], '', '&', PHP_QUERY_RFC3986);
+    }
+
+    public function finish(array &$session, array $query): void
+    {
+        $flow = $session['flow'] ?? null;
+        unset($session['flow']);
+        if (!$flow || time() - $flow['created'] > 600 || !is_string($query['state'] ?? null)
+            || !hash_equals($flow['state'], $query['state']) || isset($query['error'])
+            || !is_string($query['code'] ?? null) || $query['code'] === ''
+            || ($query['iss'] ?? $this->config['issuer']) !== $this->config['issuer']) {
+            throw new LoginRequired();
+        }
+        $meta = $flow['metadata'];
+        $tokens = $this->request($meta['token_endpoint'], [
+            'grant_type' => 'authorization_code', 'code' => $query['code'],
+            'client_id' => $this->config['client'], 'client_secret' => $this->config['secret'],
+            'code_verifier' => $flow['verifier'], 'redirect_uri' => $this->config['origin'].'/oidc/callback.php',
+        ]);
+        if (strtolower($tokens['token_type'] ?? '') !== 'bearer'
+            || !is_string($tokens['access_token'] ?? null) || !preg_match('~^[a-zA-Z0-9._+/=-]+$~D', $tokens['access_token'])
+            || (int)($tokens['expires_in'] ?? 0) < 1) throw new LoginRequired();
+        $subject = $this->verify($tokens['id_token'], $this->request($meta['jwks_uri']), $flow);
+        $auth = [
+            'issuer' => $this->config['issuer'], 'sub' => $subject,
+            'endpoint' => $meta['userinfo_endpoint'], 'expires' => time() + min(43200, (int)$tokens['expires_in']),
+            'checked' => 0, 'token' => $this->seal($tokens['access_token']),
+        ];
+        $this->validateProfile($auth);
+        $session['auth'] = $auth;
+    }
+
+    private function verify(string $jwt, array $jwks, array $flow): string
+    {
+        $allowed = array_filter($jwks['keys'], static fn(array $k) =>
+            ($k['kty'] ?? '') === 'RSA' && ($k['alg'] ?? 'RS256') === 'RS256' && ($k['use'] ?? 'sig') === 'sig');
+        $keys = JWK::parseKeySet(['keys' => $allowed], 'RS256');
+        $claims = JWT::decode($jwt, $keys);
+        $client = $this->config['client'];
+        if (($claims->iss ?? null) !== $this->config['issuer']
+            || !in_array($claims->aud ?? null, [$client, [$client]], true)
+            || ($claims->azp ?? $client) !== $client
+            || !is_int($claims->exp ?? null) || $claims->exp <= time()
+            || !is_int($claims->iat ?? null) || $claims->iat < $flow['created'] - 60 || $claims->iat > time()
+            || !is_string($claims->sub ?? null) || $claims->sub === ''
+            || !is_string($claims->nonce ?? null) || !hash_equals($flow['nonce'], $claims->nonce)) {
+            throw new LoginRequired();
+        }
+        return $claims->sub;
+    }
+
+    private function seal(string $token): string
+    {
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        return $nonce.sodium_crypto_secretbox($token, $nonce, hex2bin($this->config['session_key']));
+    }
+
+    public function validateProfile(array &$auth, bool $force = false): void
+    {
+        if ($auth['issuer'] !== $this->config['issuer'] || $auth['expires'] <= time()) throw new LoginRequired();
+        if (!$force && time() - $auth['checked'] < 60) return;
+        $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+        $token = sodium_crypto_secretbox_open(substr($auth['token'], $n), substr($auth['token'], 0, $n),
+            hex2bin($this->config['session_key']));
+        if ($token === false) throw new LoginRequired();
+        $info = $this->request($auth['endpoint'], null, $token);
+        if (($info['sub'] ?? null) !== $auth['sub'] || ($info['email_verified'] ?? false) !== true
+            || !is_string($info['email'] ?? null) || $info['email'] === '') throw new LoginRequired();
+        $auth['email'] = $info['email'];
+        $auth['name'] = trim($info['name'] ?? '');
+        $auth['checked'] = time();
+    }
+}

@@ -1,0 +1,84 @@
+<?php
+declare(strict_types=1);
+
+ini_set('display_errors', '0');
+const ROOT = __DIR__.'/..';
+$version = trim(file_get_contents(ROOT.'/VERSION.txt'));
+if (!preg_match('/^\d+\.\d+\.\d+$/D', $version)) {
+    http_response_code(503);
+    exit('Confira VERSION.txt.');
+}
+define('VERSION', $version);
+header('Cache-Control: private, no-store, max-age=0');
+header('Referrer-Policy: no-referrer');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('X-App-Version: '.VERSION);
+header("Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'");
+
+function asset(string $file): string
+{
+    return '/assets/'.$file.'?v='.VERSION;
+}
+
+function escape(string $value): string
+{
+    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function redirect(string $url): never
+{
+    header('Location: '.$url, true, 303);
+    exit;
+}
+
+function sessionOpen(): void
+{
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    ini_set('session.use_trans_sid', '0');
+    session_cache_limiter('');
+    session_name('__Host-casaplanejada');
+    session_set_cookie_params(['path'=>'/', 'secure'=>true, 'httponly'=>true, 'samesite'=>'Lax']);
+    if (!session_start()) throw new RuntimeException('Falha de sessão');
+}
+
+function resetLogin(string $notice): void
+{
+    $_SESSION = ['notice' => $notice];
+    session_regenerate_id(true);
+}
+
+function quati(): Quati
+{
+    if (!is_file(ROOT.'/var/config.json') || !is_file(ROOT.'/vendor/autoload.php')) {
+        throw new RuntimeException('Configuração pendente');
+    }
+    require_once ROOT.'/vendor/autoload.php';
+    require_once __DIR__.'/Quati.php';
+    $config = json_decode(file_get_contents(ROOT.'/var/config.json'), true, 8, JSON_THROW_ON_ERROR);
+    if ('https://'.($_SERVER['HTTP_HOST'] ?? '') !== $config['origin']) {
+        throw new RuntimeException('Domínio incorreto');
+    }
+    return new Quati($config);
+}
+
+function loginError(Throwable $error, string $step): void
+{
+    error_log('CasaPlanejada '.$step.' '.get_class($error).' '.(int)$error->getCode());
+    resetLogin($error instanceof LoginRequired
+        ? 'Não foi possível confirmar o acesso. Entre novamente pelo Quati.'
+        : 'O acesso pelo Quati está indisponível agora. Tente novamente em instantes.');
+}
+
+function checkLogin(): bool
+{
+    if (!isset($_SESSION['auth'])) return false;
+    try {
+        quati()->validateProfile($_SESSION['auth']);
+        return true;
+    } catch (Throwable $error) {
+        loginError($error, 'sessao');
+        return false;
+    }
+}
