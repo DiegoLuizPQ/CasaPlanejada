@@ -34,7 +34,7 @@ try {
     $pdo = new PDO($cfg->getString('database.dsn'), $cfg->getOptionalString('database.username', ''),
         $cfg->getOptionalString('database.password', ''), $options);
     $action = $argv[2] ?? '--check';
-    if (!in_array($action, ['--check', '--grant-avatar', '--remove-avatar', '--require-avatar'], true)) throw new RuntimeException();
+    if (!in_array($action, ['--check', '--grant-avatar', '--remove-avatar', '--require-avatar', '--avatar-state', '--grant-if-basic'], true)) throw new RuntimeException();
     $query = $pdo->prepare("SELECT id, secret, redirect_uri, scopes, is_enabled, is_confidential, expires_at, auth_source
         FROM {$prefix}oidc_client WHERE id = ?");
     $query->execute([$id]);
@@ -51,6 +51,14 @@ try {
         || ($row['expires_at'] && new DateTimeImmutable($row['expires_at']) <= new DateTimeImmutable())) {
         fwrite(STDERR, "Cadastro divergente. Nenhum dado substituído. Confira a instalação original.\n");
         exit(1);
+    }
+    if ($action === '--avatar-state') {
+        echo $scopes === $photo ? "avatar\n" : "basic\n";
+        exit(0);
+    }
+    if ($action === '--grant-if-basic') {
+        if ($scopes !== $basic) throw new RuntimeException();
+        $action = '--grant-avatar';
     }
     if ($action === '--require-avatar' && $scopes !== $photo) throw new RuntimeException();
     if (($action === '--grant-avatar' && $scopes === $basic) || ($action === '--remove-avatar' && $scopes === $photo)) {

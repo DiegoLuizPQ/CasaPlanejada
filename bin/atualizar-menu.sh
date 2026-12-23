@@ -9,6 +9,7 @@ site=$web/public_html
 app=$web/private/casaplanejada
 q=/home/goootech/web/quati.goootech.net/public_html
 base=a96caa946992a5ec5709c1ccb84905c0bda4bf50
+menu=eeda8b2e7aece7e4099488bee3443cae8d7d5dc1
 to=${1:?SHA do CasaPlanejada ausente}
 qb=feature/quati-casaplanejada-sso
 qbase=421f2291c461c191e3ca0edfcb653901e523ef5b
@@ -20,10 +21,23 @@ cd "$app"
 [[ $(id -un) == goootech && $(pwd -P) == "$app" && -d $site && ! -L $site && ! -L $site/assets ]] || stop 'Ambiente inesperado.'
 exec 9>"$web/private/.casa-install.lock"
 flock -n 9 || stop 'Publicação em andamento.'
-[[ $to =~ ^[0-9a-f]{40}$ && $(git rev-parse "$to^") == "$base" ]] || stop 'Destino divergente.'
+[[ $to =~ ^[0-9a-f]{40}$ && $(git rev-parse "$to^") == "$menu" && $(git rev-parse "$menu^") == "$base" ]] || stop 'Destino divergente.'
+[[ $(git show "$to:VERSION.txt") == 1.0.2 ]] || stop 'VERSION.txt do destino divergente.'
+git diff --quiet "$menu" "$to" -- VERSION.txt app public composer.json composer.lock || stop 'O conteúdo da aplicação mudou.'
 head=$(git rev-parse HEAD)
 old=$(qgit rev-parse HEAD)
 echo "Antes | CasaPlanejada $head | Quati $old"
+verify_disk() {
+    local commit=$1 expected=$2 actual
+    [[ $(git rev-parse HEAD) == "$commit" ]] || stop 'HEAD não corresponde ao commit solicitado.'
+    for f in VERSION.txt app/core.php app/Quati.php public/index.php public/estado.php public/entrar.php; do
+        [[ ! -L $f ]] && git show "$commit:$f" | cmp -s - "$f" || stop "Disco divergente em $f"
+    done
+    actual=$(php -d opcache.enable_cli=0 -r 'require "app/core.php"; echo VERSION;')
+    echo "LOCAL | HEAD=$commit Git=$(git show "$commit:VERSION.txt") disco=$(cat VERSION.txt) PHP-CLI=$actual"
+    [[ $actual == "$expected" && $(cat VERSION.txt) == "$expected" ]] || stop 'Versão local incorreta.'
+}
+verify_disk "$base" 1.0.1
 version=$(cat VERSION.txt)
 live=$(curl -fsS --max-time 20 https://casaplanejada.goootech.net/estado.php |
     php -r '$v=json_decode(stream_get_contents(STDIN),true)["version"]??""; echo preg_match("/^[0-9]+[.][0-9]+[.][0-9]+$/D",$v)?$v:"indefinida";')
@@ -36,11 +50,13 @@ case "$(qgit remote get-url origin)" in
     *) stop 'Origem SSH do Quati divergente.' ;;
 esac
 [[ ! -e $site/foto.php && ! -L $site/foto.php ]] || stop 'Já existe foto.php.'
-printf "<?php\nrequire '%s/public/index.php';\n" "$app" | cmp -s - "$site/index.php" || stop 'Entrada do Hestia diferente da instalação prevista.'
+for page in index.php estado.php entrar.php; do
+    [[ ! -L $site/$page ]] && printf "<?php\nrequire '%s/public/%s';\n" "$app" "$page" | cmp -s - "$site/$page" || stop "Entrada do Hestia divergente em $page"
+done
 for f in site.js site.css; do
     [[ ! -L $site/assets/$f ]] && cmp -s "public/assets/$f" "$site/assets/$f" || stop "Recurso diferente do Git: $f"
 done
-php bin/conferir-registro.php "$q"
+# A versão 1.0.1 do conferidor rejeita o escopo da foto. Usar o conferidor do destino.
 php bin/testar-site.php
 qgit fetch --no-tags origin "refs/heads/$qb:refs/remotes/origin/$qb"
 [[ $(qgit rev-parse "origin/$qb") == "$qt" && $(qgit rev-parse "$qt^") == "$qbase" ]] || stop 'Commit remoto do Quati divergente.'
@@ -59,6 +75,11 @@ ln -s "$app/var/config.json" "$app/var/client.json" "$backup/var/"
 cleanup_links() { unlink "$backup/var/client.json"; unlink "$backup/var/config.json"; }
 trap cleanup_links EXIT
 git show "$to:bin/conferir-registro.php" > "$backup/bin/conferir-registro.php"
+registry() { php "$backup/bin/conferir-registro.php" "$q" "$1"; }
+initial=$(registry --avatar-state)
+[[ $initial == basic || $initial == avatar ]] || stop 'Cadastro inesperado.'
+printf '%s\n' "$initial" > "$backup/escopo-inicial"
+echo "Registro validado antes da publicação | escopo=$initial"
 for file in app/Quati.php public/index.php public/foto.php bin/conferir-registro.php bin/testar-site.php; do
     git show "$to:$file" | php -l >/dev/null
 done
@@ -96,22 +117,41 @@ restore() {
     if [[ -e $site/foto.php && ! -e $backup/foto.php ]]; then mv "$site/foto.php" "$backup/"; fi
     cp -p "$backup/site.css" "$backup/site.js" "$site/assets/"
     restore_git "$q" "$old" "$qbefore" "$next"
-    if [[ $grant == 1 ]]; then php "$backup/bin/conferir-registro.php" "$q" --remove-avatar; fi
+    if [[ $grant == 1 ]]; then registry --remove-avatar; fi
+    restored=$(registry --avatar-state)
+    echo "Escopo inicial=$initial após recuperação=$restored"
+    if [[ $(git rev-parse HEAD) == "$head" && $(qgit rev-parse HEAD) == "$old" && $restored == "$initial" ]] &&
+        cmp -s "$backup/site.js" "$site/assets/site.js" && cmp -s "$backup/site.css" "$site/assets/site.css" &&
+        [[ ! -e $site/foto.php ]] && php bin/testar-site.php; then
+        echo 'Recuperação conferida.'
+    else
+        echo "ATENÇÃO: recuperação não confirmada. Resguardo em $backup" >&2
+    fi
     cleanup_links
     echo "Após recuperação: CasaPlanejada $(git rev-parse HEAD) | Quati $(qgit rev-parse HEAD)"
     exit "$rc"
 }
 trap restore EXIT
-php "$backup/bin/conferir-registro.php" "$q" --grant-avatar
-grant=1
+if [[ $initial == basic ]]; then
+    registry --grant-if-basic
+    grant=1
+else
+    echo 'Permissão da foto já presente. Cadastro preservado.'
+fi
+registry --require-avatar
 qgit switch --detach "$next"
 (cd "$q" && php bin/check-oidc-trust)
 for f in site.css site.js; do mv -T "$backup/new-$f" "$site/assets/$f"; done
 git switch --detach "$to"
+verify_disk "$to" 1.0.2
 mv -T "$backup/foto.php" "$site/foto.php"
+for f in site.css site.js; do
+    cmp -s "public/assets/$f" "$site/assets/$f" || stop "Recurso no disco divergente: $f"
+done
 php bin/conferir-registro.php "$q" --require-avatar
 php bin/verificar.php
-php bin/testar-site.php
+php bin/testar-site.php --publicacao
+[[ $(qgit rev-parse HEAD) == "$next" && $(git rev-parse HEAD) == "$to" ]] || stop 'Commits alterados durante a verificação.'
 trap - EXIT
 cleanup_links
 echo "PUBLICADO | CasaPlanejada $(cat VERSION.txt) $(git rev-parse HEAD) | Quati $(qgit rev-parse HEAD)"

@@ -17,6 +17,23 @@ preserva os demais arquivos do Quati e habilita o escopo exclusivamente no regis
 A versão local do Quati pode ter SHA diferente por incluir as mudanças de MFA. O script salva os commits
 anteriores no diretório privado de resguardo e tenta restaurar o estado anterior em caso de falha.
 
+### Nova tentativa da publicação 1.0.2
+
+O ajuste do instalador mantém a versão 1.0.2. O ponto de partida é o commit `a96caa9` do CasaPlanejada.
+O script aceita o cadastro original ou o cadastro com a foto já autorizada. Uma recuperação remove
+apenas a permissão que a própria tentativa adicionou. O resguardo é exclusivo de cada execução.
+
+Antes e depois da troca, o script compara Git, arquivos do clone privado e a versão que o PHP local
+lê em `app/core.php`. Em seguida, `php bin/testar-site.php --publicacao` compara a página inicial e
+`/estado.php` com e sem revalidação. Exige duas rodadas consecutivas válidas, incluindo CSS, JS,
+proteção da foto e redirecionamento OIDC. Uma resposta antiga persistente na URL normal bloqueia
+a publicação mesmo se a consulta com parâmetro novo estiver atualizada.
+
+Em caso de falha, confira as linhas LOCAL, normal e revalidação. Se o disco estiver correto e apenas
+a consulta normal estiver antiga, investigue caches HTTP. Se ambas estiverem antigas, verifique a
+raiz efetiva do domínio, o destino do tráfego e a configuração do PHP-FPM. O símbolo `-` indica
+metadado ausente ou não reconhecido. Os testes isolados estão em `node tests/publicacao.mjs`.
+
 ## Instalação automatizada no Hestia da Goootech · 1.0.2
 
 Use uma única modalidade de instalação. Na VM goootech-clientes, mantenha a raiz padrão do domínio em
