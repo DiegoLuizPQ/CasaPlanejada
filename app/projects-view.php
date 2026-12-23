@@ -7,7 +7,7 @@
         <?php endif ?>
     </div>
     <?php if ($projects === null): ?>
-        <p role="alert">Não foi possível carregar seus projetos. Atualize a página para tentar novamente.</p>
+        <a class="button small" href="/">Tentar carregar os projetos novamente</a>
     <?php elseif (!$projects): ?>
         <div class="empty">
             <div class="illustration"><img src="<?= asset('casa.webp') ?>" width="1536" height="1024" alt=""></div>

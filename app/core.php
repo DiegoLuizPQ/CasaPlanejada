@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 ini_set('display_errors', '0');
 const ROOT = __DIR__.'/..';
+require_once __DIR__.'/toasts.php';
 $version = trim(file_get_contents(ROOT.'/VERSION.txt'));
 if (!preg_match('/^\d+\.\d+\.\d+$/D', $version)) {
     http_response_code(503);
@@ -57,9 +58,10 @@ function sessionOpen(): void
     if (!session_start()) throw new RuntimeException('Falha de sessão');
 }
 
-function resetLogin(string $notice): void
+function resetLogin(string $notice, string $kind = 'error'): void
 {
-    $_SESSION = ['notice' => $notice];
+    $_SESSION = [];
+    flashToast($kind, $notice);
     session_regenerate_id(true);
 }
 
@@ -89,7 +91,7 @@ function checkLogin(bool $force = false, bool $activity = false, bool $poll = fa
 {
     if (!isset($_SESSION['auth'])) return false;
     if (isset($_SESSION['auth']['idle']) && $_SESSION['auth']['idle'] <= time()) {
-        resetLogin('Sua sessão expirou. Entre novamente pelo Quati.');
+        resetLogin('Sua sessão expirou. Entre novamente pelo Quati.', 'warning');
         return false;
     }
     // Um clique pode iniciar outra navegação enquanto o Quati gira a credencial.

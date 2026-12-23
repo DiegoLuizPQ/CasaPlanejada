@@ -69,10 +69,12 @@ if (page.dataset.login) {
         document.addEventListener(type,signal,{passive:true});
     }
 }
-window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
-document.addEventListener('visibilitychange', () => verify());
-window.addEventListener('online', () => verify());
-setInterval(() => verify(), 60000);
+if (page.hasAttribute('data-login')) {
+    window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+    document.addEventListener('visibilitychange', () => verify());
+    window.addEventListener('online', () => verify());
+    setInterval(() => verify(), 60000);
+}
 
 // Goootech · Menu de Conta v1. O <details> funciona também sem JavaScript.
 const accountMenu = document.querySelector('[data-account-menu]');
@@ -158,3 +160,49 @@ if (dialog) {
     for (const button of dialog.querySelectorAll('[data-close]')) button.onclick = () => dialog.close();
     form.addEventListener('submit', () => { submit.disabled = true; });
 }
+
+// O relógio conta apenas o tempo visível. Nenhum temporizador sinaliza atividade ao Quati.
+function startToast(toast) {
+    const close = toast.querySelector('button');
+    const group = toast.parentElement;
+    const events = new AbortController();
+    const options = {signal:events.signal};
+    let remaining = parseInt(getComputedStyle(toast).getPropertyValue('--duration'),10) || 6000;
+    let timer = null;
+    let started;
+    let hovered = false;
+    function dismiss() {
+        clearTimeout(timer);
+        events.abort();
+        const remove = () => {
+            toast.remove();
+            if (!group.childElementCount) group.remove();
+        };
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return remove();
+        toast.classList.add('leaving');
+        setTimeout(remove, 170);
+    }
+    function sync() {
+        const paused = document.hidden || hovered || toast.matches(':focus-within');
+        toast.classList.toggle('paused',paused);
+        if (paused && timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+            remaining -= performance.now() - started;
+        } else if (!paused && timer === null) {
+            started = performance.now();
+            timer = setTimeout(dismiss,Math.max(0,remaining));
+        }
+    }
+    close.hidden = false;
+    close.addEventListener('click',dismiss,options);
+    toast.addEventListener('pointerenter',event => { hovered = event.pointerType === 'mouse'; sync(); },options);
+    toast.addEventListener('pointerleave',() => { hovered = false; sync(); },options);
+    toast.addEventListener('focusin',sync,options);
+    toast.addEventListener('focusout',() => queueMicrotask(sync),options);
+    toast.addEventListener('keydown',event => { if (event.key === 'Escape') dismiss(); },options);
+    document.addEventListener('visibilitychange',sync,options);
+    toast.classList.add('running');
+    sync();
+}
+document.querySelectorAll('.toast').forEach(startToast);

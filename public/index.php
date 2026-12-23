@@ -6,19 +6,18 @@ require ROOT.'/app/Projects.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!isset($_SESSION['auth'], $_SESSION['csrf']) || !is_string($_POST['csrf'] ?? null)
         || !hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
-        http_response_code(403);
-        exit('Sessão inválida. Atualize a página e entre novamente.');
+        rejectForm('Sessão inválida. Volte ao site e entre novamente.');
     }
     if (!checkLogin(true, true)) redirect('/');
     try {
-        $_SESSION['notice'] = (new Projects($_SESSION['auth']))->change($_POST);
+        flashToast('success', (new Projects($_SESSION['auth']))->change($_POST));
     } catch (InvalidArgumentException $error) {
-        $_SESSION['notice'] = $error->getMessage();
+        flashToast('warning', $error->getMessage());
     } catch (ProjectConflict) {
-        $_SESSION['notice'] = 'Esse projeto mudou ou já foi excluído. Confira a lista atualizada.';
+        flashToast('warning', 'Esse projeto mudou ou já foi excluído. Confira a lista atualizada.');
     } catch (Throwable $error) {
         error_log('CasaPlanejada projetos write '.get_class($error).' '.(int)$error->getCode());
-        $_SESSION['notice'] = 'Não foi possível salvar. Tente novamente.';
+        flashToast('error', 'Não foi possível salvar. Tente novamente.');
     }
     redirect('/');
 }
@@ -26,8 +25,7 @@ $navigation = ($_SERVER['HTTP_SEC_FETCH_USER'] ?? '') === '?1'
     && in_array($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '', ['same-origin', 'none'], true);
 $logged = checkLogin(false, $navigation);
 $account = $_SESSION['auth'] ?? [];
-$notice = $_SESSION['notice'] ?? '';
-unset($_SESSION['notice']);
+$toasts = takeToasts();
 $csrf = $_SESSION['csrf'] ?? '';
 session_write_close();
 if ($logged) {
@@ -37,6 +35,7 @@ if ($logged) {
         error_log('CasaPlanejada projetos read '.get_class($error).' '.(int)$error->getCode());
         http_response_code(503);
         $projects = null;
+        $toasts[] = ['error', 'Não foi possível carregar seus projetos. Tente novamente.'];
     }
 }
 
@@ -123,7 +122,6 @@ $features = [
 <?php endif ?>
 </div></header>
 <main>
-<?php if ($notice): ?><div class="wrap notice" role="status"><?= escape($notice) ?></div><?php endif ?>
 <?php if ($logged): ?>
 <?php require ROOT.'/app/projects-view.php' ?>
 <?php else: ?>
@@ -155,5 +153,6 @@ $features = [
 </div></section>
 <?php endif ?>
 </main>
+<?php renderToasts($toasts) ?>
 <footer><div class="wrap"><?php brand() ?><span>Versão <?= VERSION ?></span></div></footer>
 </body></html>

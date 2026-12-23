@@ -27,7 +27,6 @@ nav a:hover,.actions a:not(.button):hover,.more:hover {color:var(--clay)}
 .small {gap:9px;height:45px;padding:0 24px;font-size:.97rem;border-radius:10px}
 #menu {display:none}
 main {overflow:clip}
-.notice {padding:14px 18px;background:#faebd9;border-radius:10px;margin-top:20px}
 .hero {display:grid;grid-template-columns:44% 56%;align-items:center;padding:clamp(64px,6.2vw,94px) 0 clamp(62px,6.6vw,100px);position:relative}
 .intro {position:relative;z-index:1}
 .kicker {text-transform:uppercase;font-size:.76rem;font-weight:750;letter-spacing:.16em;color:#a14b2f;gap:13px}
@@ -228,4 +227,49 @@ dialog :focus-visible {outline-offset:2px}
   .projects {padding-bottom:70px}
   .workspace .bar {justify-content:space-between}
   .workspace .account-menu {margin-left:auto}
+}
+
+/* Avisos transitórios da área pública e da conta */
+.toasts {
+  position:fixed;z-index:10;right:max(24px,env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));
+  display:grid;gap:10px;width:min(380px,calc(100% - 48px));pointer-events:none
+}
+.toast {
+  --tone:#224d61;--tint:#def1fa;--duration:6000ms;
+  position:relative;display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;min-width:min(280px,100%);
+  justify-self:end;padding:12px 10px 12px 17px;overflow:hidden;border-radius:16px;
+  box-shadow:0 12px 30px #172c2424,0 3px 8px #172c2414;background:var(--tone);color:white;
+  pointer-events:auto;font-weight:550;font-size:.96rem;line-height:1.4
+}
+.toast[data-kind="success"] {--tone:var(--green);--tint:#dcefd6;--duration:4000ms}
+.toast[data-kind="warning"] {--tone:#79451a;--tint:#ffe5be;--duration:8000ms}
+.toast[data-kind="error"] {--tone:#8a3429;--tint:#ffe1d6;--duration:8000ms}
+.toast-icon {display:grid;place-items:center;flex:none;width:30px;height:30px;background:var(--tint);color:var(--tone);border-radius:50%}
+.toast-icon svg {stroke-width:2.3}
+.toast-text {flex:1;overflow-wrap:anywhere}
+.toast button:not([hidden]) {display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:50%}
+.toast button:hover,.toast button:focus-visible {background:#ffffff24}
+.toast button:focus-visible {outline:2px solid white;outline-offset:-2px}
+.toast button svg {width:18px;height:18px}
+.request-error {padding-block:12vh}
+.request-error h1 {font-size:clamp(2rem,6vw,3.5rem)}
+@media(max-width:520px) {
+  .toasts {right:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:calc(100% - 32px)}
+  .toast {width:100%;gap:10px;padding:10px 7px 10px 14px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .toast {animation:toast-in .22s ease-out}
+  .toast.running::after {
+    content:"";position:absolute;inset:auto 0 0;height:3px;background:var(--tint);opacity:.8;
+    transform-origin:left;animation:toast-time var(--duration) linear forwards
+  }
+  .toast.paused::after {animation-play-state:paused}
+  .toast.leaving {animation:toast-out .16s ease-in forwards;pointer-events:none}
+  @keyframes toast-in {from{opacity:0;transform:translateY(12px)}}
+  @keyframes toast-time {to{transform:scaleX(0)}}
+  @keyframes toast-out {to{opacity:0;transform:translateY(8px)}}
+}
+@media(scripting:none) {
+  .toasts {position:static;width:min(90%,600px);margin:20px auto}
+  .toast {justify-self:center}
 }

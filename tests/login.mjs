@@ -140,7 +140,7 @@ try {
         const page = (await get('/')).text;
         if (fault) {
             assert.doesNotMatch(page,/ana@example|name="csrf"/);
-            assert.match(page,/role="status"/);
+            toast(page,'error');
         } else {
             assert.match(page,/ana@example.test/);
             assert.match(page,/Ana &lt;Lima&gt;/);
@@ -148,7 +148,16 @@ try {
         }
         return {page,callback};
     }
+    function toast(html, kind, message) {
+        assert.ok(html.includes('class="toast" data-kind="'+kind+'"'));
+        const role = ['warning','error'].includes(kind) ? 'alert' : 'status';
+        assert.ok(html.includes('class="toast-text" role="'+role+'"'));
+        assert.ok(html.includes('aria-label="Fechar aviso"'));
+        assert.ok(!html.includes('wrap notice'));
+        if (message) assert.ok(html.includes(message));
+    }
     const initial = (await get('/')).text;
+    assert.ok(!initial.includes('class="toast"'));
     assert.doesNotMatch(initial,/data-account-menu/);
     assert.equal((await get('/foto.php')).status,401);
     const version = read('VERSION.txt').trim();
@@ -190,9 +199,14 @@ try {
     assert.equal(signals,1);
     console.log('OK · retorno aos 59 min, rotação, CSRF e consulta passiva');
     const create = {action:'create',name:'Casa <A>',description:'"Teste" & sol',csrf};
-    assert.equal((await get('/',{...create,csrf:'invalid'})).status,403);
+    const invalid = await get('/',{...create,csrf:'invalid'});
+    assert.equal(invalid.status,403);
+    toast(invalid.text,'error','Sessão inválida');
+    assert.doesNotMatch(invalid.text,/ana@example|name="csrf"/);
     assert.equal((await get('/',create)).next,'/');
     const list = (await get('/')).text;
+    toast(list,'success','Projeto criado.');
+    assert.ok(!(await get('/')).text.includes('class="toast"'));
     assert.match(list,/Casa &lt;A&gt;/);
     assert.match(list,/&quot;Teste&quot; &amp; sol/);
     const id = list.match(/data-id="([a-f0-9]{32})"/)[1];
@@ -202,23 +216,34 @@ try {
     assert.doesNotMatch((await get('/')).text,/Casa &lt;A&gt;/);
     for (const action of ['edit','delete']) {
         await get('/',{...edit,action});
-        assert.match((await get('/')).text,/já foi excluído/);
+        toast((await get('/')).text,'warning','já foi excluído');
     }
     setAuth({sub:'identidade'});
     mode='';
     await get('/',edit);
-    assert.match((await get('/')).text,/Casa do campo/);
+    const edited = (await get('/')).text;
+    assert.match(edited,/Casa do campo/);
+    toast(edited,'success','Projeto atualizado.');
     await get('/',{...edit,action:'delete'});
-    assert.match((await get('/')).text,/já foi excluído/);
+    toast((await get('/')).text,'warning','já foi excluído');
     await get('/',{...edit,action:'delete',revision:'2'});
-    assert.match((await get('/')).text,/Nenhum projeto ainda/);
+    const removed = (await get('/')).text;
+    assert.match(removed,/Nenhum projeto ainda/);
+    toast(removed,'success','Projeto excluído.');
     for (const name of ['  ','a'.repeat(101)]) {
         await get('/',{...create,name});
-        assert.match((await get('/')).text,/Nenhum projeto ainda/);
+        const rejected = (await get('/')).text;
+        assert.match(rejected,/Nenhum projeto ainda/);
+        toast(rejected,'warning');
     }
     console.log('OK · CRUD, isolamento entre contas, concorrência, limites e escape HTML');
-    assert.equal((await get('/sair.php',{csrf:'errado'})).status,403);
+    const forbidden = await get('/sair.php',{csrf:'errado'});
+    assert.equal(forbidden.status,403);
+    toast(forbidden.text,'error');
     assert.equal((await get('/sair.php',{csrf})).next,'/');
+    toast((await get('/')).text,'info','Você saiu do CasaPlanejada');
+    assert.ok(!(await get('/')).text.includes('class="toast"'));
+    console.log('OK · toasts de projeto, conflito, validação, erro e saída, sem repetição');
     const before = tokens;
     await get(callback);
     assert.equal(tokens,before);
@@ -241,6 +266,7 @@ try {
     const fresh = (await login()).page.match(/name="csrf" value="([^"]+)"/)[1];
     setAuth({idle:epoch()});
     assert.equal(JSON.parse((await get('/estado.php',{csrf:fresh})).text).login,'');
+    toast((await get('/')).text,'warning','Sua sessão expirou');
     const fresh2 = (await login()).page.match(/name="csrf" value="([^"]+)"/)[1];
     mode='revoked';
     await get('/',{...create,csrf:fresh2});
