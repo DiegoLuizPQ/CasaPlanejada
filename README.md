@@ -2,7 +2,13 @@
 
 Um espaço gratuito para quem vai construir a própria casa. A primeira versão inclui a página pública, entrada e cadastro pelo Quati, área pessoal com nome e e-mail confirmado e saída local. Não exige empresa, licença, assinatura ou integração com o Mutum.
 
-O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A versão inicial dispensa banco de dados próprio. Projetos, medidas dos cômodos, comparação de terrenos, elétrica e hidráulica são etapas futuras.
+O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. Na 1.1.0 cada pessoa gerencia seus próprios projetos, com nome e descrição opcional. A edição e a exclusão conferem conta e revisão. Não há conteúdo interno nesta etapa.
+
+## Atualização 1.0.3 para 1.1.0
+
+Use o script conferido do commit de destino, `bash bin/publicar-projetos.sh SHA_COMPLETO`, como goootech em serviço transitório. Exige PDO SQLite no CLI e no FPM. Inclua `var/projects.sqlite` no backup privado com a API de backup SQLite ou VACUUM INTO. A exclusão na interface é definitiva. A recuperação de código não apaga projetos.
+
+O Quati deve ter continuidade já ativa com esquema pronto. O atualizador não habilita o recurso global, não modifica o Mutum e não pede CPF. Ele acrescenta `goootech:session` exclusivamente ao cadastro do CasaPlanejada. Entre pelo Quati após a troca. Os scripts da versão antiga abaixo são referências históricas.
 
 ## Menu de conta · 1.0.2
 
@@ -43,7 +49,7 @@ a consulta normal estiver antiga, investigue caches HTTP. Se ambas estiverem ant
 raiz efetiva do domínio, o destino do tráfego e a configuração do PHP-FPM. O símbolo `-` indica
 metadado ausente ou não reconhecido. Os testes isolados estão em `node tests/publicacao.mjs`.
 
-## Instalação automatizada no Hestia da Goootech · 1.0.3
+## Instalação automatizada no Hestia da Goootech · 1.1.0
 
 Use uma única modalidade de instalação. Na VM goootech-clientes, mantenha a raiz padrão do domínio em
 `public_html`, PHP-FPM como `goootech`, HTTPS obrigatório e acesso do PHP à pasta `private` do domínio.
@@ -53,13 +59,11 @@ guarda os arquivos iniciais substituídos em `private/casa-before.*` e recusa um
 Oculte a query do callback nos logs do servidor. Não compartilhe logs brutos, cookies ou arquivos de configuração.
 
 Na raiz desse clone, como `goootech`, execute `bash bin/instalar-hestia.sh SHA_APROVADO` com o SHA completo
-da versão conferida. O script busca o commit fixado de `feature/quati-casaplanejada-sso`. Se o Quati
-tiver uma mudança independente, prepara uma cópia local do commit de SSO sobre a versão instalada
-sem trocar os demais arquivos. Nenhuma branch remota é alterada. A ativação usa HEAD destacado.
+da versão conferida. O script busca o commit fixado de `feature/quati-casaplanejada-sso`. O Quati já deve ter a política correspondente e a continuidade habilitada.
 
 O cadastro ocorre apenas se o cliente estiver ausente. A conferência local compara os metadados
 e o segredo sem exibi-lo. Se houver divergência, preserve os arquivos e investigue o registro.
-Na falha de publicação, o script tenta voltar ao Quati anterior e repor os arquivos públicos.
+Na falha de publicação, o script tenta repor os arquivos públicos.
 O registro, o clone privado e as credenciais permanecem para nova tentativa. Em caso de interrupção,
 confira `quati.sha`, `quati.branch` e `original/` na pasta de resguardo antes de intervir.
 
@@ -71,7 +75,7 @@ Não execute a instalação inicial novamente sobre um site ativo.
 
 ## Instalação manual alternativa com raiz personalizada
 
-Use PHP 8.3 ou 8.4 com cURL, OpenSSL, Sodium e sessões, Composer 2, relógio sincronizado e HTTPS válido. Defina o domínio `casaplanejada.goootech.net` e habilite o redirecionamento para HTTPS. O PHP-FPM deve executar como proprietário dos arquivos privados, com diretório de sessões gravável e isolado.
+Use PHP 8.3 ou 8.4 com PDO SQLite, cURL, OpenSSL, Sodium e sessões, Composer 2, relógio sincronizado e HTTPS válido. Defina o domínio `casaplanejada.goootech.net` e habilite o redirecionamento para HTTPS. O PHP-FPM deve executar como proprietário dos arquivos privados, com diretório de sessões gravável e isolado.
 
 **Sirva somente o conteúdo de [public/](public/).** Nunca exponha a raiz do repositório, nem `var/`, `.git/` ou `vendor/`. No Hestia com raiz padrão `public_html`, configure antes a raiz personalizada `public_html/public` tanto no Nginx quanto no Apache. Se houver restrições de open_basedir, libere a leitura do projeto pelo PHP. Mantenha o cache de páginas do servidor desativado para PHP e preserve a query string dos recursos estáticos. Omita a query do retorno OIDC nos logs de acesso.
 
@@ -98,6 +102,7 @@ Com os dois projetos na mesma máquina e sob o mesmo usuário, rode o comando ab
 ```bash
 bash bin/registrar-quati.sh /home/goootech/web/quati.goootech.net/public_html
 php bin/conferir-registro.php /home/goootech/web/quati.goootech.net/public_html --grant-avatar
+php bin/conferir-registro.php /home/goootech/web/quati.goootech.net/public_html --grant-session
 ```
 
 | Parâmetro | Valor |
@@ -105,7 +110,7 @@ php bin/conferir-registro.php /home/goootech/web/quati.goootech.net/public_html 
 | Emissor | https://quati.goootech.net |
 | Cliente confidencial | `casaplanejada-web` |
 | Retorno exato | `https://casaplanejada.goootech.net/oidc/callback.php` |
-| Escopos | `openid email profile goootech:avatar` |
+| Escopos | `openid email profile goootech:avatar goootech:session` |
 | Variável temporária do registro | `CASAPLANEJADA_OIDC_SECRET` |
 
 Em servidores separados, transfira somente `var/client.json` para o Quati e injete o mesmo segredo na variável indicada por meio do cofre do servidor. No Quati, execute `php bin/register-oidc-client /caminho/privado/client.json`. Evite colocar o segredo na linha de comando. A política do Quati 0.1.41 e o escopo da foto no registro são necessários. O Quati pode solicitar confirmação antes do retorno.
@@ -120,7 +125,7 @@ Em servidores separados, transfira somente `var/client.json` para o Quati e inje
 
 ## Sessão e proteção dos dados
 
-O fluxo usa Authorization Code com PKCE S256, state e nonce descartáveis. O backend confere assinatura RS256 pelas chaves do emissor, destinatário, tempos, nonce e perfil. O cookie de sessão tem Secure, HttpOnly e SameSite=Lax. O token de acesso fica cifrado no servidor. O sistema verifica a sessão central via userinfo a cada 60 segundos de uso ou antes de servir uma página quando a última confirmação tiver mais de 60 segundos. A indisponibilidade do provedor durante a revalidação bloqueia a área pessoal. A validade local é limitada pela validade do token. Não há renovação silenciosa nesta versão.
+O fluxo usa Authorization Code com PKCE S256, state e nonce descartáveis. O backend confere assinatura RS256 pelas chaves do emissor, destinatário, tempos, nonce e perfil. O cookie de sessão tem Secure, HttpOnly e SameSite=Lax. Os tokens ficam cifrados na sessão privada. O acesso vale até cinco minutos. O servidor renova sob o lock da sessão PHP, com rotação e sem repetir uma tentativa ambígua. Requisições operacionais confirmam o perfil novamente depois de 60 segundos ou antes de cada gravação. O estado passivo não usa refresh nem sinaliza atividade. Quando o token já venceu, só retorna a marca de sessão local e o tempo restante. A próxima operação autenticada exige renovação e perfil válido. Os sinais de interação exigem POST e CSRF, com confirmação por desafio único no Quati e intervalo de 31 segundos. O prazo é de 3.600 segundos desde a última atividade confirmada, limitado também pela sessão central de até 12 horas. Revogação, expiração ou falha ao validar bloqueiam o acesso.
 
 Ao adicionar operações sensíveis, use a validação forçada de perfil antes de executá-las e proteja cada alteração com CSRF. A saída do portal não é instantânea nas demais abas.
 

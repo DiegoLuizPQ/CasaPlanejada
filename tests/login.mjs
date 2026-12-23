@@ -23,12 +23,16 @@ try {
     const jwk = {...publicKey.export({format:'jwk'}),alg:'RS256',use:'sig',kid:'local'};
     const encode = v => Buffer.from(JSON.stringify(v)).toString('base64url');
     let mode = '', flow, tokens = 0;
+    let rotations = 0, signals = 0, refresh, deadline;
+    const epoch = () => Math.floor(Date.now()/1000);
+    const lifetime = () => ({token_type:'Bearer',expires_in:300,refresh_token:refresh,
+        session_expires_at:epoch()+43200,idle_deadline:deadline});
     provider = createServer({cert:read('cert'),key:read('key')},async (req,res)=>{
         res.setHeader('Content-Type','application/json');
         function send(value,status=200) {res.statusCode=status;res.end(JSON.stringify(value));}
         switch(req.url) {
         case '/oidc/module.php/oidc/.well-known/openid-configuration':
-            return send({issuer,authorization_endpoint:issuer+'/login',token_endpoint:issuer+'/token',
+            return send({issuer,scopes_supported:['goootech:session'],grant_types_supported:['refresh_token'],authorization_endpoint:issuer+'/login',token_endpoint:issuer+'/token',
                 jwks_uri:issuer+'/keys',userinfo_endpoint:issuer+'/me'});
         case '/oidc/module.php/quati/avatar':
             assert.equal(req.headers.authorization,'Bearer token.local');
@@ -48,6 +52,13 @@ try {
             assert.equal(form.client_secret,undefined);
             assert.equal(req.headers.authorization,'Basic '+Buffer.from(config.client+':'+config.secret).toString('base64'));
             assert.equal(form.client_id,config.client);
+            if (form.grant_type === 'refresh_token') {
+                assert.equal(form.refresh_token,refresh);
+                rotations++;
+                if (mode==='invalid-refresh') return send({},400);
+                refresh = 'rotated-'+rotations;
+                return send({access_token:'token.local',...lifetime()});
+            }
             assert.equal(form.grant_type,'authorization_code');
             assert.equal(form.code,'ok');
             assert.equal(form.redirect_uri,flow.redirect_uri);
@@ -60,8 +71,23 @@ try {
             if (['nonce','iss','aud'].includes(mode)) claims[mode] = 'outro';
             const data = encode({alg:'RS256',kid:'local'})+'.'+encode(claims);
             const signature = sign('RSA-SHA256',Buffer.from(mode==='signature'?'outro':data),privateKey);
+            refresh = 'initial-secret';
+            deadline = epoch()+3600;
             return send({id_token:data+'.'+signature.toString('base64url'),access_token:'token.local',
-                token_type:'Bearer',expires_in:300});
+                ...lifetime()});
+        }
+        case '/oidc/module.php/quati/activity-challenge':
+        case '/oidc/module.php/quati/activity': {
+            let body = '';
+            for await (const part of req) body += part;
+            assert.equal(req.headers.authorization,'Basic '+Buffer.from(config.client+':'+config.secret).toString('base64'));
+            const form = new URLSearchParams(body);
+            assert.equal(form.get('access_token'),'token.local');
+            if (req.url.endsWith('-challenge')) return send({challenge:'f'.repeat(64)});
+            assert.equal(form.get('challenge'),'f'.repeat(64));
+            signals++;
+            deadline = epoch()+3600;
+            return send({idle_deadline:deadline});
         }
         case '/me':
             assert.equal(req.headers.authorization,'Bearer token.local');
@@ -105,7 +131,7 @@ try {
         assert.ok(start.next.startsWith(issuer+'/login?'), 'Descoberta local falhou');
         flow = Object.fromEntries(new URL(start.next).searchParams);
         assert.equal(flow.code_challenge_method,'S256');
-        assert.equal(flow.scope,'openid email profile goootech:avatar');
+        assert.equal(flow.scope,'openid email profile goootech:avatar goootech:session');
         assert.equal(flow.redirect_uri,origin+'/oidc/callback.php');
         const original = cookie;
         const callback = '/oidc/callback.php?code=ok&state='+(fault==='state'?'erro':flow.state);
@@ -146,6 +172,51 @@ try {
     mode = '';
     console.log('OK · menu, foto privada, ausência, permissão, tamanho e formato');
     const csrf = page.match(/name="csrf" value="([^"]+)"/)[1];
+    const setAuth = args => php('-d','session.save_path='+dir,'-r',
+        'session_id($argv[1]); session_start(); foreach(json_decode($argv[2],true) as $k=>$v) $_SESSION["auth"][$k]=$v; session_write_close();',
+        cookie.split('=')[1],JSON.stringify(args));
+    assert.doesNotMatch(page,/initial-secret/);
+    assert.equal((await get('/estado.php',{csrf:'invalid'})).status,403);
+    setAuth({expires:epoch()-3240,idle:epoch()+60,refreshUntil:epoch()+60});
+    deadline = epoch()+60;
+    assert.ok(JSON.parse((await get('/estado.php')).text).login);
+    assert.equal(rotations,0);
+    assert.equal(signals,0);
+    const renewed = JSON.parse((await get('/estado.php',{csrf})).text);
+    assert.ok(renewed.remaining>=3598 && renewed.remaining<=3600);
+    assert.equal(rotations,1);
+    assert.equal(signals,1);
+    await get('/estado.php');
+    assert.equal(signals,1);
+    console.log('OK · retorno aos 59 min, rotação, CSRF e consulta passiva');
+    const create = {action:'create',name:'Casa <A>',description:'"Teste" & sol',csrf};
+    assert.equal((await get('/',{...create,csrf:'invalid'})).status,403);
+    assert.equal((await get('/',create)).next,'/');
+    const list = (await get('/')).text;
+    assert.match(list,/Casa &lt;A&gt;/);
+    assert.match(list,/&quot;Teste&quot; &amp; sol/);
+    const id = list.match(/data-id="([a-f0-9]{32})"/)[1];
+    const edit = {id,revision:'1',csrf,action:'edit',name:'Casa do campo'};
+    setAuth({sub:'outra'});
+    mode='sub';
+    assert.doesNotMatch((await get('/')).text,/Casa &lt;A&gt;/);
+    for (const action of ['edit','delete']) {
+        await get('/',{...edit,action});
+        assert.match((await get('/')).text,/já foi excluído/);
+    }
+    setAuth({sub:'identidade'});
+    mode='';
+    await get('/',edit);
+    assert.match((await get('/')).text,/Casa do campo/);
+    await get('/',{...edit,action:'delete'});
+    assert.match((await get('/')).text,/já foi excluído/);
+    await get('/',{...edit,action:'delete',revision:'2'});
+    assert.match((await get('/')).text,/Nenhum projeto ainda/);
+    for (const name of ['  ','a'.repeat(101)]) {
+        await get('/',{...create,name});
+        assert.match((await get('/')).text,/Nenhum projeto ainda/);
+    }
+    console.log('OK · CRUD, isolamento entre contas, concorrência, limites e escape HTML');
     assert.equal((await get('/sair.php',{csrf:'errado'})).status,403);
     assert.equal((await get('/sair.php',{csrf})).next,'/');
     const before = tokens;
@@ -153,15 +224,28 @@ try {
     assert.equal(tokens,before);
     assert.doesNotMatch((await get('/')).text,/ana@example/);
     console.log('OK · Code + PKCE, perfil, rotação da sessão, saída e reuso do retorno');
-    for (const failure of ['revoked','unavailable','timeout']) {
+    for (const failure of ['revoked','unavailable','timeout','absolute','invalid-refresh']) {
         await login();
         mode = failure;
         const id = cookie.split('=')[1];
-        const key = failure==='timeout'?'expires':'checked';
+        if (failure==='invalid-refresh') {
+            setAuth({expires:epoch()-1});
+            assert.doesNotMatch((await get('/')).text,/ana@example/);
+            continue;
+        }
+        const key = failure==='timeout'?'idle':failure==='absolute'?'absolute':'checked';
         php('-d','session.save_path='+dir,'-r','session_id($argv[1]); session_start(); $_SESSION["auth"][$argv[2]]=0; session_write_close();',id,key);
         assert.equal(JSON.parse((await get('/estado.php')).text).login,'');
         assert.doesNotMatch((await get('/')).text,/ana@example/);
     }
+    const fresh = (await login()).page.match(/name="csrf" value="([^"]+)"/)[1];
+    setAuth({idle:epoch()});
+    assert.equal(JSON.parse((await get('/estado.php',{csrf:fresh})).text).login,'');
+    const fresh2 = (await login()).page.match(/name="csrf" value="([^"]+)"/)[1];
+    mode='revoked';
+    await get('/',{...create,csrf:fresh2});
+    assert.doesNotMatch((await get('/')).text,/ana@example/);
+    assert.match((await login()).page,/Nenhum projeto ainda/);
     write('VERSION.txt','99.0.1');
     assert.equal(JSON.parse((await get('/estado.php')).text).version,'99.0.1');
     assert.match((await get('/fontes.php')).text,/woff2\?v=99.0.1/);

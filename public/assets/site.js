@@ -2,50 +2,77 @@ const page = document.documentElement;
 const menu = document.querySelector('#menu');
 const nav = document.querySelector('nav');
 function setMenu(open) {
+    if (!menu || !nav) return;
     nav.classList.toggle('open', open);
     menu.setAttribute('aria-expanded', String(open));
     menu.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
 }
-menu.addEventListener('click', () => setMenu(!nav.classList.contains('open')));
-document.addEventListener('click', event => {
-    if (!menu.contains(event.target)) setMenu(false);
-});
-document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && nav.classList.contains('open')) {
-        setMenu(false);
-        menu.focus();
+if (menu && nav) {
+    menu.addEventListener('click', () => setMenu(!nav.classList.contains('open')));
+    document.addEventListener('click', event => {
+        if (!menu.contains(event.target)) setMenu(false);
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && nav.classList.contains('open')) {
+            setMenu(false);
+            menu.focus();
+        }
+    });
+    function activeLink() {
+        const sections = Array.from(nav.querySelectorAll('a'));
+        const current = sections.filter(a => document.querySelector(a.hash).getBoundingClientRect().top <= innerHeight * 0.45).pop();
+        for (const link of sections) {
+            if (link === (current || sections[0])) link.setAttribute('aria-current', 'location');
+            else link.removeAttribute('aria-current');
+        }
     }
-});
-function activeLink() {
-    const sections = Array.from(nav.querySelectorAll('a'));
-    const current = sections.filter(a => document.querySelector(a.hash).getBoundingClientRect().top <= innerHeight * 0.45).pop();
-    for (const link of sections) {
-        if (link === (current || sections[0])) link.setAttribute('aria-current', 'location');
-        else link.removeAttribute('aria-current');
-    }
+    window.addEventListener('scroll', activeLink, {passive:true});
+    activeLink();
 }
-window.addEventListener('scroll', activeLink, {passive:true});
-activeLink();
 
 let pending = false;
-async function verify() {
+let deadline;
+let lastSignal = 0;
+function schedule(seconds) {
+    clearTimeout(deadline);
+    if (!page.dataset.login) return;
+    deadline = setTimeout(() => verify(), Math.max(1,seconds)*1000);
+}
+async function verify(activity = false) {
     if (pending || document.hidden) return;
     pending = true;
     try {
-        const response = await fetch('/estado.php', {cache:'no-store', signal:AbortSignal.timeout(18000)});
+        const options = {cache:'no-store', signal:AbortSignal.timeout(30000)};
+        if (activity) {
+            options.method = 'POST';
+            options.body = new URLSearchParams({csrf:document.querySelector('[name="csrf"]').value});
+        }
+        const response = await fetch('/estado.php', options);
+        if (response.status === 403) return location.reload();
         if (!response.ok) return;
         const state = await response.json();
-        if (state.version !== page.dataset.version || state.login !== page.dataset.login) location.reload();
+        if (state.version !== page.dataset.version || state.login !== page.dataset.login) return location.reload();
+        if (state.remaining) schedule(state.remaining);
+        if (activity) lastSignal = Date.now();
     } catch {
-        // O servidor valida cada acesso protegido. Uma falha de rede permite nova tentativa no próximo ciclo.
+        // Não reenviar automaticamente uma atividade.
     } finally {
         pending = false;
     }
 }
+if (page.dataset.login) {
+    schedule(Number(document.body.dataset.remaining));
+    const signal = event => {
+        if (event.isTrusted && !document.hidden && Date.now() - lastSignal >= 31000) verify(true);
+    };
+    for (const type of ['pointerdown','keydown','wheel','touchstart','input']) {
+        document.addEventListener(type,signal,{passive:true});
+    }
+}
 window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
-document.addEventListener('visibilitychange', verify);
-window.addEventListener('online', verify);
-setInterval(verify, 60000);
+document.addEventListener('visibilitychange', () => verify());
+window.addEventListener('online', () => verify());
+setInterval(() => verify(), 60000);
 
 // Goootech · Menu de Conta v1. O <details> funciona também sem JavaScript.
 const accountMenu = document.querySelector('[data-account-menu]');
@@ -74,4 +101,60 @@ if (accountMenu) {
   document.addEventListener('focusin', event => {
     if (accountMenu.open && !accountMenu.contains(event.target)) close();
   });
+}
+
+const dialog = document.querySelector('#project-dialog');
+if (dialog) {
+    const form = dialog.querySelector('form');
+    const fields = form.querySelector('fieldset');
+    const question = form.querySelector('#delete-question');
+    const submit = form.querySelector('[type="submit"]');
+    const closeMenus = target => {
+        for (const menu of document.querySelectorAll('.project-menu[open]')) {
+            if (!menu.contains(target)) menu.open = false;
+        }
+    };
+    document.addEventListener('pointerdown', e => closeMenus(e.target));
+    document.addEventListener('focusin', e => closeMenus(e.target));
+    document.addEventListener('keydown', e => {
+        const open = document.querySelector('.project-menu[open]');
+        if (e.key === 'Escape' && open) {
+            open.open = false;
+            open.querySelector('summary').focus();
+        }
+    });
+    for (const menu of document.querySelectorAll('.project-menu')) {
+        menu.addEventListener('toggle', () => {
+            if (!menu.open) return;
+            closeMenus(menu);
+            menu.classList.toggle('above', innerHeight-menu.getBoundingClientRect().bottom < 130);
+        });
+    }
+    for (const button of document.querySelectorAll('[data-action]')) {
+        button.addEventListener('click', () => {
+            const action = button.dataset.action;
+            const row = button.closest('li');
+            const removing = action === 'delete';
+            const name = row?.querySelector('h2').textContent ?? '';
+            if (row) row.querySelector('summary').focus();
+            closeMenus(null);
+            form.reset();
+            form.elements.namedItem('action').value = action;
+            form.elements.namedItem('id').value = row?.dataset.id ?? '';
+            form.elements.namedItem('revision').value = row?.dataset.revision ?? '';
+            const input = form.elements.namedItem('name');
+            input.value = name;
+            form.elements.namedItem('description').value = row?.querySelector('p')?.textContent ?? '';
+            fields.hidden = fields.disabled = removing;
+            question.hidden = !removing;
+            question.querySelector('strong').textContent = name;
+            form.querySelector('h2').textContent = removing ? 'Excluir projeto' : action === 'edit' ? 'Editar projeto' : 'Novo projeto';
+            submit.textContent = removing ? 'Excluir projeto' : action === 'edit' ? 'Salvar alterações' : 'Criar projeto';
+            submit.classList.toggle('danger',removing);
+            dialog.showModal();
+            (removing ? form.querySelector('.form-actions [data-close]') : input).focus();
+        });
+    }
+    for (const button of dialog.querySelectorAll('[data-close]')) button.onclick = () => dialog.close();
+    form.addEventListener('submit', () => { submit.disabled = true; });
 }

@@ -11,7 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET' || ($_SERVER['QUERY_STRING'] ?? '') !==
 sessionOpen();
 $auth = $_SESSION['auth'] ?? null;
 session_write_close();
-if (!$auth) {
+if (!$auth || ($auth['idle'] ?? 0) <= time()) {
     http_response_code(401);
     exit;
 }

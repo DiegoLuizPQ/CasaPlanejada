@@ -57,7 +57,7 @@ try {
         case '/foto.php': res.statusCode=mode==='exposed'?200:401;return res.end();
         case '/entrar.php': {
             const query=new URLSearchParams({client_id:'casaplanejada-web',redirect_uri:origin+'/oidc/callback.php',
-                response_type:'code',scope:'openid email profile goootech:avatar',code_challenge_method:'S256',
+                response_type:'code',scope:'openid email profile goootech:avatar goootech:session',code_challenge_method:'S256',
                 state:'test_private',nonce:'test_private',code_challenge:'test_private'});
             res.writeHead(303,{Location:'https://quati.goootech.net/oidc/module.php/oidc/authorization?'+query});
             return res.end();

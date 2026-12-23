@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Apenas leitura por padrão. Alterações são limitadas à foto de casaplanejada-web. Saída 3 indica que o registro ainda pode ser criado.
+// Apenas leitura por padrão. Alterações são limitadas à foto e à continuidade de casaplanejada-web. Saída 3 indica que o registro ainda pode ser criado.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 ini_set('display_errors', '0');
 ini_set('zend.exception_ignore_args', '1');
@@ -34,7 +34,7 @@ try {
     $pdo = new PDO($cfg->getString('database.dsn'), $cfg->getOptionalString('database.username', ''),
         $cfg->getOptionalString('database.password', ''), $options);
     $action = $argv[2] ?? '--check';
-    if (!in_array($action, ['--check', '--grant-avatar', '--remove-avatar', '--require-avatar', '--avatar-state', '--grant-if-basic'], true)) throw new RuntimeException();
+    if (!in_array($action, ['--check', '--grant-avatar', '--remove-avatar', '--require-avatar', '--grant-session', '--require-session', '--remove-session', '--avatar-state', '--grant-if-basic'], true)) throw new RuntimeException();
     $query = $pdo->prepare("SELECT id, secret, redirect_uri, scopes, is_enabled, is_confidential, expires_at, auth_source
         FROM {$prefix}oidc_client WHERE id = ?");
     $query->execute([$id]);
@@ -44,37 +44,46 @@ try {
     sort($scopes);
     $basic = ['email', 'openid', 'profile'];
     $photo = ['email', 'goootech:avatar', 'openid', 'profile'];
+    $session = ['email', 'goootech:avatar', 'goootech:session', 'openid', 'profile'];
     $callbacks = json_decode($row['redirect_uri'], true, 16, JSON_THROW_ON_ERROR);
     if ($row['id'] !== $id || !$row['is_enabled'] || !$row['is_confidential']
         || $row['auth_source'] !== 'quati-portal' || (array)$callbacks !== [$redirect]
-        || !in_array($scopes, [$basic, $photo], true) || !hash_equals($local['secret'], (string)$row['secret'])
+        || !in_array($scopes, [$basic, $photo, $session], true) || !hash_equals($local['secret'], (string)$row['secret'])
         || ($row['expires_at'] && new DateTimeImmutable($row['expires_at']) <= new DateTimeImmutable())) {
         fwrite(STDERR, "Cadastro divergente. Nenhum dado substituído. Confira a instalação original.\n");
         exit(1);
     }
     if ($action === '--avatar-state') {
-        echo $scopes === $photo ? "avatar\n" : "basic\n";
+        echo $scopes === $session ? "session\n" : ($scopes === $photo ? "avatar\n" : "basic\n");
         exit(0);
     }
     if ($action === '--grant-if-basic') {
         if ($scopes !== $basic) throw new RuntimeException();
         $action = '--grant-avatar';
     }
-    if ($action === '--require-avatar' && $scopes !== $photo) throw new RuntimeException();
-    if (($action === '--grant-avatar' && $scopes === $basic) || ($action === '--remove-avatar' && $scopes === $photo)) {
+    if ($action === '--require-avatar' && $scopes === $basic) throw new RuntimeException();
+    if ($action === '--require-session' && $scopes !== $session) throw new RuntimeException();
+    if ($action === '--grant-session' && ($scopes === $basic || !App\Service\OidcContinuityPolicy::enabled())) throw new RuntimeException();
+    if ($action === '--remove-avatar' && $scopes === $session) throw new RuntimeException();
+    if (($action === '--grant-session' && $scopes === $photo) || ($action === '--remove-session' && $scopes === $session)
+        || ($action === '--grant-avatar' && $scopes === $basic) || ($action === '--remove-avatar' && $scopes === $photo)) {
         $values = json_decode($row['scopes'], true, 16, JSON_THROW_ON_ERROR);
-        if ($action === '--grant-avatar') {
+        if ($action === '--grant-session') {
+            $values[] = 'goootech:session';
+        } elseif ($action === '--remove-session') {
+            $values = array_values(array_diff($values, ['goootech:session']));
+        } elseif ($action === '--grant-avatar') {
             $values[] = 'goootech:avatar';
         } else {
             $values = array_values(array_diff($values, ['goootech:avatar']));
         }
         $change = $pdo->prepare("UPDATE {$prefix}oidc_client SET scopes = ?
-            WHERE id = ? AND scopes = ? AND redirect_uri = ? AND is_enabled = 1 AND is_confidential = 1
+            WHERE id = ? AND secret = ? AND scopes = ? AND redirect_uri = ? AND is_enabled = 1 AND is_confidential = 1
             AND auth_source = ? AND (expires_at = ? OR (expires_at IS NULL AND ? IS NULL))");
-        $change->execute([json_encode($values, JSON_THROW_ON_ERROR), $id, $row['scopes'], $row['redirect_uri'],
+        $change->execute([json_encode($values, JSON_THROW_ON_ERROR), $id, $row['secret'], $row['scopes'], $row['redirect_uri'],
             $row['auth_source'], $row['expires_at'], $row['expires_at']]);
         if ($change->rowCount() !== 1) throw new RuntimeException();
-        echo "Escopo de foto atualizado.\n";
+        echo "Escopo do CasaPlanejada atualizado.\n";
     }
     echo "OK · registro confidencial, credencial, retorno e permissões do CasaPlanejada.\n";
 } catch (Throwable $e) {

@@ -134,7 +134,7 @@ function checkRelease(string $version): bool
         echo "A página está atualizada, mas /entrar.php ainda pede o perfil anterior.\n";
         return false;
     }
-    if (($params['scope'] ?? '') !== 'openid email profile goootech:avatar') {
+    if (($params['scope'] ?? '') !== 'openid email profile goootech:avatar goootech:session') {
         fwrite(STDERR, "Escopos OIDC inesperados.\n");
         exit(1);
     }

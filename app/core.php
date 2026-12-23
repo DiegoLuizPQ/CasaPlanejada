@@ -45,6 +45,9 @@ function sessionOpen(): void
     if (is_dir(ROOT.'/var/sessions') && session_save_path(ROOT.'/var/sessions') === false) {
         throw new RuntimeException('Diretório de sessões indisponível');
     }
+    ini_set('session.gc_maxlifetime', '3660');
+    ini_set('session.gc_probability', '1');
+    ini_set('session.gc_divisor', '100');
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
     ini_set('session.use_trans_sid', '0');
@@ -82,11 +85,18 @@ function loginError(Throwable $error, string $step): void
         : 'O acesso pelo Quati está indisponível agora. Tente novamente em instantes.');
 }
 
-function checkLogin(): bool
+function checkLogin(bool $force = false, bool $activity = false, bool $poll = false): bool
 {
     if (!isset($_SESSION['auth'])) return false;
+    if (isset($_SESSION['auth']['idle']) && $_SESSION['auth']['idle'] <= time()) {
+        resetLogin('Sua sessão expirou. Entre novamente pelo Quati.');
+        return false;
+    }
+    // Um clique pode iniciar outra navegação enquanto o Quati gira a credencial.
+    // Conclua a gravação da sessão mesmo se o navegador já tiver cancelado o fetch.
+    ignore_user_abort(true);
     try {
-        quati()->validateProfile($_SESSION['auth']);
+        quati()->validateProfile($_SESSION['auth'], $force, $activity, $poll);
         return true;
     } catch (Throwable $error) {
         loginError($error, 'sessao');

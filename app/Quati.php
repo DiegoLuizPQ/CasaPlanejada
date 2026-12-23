@@ -68,6 +68,10 @@ final class Quati
         foreach (['authorization_endpoint', 'token_endpoint', 'jwks_uri', 'userinfo_endpoint'] as $key) {
             if (!str_starts_with($data[$key] ?? '', $issuer.'/')) throw new RuntimeException('Endpoint inválido');
         }
+        if (!in_array('refresh_token', $data['grant_types_supported'] ?? [], true)
+            || !in_array('goootech:session', $data['scopes_supported'] ?? [], true)) {
+            throw new RuntimeException('Continuidade indisponível no Quati.');
+        }
         return $data;
     }
 
@@ -83,7 +87,7 @@ final class Quati
         ];
         $session['flow'] = $flow;
         return $metadata['authorization_endpoint'].'?'.http_build_query([
-            'response_type' => 'code', 'scope' => 'openid email profile goootech:avatar',
+            'response_type' => 'code', 'scope' => 'openid email profile goootech:avatar goootech:session',
             'client_id' => $this->config['client'], 'redirect_uri' => $this->config['origin'].'/oidc/callback.php',
             'state' => $flow['state'], 'nonce' => $flow['nonce'],
             'code_challenge_method' => 'S256',
@@ -115,9 +119,10 @@ final class Quati
         $subject = $this->verify($tokens['id_token'], $this->request($meta['jwks_uri']), $flow, $tokens['access_token']);
         $auth = [
             'issuer' => $this->config['issuer'], 'sub' => $subject,
-            'endpoint' => $meta['userinfo_endpoint'], 'expires' => $requestedAt + min(300, $tokens['expires_in']),
-            'checked' => 0, 'token' => $this->seal($tokens['access_token']),
+            'endpoint' => $meta['userinfo_endpoint'], 'activity' => 0,
         ];
+        $auth['renewal'] = $meta['token_endpoint'];
+        $this->credentials($auth, $tokens, $requestedAt);
         $this->validateProfile($auth);
         $session['auth'] = $auth;
     }
@@ -154,8 +159,62 @@ final class Quati
     private function accessToken(array $auth): string
     {
         if ($auth['issuer'] !== $this->config['issuer'] || $auth['expires'] <= time()) throw new LoginRequired();
+        return $this->open($auth['token']);
+    }
+
+    private function credentials(array &$auth, array $tokens, int $start): void
+    {
+        $absolute = $tokens['session_expires_at'] ?? null;
+        $idle = $tokens['idle_deadline'] ?? null;
+        $refresh = $tokens['refresh_token'] ?? null;
+        if (!is_int($absolute) || !is_int($idle) || $idle <= time() || $idle > $absolute
+            || !is_string($refresh) || $refresh === '' || strlen($refresh) > 16384
+            || strtolower($tokens['token_type'] ?? '') !== 'bearer'
+            || !is_string($tokens['access_token'] ?? null) || !preg_match('~^[a-zA-Z0-9._+/=-]+$~D', $tokens['access_token'])
+            || !is_int($tokens['expires_in'] ?? null) || $tokens['expires_in'] < 1) throw new LoginRequired();
+        $auth['absolute'] = min($auth['absolute'] ?? $start + 43200, $absolute);
+        $auth['idle'] = min($auth['idle'] ?? $start + 3600, $idle, $auth['absolute']);
+        $auth['expires'] = min($start + min(300, $tokens['expires_in']), $auth['absolute']);
+        $auth['refreshUntil'] = min($start + 3600, $auth['absolute']);
+        $auth['token'] = $this->seal($tokens['access_token']);
+        $auth['refresh'] = $this->seal($refresh);
+        $auth['checked'] = 0;
+    }
+
+    private function rotate(array &$auth): void
+    {
+        // O lock da sessão PHP serializa abas e requisições. Não repetir em caso de resposta ambígua.
+        $start = time();
+        $previous = $this->open($auth['refresh']);
+        unset($auth['refresh']);
+        $tokens = $this->request($auth['renewal'], [
+            'grant_type'=>'refresh_token', 'client_id'=>$this->config['client'], 'refresh_token'=>$previous,
+        ]);
+        if (($tokens['refresh_token'] ?? null) === $previous) throw new LoginRequired();
+        $this->credentials($auth, $tokens, $start);
+    }
+
+    private function active(array &$auth): void
+    {
+        // O Quati permite um desafio por família a cada 30 segundos.
+        if (time() - $auth['activity'] < 31) return;
+        $url = $this->config['issuer'].'/oidc/module.php/quati/activity';
+        $payload = ['access_token'=>$this->accessToken($auth)];
+        $challenge = $this->request($url.'-challenge', $payload)['challenge'] ?? null;
+        if (!is_string($challenge) || !preg_match('/^[a-f0-9]{64}$/D', $challenge)) throw new LoginRequired();
+        $now = time();
+        $deadline = $this->request($url, $payload + ['challenge'=>$challenge])['idle_deadline'] ?? null;
+        if (!is_int($deadline) || $deadline <= time()) throw new LoginRequired();
+        $auth['activity'] = time();
+        $auth['idle'] = min($deadline, $now + 3600, $auth['absolute']);
+        // O refresh anterior pode vencer antes do novo prazo de inatividade.
+        if ($auth['refreshUntil'] < $auth['idle']) $this->rotate($auth);
+    }
+
+    private function open(string $sealed): string
+    {
         $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
-        $token = sodium_crypto_secretbox_open(substr($auth['token'], $n), substr($auth['token'], 0, $n),
+        $token = sodium_crypto_secretbox_open(substr($sealed, $n), substr($sealed, 0, $n),
             hex2bin($this->config['session_key']));
         if ($token === false) throw new LoginRequired();
         return $token;
@@ -182,9 +241,15 @@ final class Quati
         return $info && $info[2] === IMAGETYPE_JPEG && $info[0] === 384 && $info[1] === 384 ? $image : null;
     }
 
-    public function validateProfile(array &$auth, bool $force = false): void
+    public function validateProfile(array &$auth, bool $force = false, bool $activity = false, bool $poll = false): void
     {
-        if ($auth['issuer'] !== $this->config['issuer'] || $auth['expires'] <= time()) throw new LoginRequired();
+        if ($auth['issuer'] !== $this->config['issuer'] || ($auth['idle'] ?? 0) <= time()
+            || ($auth['absolute'] ?? 0) <= time() || !isset($auth['refresh'])) throw new LoginRequired();
+        if ($auth['expires'] <= time() + 15) {
+            if ($poll) return; // A consulta passiva não usa um token vencido nem consome refresh.
+            $this->rotate($auth);
+        }
+        if ($activity) $this->active($auth);
         if (!$force && time() - $auth['checked'] < 60) return;
         $info = $this->request($auth['endpoint'], null, $this->accessToken($auth));
         if (($info['sub'] ?? null) !== $auth['sub'] || ($info['email_verified'] ?? false) !== true

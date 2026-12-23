@@ -10,9 +10,7 @@ site=$web/public_html
 app=$web/private/casaplanejada
 quati=/home/goootech/web/quati.goootech.net/public_html
 branch=feature/quati-casaplanejada-sso
-target=20d732d8957578041b6029b786c4e3f6740e349b
-previous=421f2291c461c191e3ca0edfcb653901e523ef5b
-base=c12521c2483a2cf3017b7439dd37f10a0efbf054
+target=122dc70bae67889cf3e91b9decbb7ab60aabdd04
 stop() { echo "INTERROMPIDO: $*" >&2; exit 1; }
 qgit() { git -C "$quati" "$@"; }
 test "$(id -un)" = goootech || stop 'Execute como goootech.'
@@ -31,16 +29,8 @@ oldbranch=$(qgit branch --show-current)
 echo "Quati atual $old. CasaPlanejada $1."
 qgit diff --quiet && qgit diff --cached --quiet || stop 'Há mudanças locais no Quati.'
 qgit fetch --no-tags origin "refs/heads/$branch:refs/remotes/origin/$branch"
-[[ $(qgit rev-parse "origin/$branch") == "$target" && $(qgit rev-parse "$target^") == "$previous" && $(qgit rev-parse "$previous^") == "$base" ]] || stop 'Versão remota do Quati divergente.'
-files=(README.md backend/src/Release.php config/oidc-trusted-clients.php docs/security/official-sso.md tests/TrustedOidcClientsTest.php)
-next=$target
-if qgit diff --quiet "$old" "$target" -- "${files[@]}"; then
-    next=$old
-elif qgit diff --quiet "$old" "$previous" -- "${files[@]}"; then
-    base=$previous
-elif ! qgit diff --quiet "$old" "$base" -- "${files[@]}"; then
-    stop 'Há outra versão da política ou dos arquivos do Quati. Informe apenas o SHA.'
-fi
+[[ $(qgit rev-parse "origin/$branch") == "$target" ]] || stop 'Versão do Quati divergente.'
+qgit diff --quiet "$old" "$target" -- config/oidc-trusted-clients.php backend/src/Service/TrustedOidcClients.php oidc/modules/quati/src/Continuity.php || stop 'Publique o Quati com a política de sessão antes de instalar.'
 for item in "$site"/* "$site"/.[!.]* "$site"/..?*; do
     [[ -e "$item" || -L "$item" ]] || continue
     case "$(basename "$item")" in
@@ -62,6 +52,7 @@ fi
 mkdir -p var/sessions
 chmod 700 var var/sessions
 chmod 600 var/client.json var/config.json
+php bin/projetos.php
 backup=$(mktemp -d "$web/private/casa-before.XXXXXXXX")
 echo "Resguardo: $backup"
 printf '%s\n' "$old" > "$backup/quati.sha"
@@ -81,18 +72,8 @@ for page in public/*.php public/oidc/*.php; do
 done
 find "$stage" -type d -exec chmod 755 {} +
 find "$stage" -type f -exec chmod 644 {} +
-echo '[2/5] Preparação da confiança sem modificar a instalação ativa'
-if [[ $next != "$old" ]] && ! qgit diff --quiet "$base" "$old"; then
-    # Se a VM contém a versão do cancelamento do Mutum, preserve seus arquivos.
-    # Compor apenas o delta do SSO em checkout temporário, sem push nem troca da branch existente.
-    qgit worktree add --detach "$backup/preparo" "$old"
-    git -C "$backup/preparo" -c user.name='Implantacao Goootech' -c user.email='deploy@localhost' cherry-pick -x "$base..$target"
-    next=$(git -C "$backup/preparo" rev-parse HEAD)
-    qgit branch "deploy/casaplanejada-${backup##*.}" "$next"
-    qgit worktree remove "$backup/preparo"
-fi
-qgit diff --quiet "$next" "$target" -- "${files[@]}" || stop 'Política final inesperada.'
-qgit diff --quiet "$old" "$next" -- . ':(exclude)README.md' ':(exclude)backend/src/Release.php' ':(exclude)config/oidc-trusted-clients.php' ':(exclude)docs/security/official-sso.md' ':(exclude)tests/TrustedOidcClientsTest.php' || stop 'Mudança fora do escopo.'
+echo '[2/5] Confirmação da continuidade do Quati'
+php bin/verificar.php
 echo '[3/5] Registro do cliente, sem substituir credenciais'
 status=0
 php bin/conferir-registro.php "$quati" || status=$?
@@ -104,8 +85,8 @@ case $status in
 esac
 published=()
 php bin/conferir-registro.php "$quati" --grant-avatar
-php bin/conferir-registro.php "$quati" --require-avatar
-switched=0
+php bin/conferir-registro.php "$quati" --grant-session
+php bin/conferir-registro.php "$quati" --require-session
 restore() {
     local rc=$?
     trap - EXIT
@@ -115,23 +96,12 @@ restore() {
     for item in index.html favicon.ico; do
         if [[ -f $backup/original/$item && ! -e $site/$item ]]; then mv "$backup/original/$item" "$site/$item"; fi
     done
-    if [[ $switched == 1 && $(qgit rev-parse HEAD) == "$next" ]]; then
-        if [[ -n $oldbranch && $(qgit rev-parse "refs/heads/$oldbranch") == "$old" ]]; then
-            qgit switch "$oldbranch"
-        else
-            qgit switch --detach "$old"
-        fi
-    fi
     echo "Quati após tentativa: $(qgit rev-parse HEAD). Resguardo: $backup"
     exit "$rc"
 }
-echo '[4/5] Ativação do Quati e publicação do CasaPlanejada'
+echo '[4/5] Confiança do Quati e publicação do CasaPlanejada'
 [[ $(qgit rev-parse HEAD) == "$old" ]] && qgit diff --quiet && qgit diff --cached --quiet || stop 'Quati mudou durante a instalação.'
 trap restore EXIT
-if [[ $next != "$old" ]]; then
-    qgit switch --detach "$next"
-    switched=1
-fi
 (cd "$quati" && php bin/check-oidc-trust)
 for item in index.html favicon.ico; do
     if [[ -f $site/$item ]]; then mv "$site/$item" "$backup/original/"; fi

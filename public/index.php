@@ -2,16 +2,51 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/core.php';
 sessionOpen();
-$logged = checkLogin();
+require ROOT.'/app/Projects.php';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!isset($_SESSION['auth'], $_SESSION['csrf']) || !is_string($_POST['csrf'] ?? null)
+        || !hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
+        http_response_code(403);
+        exit('Sessão inválida. Atualize a página e entre novamente.');
+    }
+    if (!checkLogin(true, true)) redirect('/');
+    try {
+        $_SESSION['notice'] = (new Projects($_SESSION['auth']))->change($_POST);
+    } catch (InvalidArgumentException $error) {
+        $_SESSION['notice'] = $error->getMessage();
+    } catch (ProjectConflict) {
+        $_SESSION['notice'] = 'Esse projeto mudou ou já foi excluído. Confira a lista atualizada.';
+    } catch (Throwable $error) {
+        error_log('CasaPlanejada projetos write '.get_class($error).' '.(int)$error->getCode());
+        $_SESSION['notice'] = 'Não foi possível salvar. Tente novamente.';
+    }
+    redirect('/');
+}
+$navigation = ($_SERVER['HTTP_SEC_FETCH_USER'] ?? '') === '?1'
+    && in_array($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '', ['same-origin', 'none'], true);
+$logged = checkLogin(false, $navigation);
 $account = $_SESSION['auth'] ?? [];
 $notice = $_SESSION['notice'] ?? '';
 unset($_SESSION['notice']);
 $csrf = $_SESSION['csrf'] ?? '';
 session_write_close();
+if ($logged) {
+    try {
+        $projects = (new Projects($account))->list();
+    } catch (Throwable $error) {
+        error_log('CasaPlanejada projetos read '.get_class($error).' '.(int)$error->getCode());
+        http_response_code(503);
+        $projects = null;
+    }
+}
 
 function icon(string $id): void
 {
     static $paths = [
+        'plus' => 'M5 12h14M12 5v14',
+        'close' => 'm6 6 12 12M18 6 6 18',
+        'edit' => 'm16 4 4 4m-2-6 4 4L8 20l-6 2 2-6Z',
+        'trash' => 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
         'arrow' => 'M4 12h16m-7-7 7 7-7 7',
         'user' => 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4.5 21a7.5 7 0 0 1 15 0',
         'exit' => 'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',
@@ -41,7 +76,7 @@ $features = [
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CasaPlanejada | <?= $logged ? 'Minha conta' : 'Planeje sua casa' ?></title>
+<title>CasaPlanejada | <?= $logged ? 'Meus projetos' : 'Planeje sua casa' ?></title>
 <meta name="theme-color" content="#fcfaf4">
 <meta name="description" content="Um espaço gratuito para pensar a sua casa, dos cômodos ao terreno e às instalações. Acesse com a sua conta Quati.">
 <link rel="icon" href="/favicon.ico?v=<?= VERSION ?>" sizes="any">
@@ -52,15 +87,16 @@ $features = [
 <link rel="stylesheet" href="<?= asset('site.css') ?>">
 <script defer src="<?= asset('site.js') ?>"></script>
 </head>
-<body id="inicio">
+<body id="inicio"<?php if ($logged): ?> class="workspace" data-remaining="<?= max(0, $account['idle'] - time()) ?>"<?php endif ?>>
 <header><div class="wrap bar">
 <?php brand() ?>
+<?php if (!$logged): ?>
 <nav id="nav" aria-label="Principal">
-    <a href="#inicio" aria-current="location"><?= $logged ? 'Minha conta' : 'Início' ?></a>
+    <a href="#inicio" aria-current="location">Início</a>
     <a href="#planejamento">Como funciona</a>
     <a href="#duvidas">Dúvidas</a>
 </nav>
-<?php if ($logged): ?>
+<?php else: ?>
 <details class="account-menu" data-account-menu>
     <summary aria-label="Menu da conta" aria-controls="account-menu-options">
         <span class="account-avatar" aria-hidden="true"><?php icon('user') ?></span>
@@ -80,27 +116,24 @@ $features = [
         </form>
     </section>
 </details>
-<?php else: ?>
-<a class="button small" href="/entrar.php"><?php icon('user') ?> Entrar</a>
 <?php endif ?>
+<?php if (!$logged): ?>
+<a class="button small" href="/entrar.php"><?php icon('user') ?> Entrar</a>
 <button id="menu" aria-controls="nav" aria-expanded="false" aria-label="Abrir menu"><?php icon('menu') ?></button>
+<?php endif ?>
 </div></header>
 <main>
 <?php if ($notice): ?><div class="wrap notice" role="status"><?= escape($notice) ?></div><?php endif ?>
+<?php if ($logged): ?>
+<?php require ROOT.'/app/projects-view.php' ?>
+<?php else: ?>
 <section class="wrap hero">
 <div class="intro">
-<?php if (!$logged): ?>
     <div class="kicker">Planejamento residencial</div>
     <h1>Sua casa,<br><em>do seu jeito.<svg aria-hidden="true" viewBox="0 0 380 18" preserveAspectRatio="none"><path d="M2 15Q148 -5 377 8Q378 9 374 10Q183 3 4 17Z"/></svg></em></h1>
     <p>Um espaço gratuito para planejar sua casa, das medidas de cada cômodo aos detalhes da construção.</p>
     <div class="actions"><a class="button" href="/entrar.php">Entrar com Quati <?php icon('arrow') ?></a><a href="#planejamento">Como funciona <?php icon('down') ?></a></div>
     <div class="hint"><?php icon('lock') ?> Você pode criar sua conta no Quati ao entrar.</div>
-<?php else: ?>
-    <div class="kicker">Minha conta</div>
-    <h1 class="greeting">Olá<?= $account['name'] !== '' ? ', <em>'.escape(explode(' ', $account['name'])[0]).'</em>' : '' ?>!</h1>
-    <p>Seu acesso está confirmado. Em breve, você poderá criar seu primeiro projeto e definir as medidas dos cômodos.</p>
-    <a class="more" href="#planejamento">Conhecer as próximas etapas <?php icon('down') ?></a>
-<?php endif ?>
 </div>
 <div class="illustration"><img fetchpriority="high" src="<?= asset('casa.webp') ?>" width="1536" height="1024" alt="Aquarela de uma casa térrea com telhado de barro, jardim e varanda de madeira."></div>
 </section>
@@ -115,11 +148,12 @@ $features = [
 <section id="duvidas" class="wrap faq">
 <div><div class="kicker">Dúvidas frequentes</div><h2>Antes de começar</h2></div>
 <div>
-<details><summary>Já posso criar meu projeto?</summary><p>Por enquanto, você pode criar sua conta pelo Quati e acessar sua área pessoal. A próxima etapa será cadastrar os projetos e os cômodos com suas medidas.</p></details>
+<details><summary>Já posso criar meu projeto?</summary><p>Sim. Entre pelo Quati e escolha “Novo projeto”. Você já pode dar um nome ao projeto, escrever uma descrição e editar ou excluir o cadastro. Os cômodos e as medidas virão depois.</p></details>
 <details><summary>Como entro ou crio uma conta?</summary><p>Escolha “Entrar” e siga para o Quati. Lá, use sua conta ou faça o cadastro e confirme seu e-mail. Depois de entrar, você volta ao CasaPlanejada. Se a solicitação expirar durante o cadastro, basta entrar novamente.</p></details>
 <details><summary>Preciso pagar ou ter uma empresa?</summary><p>Não. O CasaPlanejada é gratuito e foi pensado para quem quer planejar a própria casa.</p></details>
 <details><summary>Quais dados o CasaPlanejada recebe?</summary><p>O Quati confirma sua identidade e compartilha seu identificador, seu e-mail confirmado e, se cadastrados, seu nome e sua foto. Sua senha fica no Quati. Ao sair aqui, você encerra apenas a sessão do CasaPlanejada.</p></details>
 </div></section>
+<?php endif ?>
 </main>
 <footer><div class="wrap"><?php brand() ?><span>Versão <?= VERSION ?></span></div></footer>
 </body></html>
