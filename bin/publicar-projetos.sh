@@ -13,6 +13,7 @@ qb=feature/quati-casaplanejada-sso
 qbase=20d732d8957578041b6029b786c4e3f6740e349b
 nav=761494dde799ed7ab6bb5fd9c40fbb72aa9211f6
 qt=122dc70bae67889cf3e91b9decbb7ab60aabdd04
+release=fc52db17191752aec7da3f016699331ff6089718
 to=$1
 stop() { echo "INTERROMPIDO | $*" >&2; exit 1; }
 trap 'echo "Falha na linha $LINENO" >&2' ERR
@@ -26,6 +27,108 @@ origin() {
         *) stop "Origem SSH de $2 divergente." ;;
     esac
 }
+# O SimpleSAMLphp executa a cópia em vendor, não o arquivo do checkout.
+sourcePath=oidc/modules/quati/src/Continuity.php
+runtime=$q/oidc/vendor/simplesamlphp/simplesamlphp/modules/quati/src/Continuity.php
+previousHash=67ada8dc28138b06fdfdc99eccdc418af3e3ee8f985ff5459433bd7a641a1bd9
+targetHash=6daed8bb0b728c9dfde83780905e05596ba1fa551f116299a056fdaf8caa169f
+changed=0
+digest() { sha256sum -- "$1" | cut -d' ' -f1; }
+runtime_state() {
+    [[ -f $runtime && ! -L $runtime && $(realpath "$runtime") == "$runtime" && -r $runtime ]] ||
+        stop 'Caminho inesperado do módulo instalado.'
+    local installed
+    installed=$(digest "$runtime")
+    echo "Continuity.php | instalado=$installed | esperado=$targetHash"
+    case "$installed" in
+        "$targetHash") echo 'RUNTIME_ATUAL' ;;
+        "$previousHash") echo 'RUNTIME_ANTERIOR | a cópia instalada aceita somente mutum-web.' ;;
+        *) stop 'Módulo fora das duas versões conhecidas. Nenhum arquivo sobrescrito.' ;;
+    esac
+}
+verify_source() {
+    [[ $(qgit show "$qt:$sourcePath" | sha256sum | cut -d' ' -f1) == "$targetHash" &&
+       $(digest "$q/$sourcePath") == "$targetHash" ]] || stop 'Fonte do módulo divergente.'
+    qgit diff --quiet "$qt" HEAD -- public/oidc/module.php backend/src/Service/OidcEntryPolicy.php ||
+        stop 'Entrada OIDC diferente da revisão aprovada.'
+    php -l "$q/$sourcePath" >/dev/null
+}
+replace_runtime() {
+    local from=$1 expected=$2 wanted=$3 temp
+    [[ $(digest "$from") == "$wanted" && -w $(dirname "$runtime") ]] || return 1
+    temp=$(mktemp "$(dirname "$runtime")/.casa-XXXXXXXX.php") || return 1
+    if cat "$from" > "$temp" && chmod --reference="$runtime" "$temp" &&
+       [[ $(digest "$temp") == "$wanted" && $(digest "$runtime") == "$expected" ]] &&
+       mv -T "$temp" "$runtime"; then
+        return 0
+    fi
+    rm -f -- "$temp"
+    return 1
+}
+install_runtime() {
+    verify_source
+    runtime_state
+    if [[ $(digest "$runtime") == "$previousHash" ]]; then
+        cp -- "$runtime" "$backup/Continuity.before.php"
+        [[ $(digest "$backup/Continuity.before.php") == "$previousHash" ]] || stop 'Resguardo inválido.'
+        changed=1
+        replace_runtime "$q/$sourcePath" "$previousHash" "$targetHash" || stop 'Troca do módulo falhou.'
+        echo 'RUNTIME_SINCRONIZADO'
+    fi
+    cmp -s "$runtime" "$q/$sourcePath" || stop 'Cópia do módulo divergente.'
+}
+undo_runtime() {
+    if [[ $changed == 1 && $(digest "$runtime") != "$previousHash" ]]; then
+        replace_runtime "$backup/Continuity.before.php" "$targetHash" "$previousHash" &&
+            [[ $(digest "$runtime") == "$previousHash" ]] || return 1
+    fi
+    return 0
+}
+# O contrato do Quati autentica o cliente ANTES de validar o corpo.
+# Sem access_token, 400 invalid_request comprova que passou pelo portão de cliente.
+# Nenhum usuário, sessão, desafio ou token é criado. Nunca imprimir a resposta.
+probe_client() {
+    php -d display_errors=0 -d zend.exception_ignore_args=1 -r '
+    try {
+        $c=json_decode(file_get_contents("var/config.json"),true,8,JSON_THROW_ON_ERROR);
+        if ($c["client"] !== "casaplanejada-web" || $c["issuer"] !== "https://quati.goootech.net"
+            || !preg_match("/^[a-f0-9]{64}$/D",$c["secret"])) exit(1);
+        $h=curl_init("https://quati.goootech.net/oidc/module.php/quati/activity-challenge");
+        curl_setopt_array($h, [
+            CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION=>false,
+            CURLOPT_SSL_VERIFYPEER=>true, CURLOPT_SSL_VERIFYHOST=>2,
+            CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>12, CURLOPT_RETURNTRANSFER=>true,
+            CURLOPT_HTTPAUTH=>CURLAUTH_BASIC, CURLOPT_USERPWD=>$c["client"].":".$c["secret"],
+            CURLOPT_HTTPHEADER=>["Accept: application/json"], CURLOPT_POSTFIELDS=>""
+        ]);
+        $body=curl_exec($h);
+        $status=curl_getinfo($h,CURLINFO_RESPONSE_CODE);
+        $payload=is_string($body) ? json_decode($body,true) : null;
+        $error=is_array($payload) && count($payload) === 1 ? ($payload["error"] ?? "") : "";
+        if ($status===400 && $error==="invalid_request") {
+            echo "CLIENTE_ACEITO | Quati validou o cliente antes de recusar a ausência de token de usuário.\n";
+            exit(0);
+        }
+        if ($status===401 && $error==="invalid_client") {
+            echo "CLIENTE_RECUSADO | HTTP 401 invalid_client\n";
+            exit(2);
+        }
+        echo "Resposta inesperada na continuidade | HTTP $status | curl ".curl_errno($h)."\n";
+    } catch (Throwable $e) { echo "Falha local no teste de continuidade.\n"; }
+    exit(1);'
+}
+confirm_runtime() {
+    verify_source
+    [[ $(digest "$runtime") == "$targetHash" ]] || stop 'Runtime OIDC desatualizado.'
+    local delay result
+    for delay in 0 3 6; do
+        if ((delay)); then sleep "$delay"; fi
+        if probe_client; then return 0; else result=$?; fi
+        [[ $result == 2 && $changed == 1 ]] || break
+    done
+    stop 'Não foi possível confirmar a autenticação do cliente no Quati.'
+}
+
 cd "$app"
 [[ $(id -un) == goootech && $(pwd -P) == "$app" && $(realpath "$q") == "$q" && -d $site/assets && ! -L $site && ! -L $site/assets ]] || stop 'Verifique usuário e caminhos.'
 exec 9>"$web/private/.casa-install.lock"
@@ -33,11 +136,13 @@ flock -n 9 || stop 'Há outra publicação em andamento.'
 origin "$app" CasaPlanejada
 origin "$q" Quati
 old=$(qgit rev-parse HEAD)
-echo "[1/5] CasaPlanejada $(git rev-parse HEAD) | Quati $old"
-[[ $to =~ ^[0-9a-f]{40}$ && $(git rev-parse "$to^") == "$base" && $(git show "$to:VERSION.txt") == 1.1.0 ]] || stop 'Destino inválido.'
+echo "Estado inicial | CasaPlanejada $(git rev-parse HEAD) | Quati $old"
+[[ $to =~ ^[0-9a-f]{40}$ && $(git rev-parse "$to^") == "$release" && $(git rev-parse "$release^") == "$base" && $(git show "$to:VERSION.txt") == 1.1.0 ]] || stop 'Destino inválido.'
+[[ $(git diff --name-only "$release" "$to") == bin/publicar-projetos.sh ]] || stop 'Alterações fora do atualizador.'
 files=(frontend/templates/_account-navigation.html.twig frontend/templates/_icons.html.twig tests/e2e/account-responsive.spec.mjs backend/src/Release.php docs/responsive-navigation.md config/oidc-trusted-clients.php backend/src/Service/TrustedOidcClients.php oidc/modules/quati/src/Continuity.php tests/TrustedOidcClientsTest.php)
-if [[ ${2:-} == --conferir ]]; then
-    [[ $(git rev-parse HEAD) == "$to" && $(cat VERSION.txt) == 1.1.0 && $(qgit rev-parse HEAD~2) == 107bddb* ]] || stop 'Commits publicados divergentes.'
+if [[ ${2:-} == --conferir || ${2:-} == --reparar-runtime ]]; then
+    start=$(git rev-parse HEAD)
+    [[ ( $2 == --conferir || $old == 3f23f15* ) && ( $start == "$to" || ( $2 == --reparar-runtime && $start == "$release" ) ) && $(cat VERSION.txt) == 1.1.0 && $(qgit rev-parse HEAD~2) == 107bddb* ]] || stop 'Commits publicados divergentes.'
     clean
     qgit diff --quiet "$old" "$qt" -- "${files[@]}" || stop 'Conteúdo da atualização do Quati divergente.'
     exclude=()
@@ -49,7 +154,51 @@ if [[ ${2:-} == --conferir ]]; then
     php bin/conferir-registro.php "$q" --require-session
     php bin/verificar.php
     php bin/testar-site.php
-    echo "VALIDACAO_FINAL_OK | CasaPlanejada $to | Quati $old"
+    (cd "$q" && php bin/oidc-continuity --check) | php -r '
+    $r=json_decode(stream_get_contents(STDIN),true);
+    exit(($r["enabled"]??false) === true && ($r["schema_ready"]??false) === true ? 0 : 1);' || stop 'Continuidade central indisponível.'
+    runtime_state
+    verify_source
+    if [[ $2 == --reparar-runtime ]]; then
+        if [[ $start == "$release" && $(digest "$runtime") == "$targetHash" ]]; then
+            if probe_client; then echo 'CLIENTE_JA_ACEITO | Investigue o retorno OIDC nos logs filtrados.'; fi
+            stop 'A cópia já estava atualizada. Nada foi alterado.'
+        fi
+        backup=$(mktemp -d "$web/private/continuidade-before.XXXXXXXX")
+        echo "Resguardo privado $backup"
+        printf '%s\n' "$start" "$old" > "$backup/commits"
+        if [[ $(digest "$runtime") == "$previousHash" ]]; then
+            if probe_client; then stop 'Cliente aceito apesar da cópia antiga. Confira o runtime efetivo.'
+            else rc=$?; [[ $rc == 2 ]] || stop 'Resposta inicial diferente da recusa prevista. Nenhuma troca.'; fi
+        fi
+        rollback_repair() {
+            local rc=$? ok=1
+            trap - ERR EXIT TERM INT
+            set +e
+            undo_runtime || ok=0
+            if [[ $(git rev-parse HEAD) == "$to" && $start == "$release" ]]; then
+                git switch --detach "$start" || ok=0
+            fi
+            if [[ $ok == 1 && $(git rev-parse HEAD) == "$start" && $(qgit rev-parse HEAD) == "$old" ]]; then
+                echo 'ALTERACAO_DESFEITA | Estado anterior preservado. Login ainda não confirmado.'
+            else
+                echo "ATENÇÃO | Confira o resguardo $backup"
+            fi
+            exit "$rc"
+        }
+        clean
+        [[ $(qgit rev-parse HEAD) == "$old" && $(git rev-parse HEAD) == "$start" ]] || stop 'HEAD alterado.'
+        trap rollback_repair EXIT
+        trap 'exit 143' TERM INT
+        install_runtime
+        if [[ $start != "$to" ]]; then git switch --detach "$to"; fi
+    fi
+    confirm_runtime
+    clean
+    [[ $(git rev-parse HEAD) == "$to" && $(qgit rev-parse HEAD) == "$old" ]] || stop 'Commits alterados.'
+    trap - EXIT TERM INT
+    if [[ $2 == --reparar-runtime ]]; then echo "REPARO_CONFIRMADO | Quati mantido em $old"
+    else echo "VALIDACAO_FINAL_OK | CasaPlanejada $to | Quati $old"; fi
     exit 0
 fi
 [[ $# == 1 ]] || stop 'Parâmetros inválidos.'
@@ -142,6 +291,7 @@ restore() {
         qgit switch --detach "$old" || ok=0
         refresh || ok=0
     fi
+    undo_runtime || ok=0
     registry --remove-session || ok=0
     if [[ $ok == 1 && $(git rev-parse HEAD) == "$base" && $(qgit rev-parse HEAD) == "$old" && $(registry --avatar-state) == avatar ]] &&
         (cd "$q" && php bin/check-oidc-trust) && php bin/testar-site.php; then
@@ -159,10 +309,12 @@ trap restore EXIT
 trap 'exit 143' TERM INT
 registry --grant-session
 qgit switch --detach "$next"
+install_runtime
 refresh || stop 'Falha ao atualizar cache do Quati.'
 (cd "$q" && php bin/console lint:twig frontend/templates/_account-navigation.html.twig frontend/templates/_icons.html.twig) >>"$backup/cache.log" 2>&1 || stop 'Templates inválidos.'
 (cd "$q" && php bin/check-oidc-trust)
 registry --require-session
+confirm_runtime
 echo '[4/5] CasaPlanejada 1.1.0'
 git switch --detach "$to"
 php bin/projetos.php
