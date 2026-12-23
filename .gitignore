@@ -1,0 +1,11 @@
+/vendor/
+/.env*
+/config.local.php
+/var/
+*.log
+*.key
+*.pem
+*.crt
+*.sqlite*
+/node_modules/
+.DS_Store
