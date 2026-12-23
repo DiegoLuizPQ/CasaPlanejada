@@ -4,7 +4,33 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A versão inicial dispensa banco de dados próprio. Projetos, medidas dos cômodos, comparação de terrenos, elétrica e hidráulica são etapas futuras.
 
-## Instalação no HestiaCP
+## Instalação automatizada no Hestia da Goootech · 1.0.1
+
+Use uma única modalidade de instalação. Na VM goootech-clientes, mantenha a raiz padrão do domínio em
+`public_html`, PHP-FPM como `goootech`, HTTPS obrigatório e acesso do PHP à pasta `private` do domínio.
+O clone SSH fica em `/home/goootech/web/casaplanejada.goootech.net/private/casaplanejada`.
+O instalador publica somente recursos estáticos e pontos de entrada PHP, preserva `.well-known`,
+guarda os arquivos iniciais substituídos em `private/casa-before.*` e recusa uma aplicação já instalada.
+Oculte a query do callback nos logs do servidor. Não compartilhe logs brutos, cookies ou arquivos de configuração.
+
+Na raiz desse clone, como `goootech`, execute `bash bin/instalar-hestia.sh SHA_APROVADO` com o SHA completo
+da versão conferida. O script busca o commit fixado de `feature/quati-casaplanejada-sso`. Se o Quati
+tiver uma mudança independente, prepara uma cópia local do commit de SSO sobre a versão instalada
+sem trocar os demais arquivos. Nenhuma branch remota é alterada. A ativação usa HEAD destacado.
+
+O cadastro ocorre apenas se o cliente estiver ausente. A conferência local compara os metadados
+e o segredo sem exibi-lo. Se houver divergência, preserve os arquivos e investigue o registro.
+Na falha de publicação, o script tenta voltar ao Quati anterior e repor os arquivos públicos.
+O registro, o clone privado e as credenciais permanecem para nova tentativa. Em caso de interrupção,
+confira `quati.sha`, `quati.branch` e `original/` na pasta de resguardo antes de intervir.
+
+Após publicar, use `php bin/testar-site.php` para repetir a checagem pública e complete o teste
+de navegador descrito abaixo. O cliente usa autenticação HTTP Basic sobre TLS na troca do código.
+A confiança dispensa a aprovação comum com sessão ativa. Login e segundo fator continuam no Quati.
+Para versões futuras, atualize o clone privado e publique os recursos correspondentes de `public/`.
+Não execute a instalação inicial novamente sobre um site ativo.
+
+## Instalação manual alternativa com raiz personalizada
 
 Use PHP 8.3 ou 8.4 com cURL, OpenSSL, Sodium e sessões, Composer 2, relógio sincronizado e HTTPS válido. Defina o domínio `casaplanejada.goootech.net` e habilite o redirecionamento para HTTPS. O PHP-FPM deve executar como proprietário dos arquivos privados, com diretório de sessões gravável e isolado.
 
@@ -58,7 +84,7 @@ O fluxo usa Authorization Code com PKCE S256, state e nonce descartáveis. O bac
 
 Ao adicionar operações sensíveis, use a validação forçada de perfil antes de executá-las e proteja cada alteração com CSRF. A saída do portal não é instantânea nas demais abas.
 
-## Atualizar o sistema
+## Atualizar o sistema na instalação manual com raiz personalizada
 
 [VERSION.txt](VERSION.txt) é a fonte única da versão. Para uma correção, troque, por exemplo, `1.0.0` por `1.0.1` no mesmo commit da alteração. O PHP lê o arquivo a cada requisição. HTML e estado de sessão usam no-store. CSS, JS, fontes, imagens, manifesto e ícones recebem a versão na URL. Use `asset()` para novos arquivos. A aba visível verifica mudanças a cada minuto, ao voltar ao primeiro plano e ao recuperar conexão. Com JavaScript desligado, basta navegar ou atualizar a página. Atalhos já instalados podem seguir o cache do sistema operacional.
 

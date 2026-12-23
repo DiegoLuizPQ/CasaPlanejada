@@ -41,7 +41,14 @@ final class Quati
             CURLOPT_CONNECTTIMEOUT => 8,
             CURLOPT_TIMEOUT => 15,
         ]);
-        if ($form !== null) curl_setopt($curl, CURLOPT_POSTFIELDS, http_build_query($form));
+        if ($form !== null) {
+            // Autenticação do cliente confidencial usada pelo Quati na troca do código.
+            curl_setopt_array($curl, [
+                CURLOPT_HTTPAUTH => CURLAUTH_BASIC,
+                CURLOPT_USERPWD => $this->config['client'].':'.$this->config['secret'],
+                CURLOPT_POSTFIELDS => http_build_query($form),
+            ]);
+        }
         $body = curl_exec($curl);
         $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
         if ($token !== null && in_array($status, [401, 403], true)) {
@@ -95,30 +102,36 @@ final class Quati
             throw new LoginRequired();
         }
         $meta = $flow['metadata'];
+        $requestedAt = time();
         $tokens = $this->request($meta['token_endpoint'], [
             'grant_type' => 'authorization_code', 'code' => $query['code'],
-            'client_id' => $this->config['client'], 'client_secret' => $this->config['secret'],
+            'client_id' => $this->config['client'],
             'code_verifier' => $flow['verifier'], 'redirect_uri' => $this->config['origin'].'/oidc/callback.php',
         ]);
         if (strtolower($tokens['token_type'] ?? '') !== 'bearer'
             || !is_string($tokens['access_token'] ?? null) || !preg_match('~^[a-zA-Z0-9._+/=-]+$~D', $tokens['access_token'])
-            || (int)($tokens['expires_in'] ?? 0) < 1) throw new LoginRequired();
-        $subject = $this->verify($tokens['id_token'], $this->request($meta['jwks_uri']), $flow);
+            || !is_int($tokens['expires_in'] ?? null) || $tokens['expires_in'] < 1
+            || !is_string($tokens['id_token'] ?? null)) throw new LoginRequired();
+        $subject = $this->verify($tokens['id_token'], $this->request($meta['jwks_uri']), $flow, $tokens['access_token']);
         $auth = [
             'issuer' => $this->config['issuer'], 'sub' => $subject,
-            'endpoint' => $meta['userinfo_endpoint'], 'expires' => time() + min(43200, (int)$tokens['expires_in']),
+            'endpoint' => $meta['userinfo_endpoint'], 'expires' => $requestedAt + min(300, $tokens['expires_in']),
             'checked' => 0, 'token' => $this->seal($tokens['access_token']),
         ];
         $this->validateProfile($auth);
         $session['auth'] = $auth;
     }
 
-    private function verify(string $jwt, array $jwks, array $flow): string
+    private function verify(string $jwt, array $jwks, array $flow, string $accessToken): string
     {
         $allowed = array_filter($jwks['keys'], static fn(array $k) =>
             ($k['kty'] ?? '') === 'RSA' && ($k['alg'] ?? 'RS256') === 'RS256' && ($k['use'] ?? 'sig') === 'sig');
         $keys = JWK::parseKeySet(['keys' => $allowed], 'RS256');
         $claims = JWT::decode($jwt, $keys);
+        if (property_exists($claims, 'at_hash') && (!is_string($claims->at_hash)
+            || !hash_equals(self::base64url(substr(hash('sha256', $accessToken, true), 0, 16)), $claims->at_hash))) {
+            throw new LoginRequired();
+        }
         $client = $this->config['client'];
         if (($claims->iss ?? null) !== $this->config['issuer']
             || !in_array($claims->aud ?? null, [$client, [$client]], true)

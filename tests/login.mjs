@@ -36,7 +36,8 @@ try {
             let body = '';
             for await (const part of req) body += part;
             const form = Object.fromEntries(new URLSearchParams(body));
-            assert.equal(form.client_secret,config.secret);
+            assert.equal(form.client_secret,undefined);
+            assert.equal(req.headers.authorization,'Basic '+Buffer.from(config.client+':'+config.secret).toString('base64'));
             assert.equal(form.client_id,config.client);
             assert.equal(form.grant_type,'authorization_code');
             assert.equal(form.code,'ok');
@@ -44,6 +45,8 @@ try {
             assert.equal(createHash('sha256').update(form.code_verifier).digest('base64url'),flow.code_challenge);
             const now = Math.floor(Date.now()/1000);
             const claims = {iss:issuer,sub:'identidade',aud:config.client,iat:now,exp:now+300,nonce:flow.nonce};
+            claims.at_hash = createHash('sha256').update('token.local').digest().subarray(0,16).toString('base64url');
+            if (mode === 'at_hash') claims.at_hash = 'divergente';
             if (mode === 'expired') claims.exp = now-1;
             if (['nonce','iss','aud'].includes(mode)) claims[mode] = 'outro';
             const data = encode({alg:'RS256',kid:'local'})+'.'+encode(claims);
@@ -118,7 +121,7 @@ try {
     assert.equal((await get('/sair.php')).status,403);
     await login('state');
     assert.equal(tokens,0);
-    for (const fault of ['nonce','aud','iss','expired','signature','sub','unverified']) await login(fault);
+    for (const fault of ['nonce','aud','iss','expired','signature','at_hash','sub','unverified']) await login(fault);
     console.log('OK · CSRF, state, nonce, destinatário, emissor, expiração, assinatura, perfil e e-mail');
     const {page,callback} = await login();
     const csrf = page.match(/name="csrf" value="([^"]+)"/)[1];

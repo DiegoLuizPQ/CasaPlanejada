@@ -34,6 +34,9 @@ function redirect(string $url): never
 
 function sessionOpen(): void
 {
+    if (is_dir(ROOT.'/var/sessions') && session_save_path(ROOT.'/var/sessions') === false) {
+        throw new RuntimeException('Diretório de sessões indisponível');
+    }
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
     ini_set('session.use_trans_sid', '0');
