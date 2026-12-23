@@ -1,0 +1,42 @@
+#!/bin/bash
+# Executar via systemd como goootech. A obtenção desta ferramenta não publica sua branch.
+set +x
+set -Eeuo pipefail
+umask 077
+export HOME=/home/goootech GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
+export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
+app=$HOME/web/casaplanejada.goootech.net/private/casaplanejada
+release=fc52db17191752aec7da3f016699331ff6089718
+target=94cbd552451ddcd596e111b66021af4d1aa929ab
+expected=50ac3e705957fbaf5f5990ca34b62066434cd7d5ee44a1da6ca6f61d79518c52
+stop() { echo "INTERROMPIDO | $*" >&2; exit 1; }
+trap 'echo "Falha no iniciador, linha $LINENO." >&2' ERR
+[[ $(id -un) == goootech ]] || stop 'Execute como goootech.'
+cd "$app"
+[[ $(pwd -P) == "$app" && $(git rev-parse --show-toplevel) == "$app" ]] || stop 'Diretório incorreto.'
+case "$(git remote get-url origin)" in
+    git@github.com:DiegoLuizPQ/CasaPlanejada.git|ssh://git@ssh.github.com:443/DiegoLuizPQ/CasaPlanejada.git) ;;
+    *) stop 'Origem SSH inesperada.' ;;
+esac
+current=$(git rev-parse HEAD)
+[[ $current == "$release" || $current == "$target" ]] || stop 'Confirme a versão atual.'
+# O fetch da branch de operações já traz o objeto do commit aprovado.
+[[ $(git rev-parse --verify "$target^{commit}") == "$target" ]] || stop 'Commit aprovado ausente.'
+[[ $(git rev-parse "$target^{tree}") == 45389ca1ccca034025f3f6682848ec88c3115d6e ]] || stop 'Árvore divergente.'
+echo "COMMIT_OK | $target"
+work=$(mktemp -d "$app/../.sso-run.XXXXXXXX")
+file=$work/reparar.sh
+trap 'rm -f -- "$file"; rmdir -- "$work"' EXIT
+git cat-file blob "$target:bin/publicar-projetos.sh" > "$file"
+result=$(sha256sum < "$file")
+actual=${result%% *}
+[[ $actual == "$expected" ]] || stop "SHA-256 divergente: $actual"
+bash -n "$file"
+echo "CHECKSUM_OK | $actual"
+if [[ $current == "$release" ]]; then
+    bash "$file" "$target" --reparar-runtime
+else
+    echo 'O commit já está instalado. Somente conferência.'
+fi
+bash "$file" "$target" --conferir
+echo 'SERVICO_SSO_CONCLUIDO'
