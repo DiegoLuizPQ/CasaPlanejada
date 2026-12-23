@@ -1,0 +1,158 @@
+#!/bin/bash
+# CasaPlanejada 1.1.1. Executar via systemd como goootech, sem parâmetros.
+set +x
+set -Eeuo pipefail
+umask 077
+export HOME=/home/goootech GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
+web=$HOME/web/casaplanejada.goootech.net
+app=$web/private/casaplanejada
+site=$web/public_html
+q=$HOME/web/quati.goootech.net/public_html
+base=94cbd552451ddcd596e111b66021af4d1aa929ab
+to=93314e577e6913324f933ef78bf945d86517f84e
+tree=c6eb229a98b390b9438c0a1645bfe2467f4d6975
+stop() { echo "INTERROMPIDO | $*" >&2; exit 1; }
+trap 'echo "Falha na linha $LINENO" >&2' ERR
+origin() {
+    case "$(git -C "$1" remote get-url origin)" in
+        "git@github.com:DiegoLuizPQ/$2.git"|"ssh://git@ssh.github.com:443/DiegoLuizPQ/$2.git") ;;
+        *) stop "Origem SSH de $2 divergente." ;;
+    esac
+}
+checksum() {
+    sha256sum --strict --quiet --check <<'SHA256'
+cc52f678848b814373757b460383bf61960e4943c203735adde0a350b3e50989  VERSION.txt
+48f61a85aad5dc1f2e8420cff2deb5dd4a5e62fedf17329ff9940059aead1fbf  app/core.php
+b3b6d873a0d92171257d9de678c7a6c3b2c12117da6a5eef20ea1ba747d52c35  app/projects-view.php
+aeee59b76adaf922d088ee4c88a8d5185b4bc48b954e9cc84b005b4c8af9b323  app/toasts.php
+820a6e9cf0c5bf8656b34cb7d9dc00c05c18d671d8a1e3285c6ee674a4ad7272  public/assets/site.css
+e762a8e2b742e55d52234387a4ce09a9d00666da9d0cf6e7a2e3b97192400d5c  public/assets/site.js
+12566dc2305bf6cefa35dbdc5d7264a0b477d2682953db91cef5f4dad0875add  public/entrar.php
+25b648942467b733ef89cb37350790c558130818a7630b58dddd0bc4a15a6acd  public/index.php
+9aed8115e932c6dd4557c77cedf7b406c750b7f70512fc70e8e603048d25ed7f  public/sair.php
+5d79b84497d98793114b1feb5e70e88152d0f900a86ef6873f4366c6041a5a00  tests/login.mjs
+SHA256
+}
+check_tree() {
+    local status
+    status=$(git status --porcelain --untracked-files=normal)
+    [[ -z $status && $(git rev-parse HEAD) == "$1" ]] || stop 'Checkout do CasaPlanejada divergente.'
+    [[ $(git -C "$q" rev-parse HEAD) == "$oldq" ]] || stop 'HEAD do Quati mudou.'
+    git -C "$q" diff --quiet
+    git -C "$q" diff --cached --quiet
+    local f
+    for f in index.php estado.php entrar.php foto.php sair.php oidc/callback.php; do
+        [[ -f $site/$f && $(realpath "$site/$f") == "$site/$f" ]] &&
+            printf "<?php\nrequire '%s/public/%s';\n" "$app" "$f" | cmp -s - "$site/$f" ||
+            stop "Entrada Hestia divergente em $f"
+    done
+    for f in var var/sessions var/config.json var/client.json var/projects.sqlite; do
+        [[ -O $f && ! -L $f ]] || stop "Confira $f"
+    done
+    for f in var/config.json var/client.json var/projects.sqlite; do
+        [[ -f $f && $(stat -c %a "$f") == 600 ]] || stop "Permissões de $f divergentes."
+    done
+}
+check_login() {
+    local module=$q/oidc/modules/quati/src/Continuity.php
+    local runtime=$q/oidc/vendor/simplesamlphp/simplesamlphp/modules/quati/src/Continuity.php
+    [[ $(realpath "$runtime") == "$runtime" && $(sha256sum < "$module" | cut -d' ' -f1) == 6daed8bb0b728c9dfde83780905e05596ba1fa551f116299a056fdaf8caa169f ]] &&
+        cmp -s "$module" "$runtime" || stop 'Módulo de continuidade divergente.'
+    (cd "$q" && php bin/check-oidc-trust)
+    php bin/conferir-registro.php "$q" --require-session
+    php bin/verificar.php
+}
+check_toasts() {
+    php -r '
+        require "app/core.php";
+        $_SESSION=[];
+        flashToast("success","<teste>");
+        ob_start();
+        renderToasts(takeToasts());
+        $html=ob_get_clean();
+        exit(VERSION==="1.1.1" && str_contains($html,"&lt;teste&gt;")
+             && str_contains($html,"role=\"status\"") && takeToasts()===[] ? 0 : 1);'
+    echo 'TOAST_OK'
+}
+rollback() {
+    local rc=$?
+    trap - EXIT ERR TERM INT
+    set +e
+    echo 'Falha na ativação. Conferindo versão anterior.'
+    if [[ $(git rev-parse HEAD) == "$to" ]]; then
+        git switch --detach "$base" || echo 'Falha na troca para a base.'
+    fi
+    if [[ $(git rev-parse HEAD) == "$base" && $(cat VERSION.txt) == 1.1.0 ]] &&
+       git diff --quiet HEAD && git diff --cached --quiet &&
+       php bin/testar-site.php --publicacao; then
+        echo 'RECUPERACAO_CONFIRMADA | 1.1.0'
+    else
+        echo 'RECUPERACAO_NAO_CONFIRMADA | Verifique manualmente.' >&2
+    fi
+    exit "$rc"
+}
+[[ $(id -un) == goootech && $# == 0 ]] || stop 'Execute como goootech sem argumentos.'
+cd "$app"
+[[ $(pwd -P) == "$app" && $(git rev-parse --show-toplevel) == "$app" &&
+   $(realpath "$q") == "$q" && -d $site/assets && ! -L $site && ! -L $site/assets ]] || stop 'Caminhos inesperados.'
+[[ ! -L $web/private/.casa-install.lock ]] || stop 'Trava inválida.'
+exec 9>>"$web/private/.casa-install.lock"
+flock -n 9 || stop 'Outra publicação em andamento.'
+origin "$app" CasaPlanejada
+origin "$q" Quati
+oldq=$(git -C "$q" rev-parse HEAD)
+start=$(git rev-parse HEAD)
+echo "INICIO | CasaPlanejada $start | Quati $oldq"
+[[ $oldq == 3f23f15* && ( $start == "$base" || $start == "$to" ) ]] || stop 'Estado inicial inesperado.'
+[[ $(git rev-parse "$to^") == "$base" && $(git rev-parse "$to^{tree}") == "$tree" &&
+   $(git show "$to:VERSION.txt") == 1.1.1 && $(cat VERSION.txt) == "$(git show HEAD:VERSION.txt)" ]] || stop 'Commit ou versão divergente.'
+echo "COMMIT_OK | $to"
+check_tree "$start"
+check_login
+php bin/testar-site.php
+if [[ $start == "$base" ]]; then
+    backup=$(mktemp -d "$web/private/toast-before.XXXXXXXX")
+    echo "Resguardo privado $backup"
+    printf '%s\n' "$base" "$oldq" > "$backup/commits"
+    git archive "$base" VERSION.txt app public bin/testar-site.php | gzip > "$backup/anterior.tar.gz"
+    gzip -t "$backup/anterior.tar.gz"
+    git archive "$to" VERSION.txt app public bin/testar-site.php tests/login.mjs | tar -xf - -C "$backup"
+    (
+        cd "$backup"
+        checksum
+        echo CHECKSUM_OK
+        for file in app/*.php public/*.php public/oidc/*.php bin/testar-site.php; do
+            php -l "$file" >/dev/null
+        done
+        check_toasts
+    )
+    for ext in css js; do
+        src=$backup/public/assets/site.$ext
+        hash=$(sha256sum < "$src" | cut -d' ' -f1)
+        dst=$site/assets/site.$hash.$ext
+        [[ ! -L $dst ]] || stop 'Link inesperado em assets.'
+        if [[ ! -e $dst ]]; then
+            install -m 0644 "$src" "$backup/new-$ext"
+            mv -nT "$backup/new-$ext" "$dst"
+        fi
+        [[ -f $dst && ! -L $dst ]] && cmp -s "$src" "$dst" || stop "Conflito em site.$ext"
+    done
+    php "$backup/bin/testar-site.php" --recursos
+    check_tree "$base"
+    trap rollback EXIT
+    trap 'exit 143' TERM INT
+    git switch --detach "$to"
+else
+    echo 'Já instalado. Somente validação.'
+fi
+checksum
+check_toasts
+check_tree "$to"
+php bin/testar-site.php --publicacao
+check_login
+php bin/testar-site.php
+check_tree "$to"
+checksum
+trap - EXIT TERM INT
+echo "PUBLICACAO_CONFIRMADA | 1.1.1 | $to"
+echo "VALIDACAO_FINAL_OK | Quati mantido em $oldq"
