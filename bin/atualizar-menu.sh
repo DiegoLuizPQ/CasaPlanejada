@@ -9,6 +9,7 @@ site=$web/public_html
 app=$web/private/casaplanejada
 q=/home/goootech/web/quati.goootech.net/public_html
 base=a96caa946992a5ec5709c1ccb84905c0bda4bf50
+prior=81e6ed5d838f5ba35d443d88d076f98da68be54f
 menu=eeda8b2e7aece7e4099488bee3443cae8d7d5dc1
 to=${1:?SHA do CasaPlanejada ausente}
 qb=feature/quati-casaplanejada-sso
@@ -21,9 +22,9 @@ cd "$app"
 [[ $(id -un) == goootech && $(pwd -P) == "$app" && -d $site && ! -L $site && ! -L $site/assets ]] || stop 'Ambiente inesperado.'
 exec 9>"$web/private/.casa-install.lock"
 flock -n 9 || stop 'Publicação em andamento.'
-[[ $to =~ ^[0-9a-f]{40}$ && $(git rev-parse "$to^") == "$menu" && $(git rev-parse "$menu^") == "$base" ]] || stop 'Destino divergente.'
-[[ $(git show "$to:VERSION.txt") == 1.0.2 ]] || stop 'VERSION.txt do destino divergente.'
-git diff --quiet "$menu" "$to" -- VERSION.txt app public composer.json composer.lock || stop 'O conteúdo da aplicação mudou.'
+[[ $to =~ ^[0-9a-f]{40}$ && $(git rev-parse "$to^") == "$prior" && $(git rev-parse "$prior^") == "$menu" && $(git rev-parse "$menu^") == "$base" ]] || stop 'Destino divergente.'
+[[ $(git show "$to:VERSION.txt") == 1.0.3 ]] || stop 'VERSION.txt do destino divergente.'
+git diff --quiet "$menu" "$to" -- app public composer.json composer.lock ':(exclude)app/core.php' || stop 'O conteúdo da aplicação mudou.'
 head=$(git rev-parse HEAD)
 old=$(qgit rev-parse HEAD)
 echo "Antes | CasaPlanejada $head | Quati $old"
@@ -80,12 +81,26 @@ initial=$(registry --avatar-state)
 [[ $initial == basic || $initial == avatar ]] || stop 'Cadastro inesperado.'
 printf '%s\n' "$initial" > "$backup/escopo-inicial"
 echo "Registro validado antes da publicação | escopo=$initial"
-for file in app/Quati.php public/index.php public/foto.php bin/conferir-registro.php bin/testar-site.php; do
+for file in app/core.php app/Quati.php public/index.php public/foto.php bin/conferir-registro.php bin/testar-site.php; do
     git show "$to:$file" | php -l >/dev/null
 done
 printf "<?php\nrequire '%s/public/foto.php';\n" "$app" > "$backup/foto.php"
-for f in site.js site.css; do git show "$to:public/assets/$f" > "$backup/new-$f"; done
-chmod 644 "$backup"/new-* "$backup/foto.php"
+chmod 644 "$backup/foto.php"
+# Novos nomes imutáveis. A versão ativa continua usando os dois arquivos anteriores.
+mkdir -p "$backup/public/assets"
+git show "$to:bin/testar-site.php" > "$backup/bin/testar-site.php"
+declare -A paths
+created=()
+for ext in css js; do
+    src="$backup/public/assets/site.$ext"
+    git show "$to:public/assets/site.$ext" > "$src"
+    digest=$(sha256sum "$src" | cut -d' ' -f1)
+    paths[$ext]="$site/assets/site.$digest.$ext"
+    [[ ! -L ${paths[$ext]} ]] || stop 'Link inesperado na publicação.'
+    if [[ -e ${paths[$ext]} ]]; then
+        [[ -f ${paths[$ext]} ]] && cmp -s "$src" "${paths[$ext]}" || stop "Conflito no destino de site.$ext"
+    fi
+done
 next=$qt
 if [[ $old != "$qbase" ]]; then
     qgit worktree add --detach "$backup/quati" "$old"
@@ -115,7 +130,13 @@ restore() {
     echo 'Falha. Restaurando a implantação anterior.'
     restore_git "$app" "$head" "$cbefore" "$to"
     if [[ -e $site/foto.php && ! -e $backup/foto.php ]]; then mv "$site/foto.php" "$backup/"; fi
-    cp -p "$backup/site.css" "$backup/site.js" "$site/assets/"
+    for ext in "${created[@]}"; do
+        if cmp -s "$backup/public/assets/site.$ext" "${paths[$ext]}"; then
+            mv -T "${paths[$ext]}" "$backup/retirado.$ext"
+        else
+            echo "Recurso site.$ext alterado externamente. Verifique a pasta pública." >&2
+        fi
+    done
     restore_git "$q" "$old" "$qbefore" "$next"
     if [[ $grant == 1 ]]; then registry --remove-avatar; fi
     restored=$(registry --avatar-state)
@@ -132,6 +153,18 @@ restore() {
     exit "$rc"
 }
 trap restore EXIT
+echo 'Pré-publicação de CSS e JS sem trocar os sistemas'
+for ext in css js; do
+    if [[ ! -e ${paths[$ext]} ]]; then
+        install -m 0644 "$backup/public/assets/site.$ext" "$backup/new-$ext"
+        mv -nT "$backup/new-$ext" "${paths[$ext]}"
+        [[ ! -e $backup/new-$ext ]] || stop 'Conflito durante a instalação do recurso.'
+        created+=("$ext")
+    fi
+    cmp -s "$backup/public/assets/site.$ext" "${paths[$ext]}" || stop "Disco divergente em site.$ext"
+done
+php "$backup/bin/testar-site.php" --recursos
+[[ $(git rev-parse HEAD) == "$head" && $(qgit rev-parse HEAD) == "$old" ]] || stop 'Origem mudou durante a pré-publicação.'
 if [[ $initial == basic ]]; then
     registry --grant-if-basic
     grant=1
@@ -141,12 +174,11 @@ fi
 registry --require-avatar
 qgit switch --detach "$next"
 (cd "$q" && php bin/check-oidc-trust)
-for f in site.css site.js; do mv -T "$backup/new-$f" "$site/assets/$f"; done
 git switch --detach "$to"
-verify_disk "$to" 1.0.2
+verify_disk "$to" 1.0.3
 mv -T "$backup/foto.php" "$site/foto.php"
-for f in site.css site.js; do
-    cmp -s "public/assets/$f" "$site/assets/$f" || stop "Recurso no disco divergente: $f"
+for ext in css js; do
+    cmp -s "public/assets/site.$ext" "${paths[$ext]}" || stop "Recurso no disco divergente: site.$ext"
 done
 php bin/conferir-registro.php "$q" --require-avatar
 php bin/verificar.php

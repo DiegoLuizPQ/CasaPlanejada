@@ -69,6 +69,10 @@ printf '%s\n' "$oldbranch" > "$backup/quati.branch"
 stage=$backup/stage
 mkdir -p "$stage/oidc" "$backup/original" "$backup/retirado"
 cp -R public/assets public/favicon.ico "$stage/"
+for ext in css js; do
+    digest=$(sha256sum "public/assets/site.$ext" | cut -d' ' -f1)
+    cp "public/assets/site.$ext" "$stage/assets/site.$digest.$ext"
+done
 # A raiz padrão serve apenas recursos públicos e pontos de entrada sem credenciais.
 for page in public/*.php public/oidc/*.php; do
     file=${page#public/}

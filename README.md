@@ -17,11 +17,20 @@ preserva os demais arquivos do Quati e habilita o escopo exclusivamente no regis
 A versão local do Quati pode ter SHA diferente por incluir as mudanças de MFA. O script salva os commits
 anteriores no diretório privado de resguardo e tenta restaurar o estado anterior em caso de falha.
 
-### Nova tentativa da publicação 1.0.2
+### Publicação 1.0.3 no Hestia
 
-O ajuste do instalador mantém a versão 1.0.2. O ponto de partida é o commit `a96caa9` do CasaPlanejada.
+O ponto de partida é o commit `a96caa9` do CasaPlanejada.
 O script aceita o cadastro original ou o cadastro com a foto já autorizada. Uma recuperação remove
 apenas a permissão que a própria tentativa adicionou. O resguardo é exclusivo de cada execução.
+
+No Hestia, o CSS e o JavaScript recebem o SHA-256 do seu conteúdo no nome. O instalador coloca
+as novas cópias em `public_html/assets/` e mantém as antigas disponíveis. Antes de trocar o PHP
+ou modificar a permissão da foto, testa os dois novos endereços por HTTPS. A verificação compara
+cada resposta decodificada byte a byte com o arquivo do commit, confere o tipo MIME e repete o
+pedido com revalidação e preferência por conteúdo sem compressão. Se houver divergência, as linhas
+`ASSET` informam tipo, codificação, bytes recebidos/esperados e o resultado. O nome na URL contém
+o hash esperado. O diagnóstico omite o corpo da resposta. Depois da ativação, a página inicial
+também precisa apontar para esses dois endereços.
 
 Antes e depois da troca, o script compara Git, arquivos do clone privado e a versão que o PHP local
 lê em `app/core.php`. Em seguida, `php bin/testar-site.php --publicacao` compara a página inicial e
@@ -34,7 +43,7 @@ a consulta normal estiver antiga, investigue caches HTTP. Se ambas estiverem ant
 raiz efetiva do domínio, o destino do tráfego e a configuração do PHP-FPM. O símbolo `-` indica
 metadado ausente ou não reconhecido. Os testes isolados estão em `node tests/publicacao.mjs`.
 
-## Instalação automatizada no Hestia da Goootech · 1.0.2
+## Instalação automatizada no Hestia da Goootech · 1.0.3
 
 Use uma única modalidade de instalação. Na VM goootech-clientes, mantenha a raiz padrão do domínio em
 `public_html`, PHP-FPM como `goootech`, HTTPS obrigatório e acesso do PHP à pasta `private` do domínio.
@@ -117,7 +126,7 @@ Ao adicionar operações sensíveis, use a validação forçada de perfil antes 
 
 ## Atualizar o sistema na instalação manual com raiz personalizada
 
-[VERSION.txt](VERSION.txt) é a fonte única da versão. Para uma correção, troque, por exemplo, `1.0.0` por `1.0.1` no mesmo commit da alteração. O PHP lê o arquivo a cada requisição. HTML e estado de sessão usam no-store. CSS, JS, fontes, imagens, manifesto e ícones recebem a versão na URL. Use `asset()` para novos arquivos. A aba visível verifica mudanças a cada minuto, ao voltar ao primeiro plano e ao recuperar conexão. Com JavaScript desligado, basta navegar ou atualizar a página. Atalhos já instalados podem seguir o cache do sistema operacional.
+[VERSION.txt](VERSION.txt) é a fonte única da versão. Para uma correção, troque, por exemplo, `1.0.0` por `1.0.1` no mesmo commit da alteração. O PHP lê o arquivo a cada requisição. HTML e estado de sessão usam no-store. Em instalações que servem diretamente public/, os recursos recebem a versão na URL. No Hestia com clone privado, CSS e JS usam os nomes com hash descritos acima. Use `asset()` para novos arquivos. A aba visível verifica mudanças a cada minuto, ao voltar ao primeiro plano e ao recuperar conexão. Com JavaScript desligado, basta navegar ou atualizar a página. Atalhos já instalados podem seguir o cache do sistema operacional.
 
 ```bash
 set -eu

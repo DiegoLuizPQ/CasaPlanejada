@@ -1,4 +1,6 @@
 // HTTPS isolado para simular uma resposta antiga e uma divergência persistente.
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:https';
 import { once } from 'node:events';
@@ -15,6 +17,10 @@ let server;
 try {
     for (const path of ['VERSION.txt','bin','public/assets']) cpSync(root+path,dir+'/'+path,{recursive:true});
     const version = file('VERSION.txt').trim();
+    const pathFor=ext=>'/assets/site.'+createHash('sha256').update(file('public/assets/site.'+ext)).digest('hex')+'.'+ext;
+    const css=pathFor('css'), js=pathFor('js');
+    const links='<link rel="stylesheet" href="'+css+'"><script defer src="'+js+'"></script>';
+    let compressed=0, plain=0;
     execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1',
         '-addext','subjectAltName=IP:127.0.0.1','-keyout','key','-out','cert'],{cwd:dir,stdio:'pipe'});
     let mode='transient', hits=0;
@@ -29,9 +35,25 @@ try {
         res.setHeader('X-Cache',old?'HIT':'MISS');
         res.setHeader('Set-Cookie','internal=test_private; Secure');
         switch (url.pathname) {
-        case '/': return res.end('<html lang="pt-BR" data-version="'+value+'">');
+        case '/': return res.end('<html lang="pt-BR" data-version="'+value+'">'+
+            (mode==='wrong-link'?links.replace(css,'/assets/site.css?v='+value):links));
         case '/estado.php': return res.end(JSON.stringify({version:value,login:''}));
-        case '/assets/site.js': case '/assets/site.css': return res.end(file('public'+url.pathname));
+        case css: case js: {
+            const isCSS=url.pathname===css;
+            const ext=isCSS?'css':'js';
+            let content=file('public/assets/site.'+ext);
+            res.setHeader('Content-Type',isCSS?'text/css; charset=utf-8':'application/javascript');
+            if (mode==='wrong-mime' && isCSS) res.setHeader('Content-Type','text/html');
+            if (mode==='stale-css' && !fresh && isCSS) content='old';
+            if (mode==='stale-js' && !isCSS) content='old';
+            if (!fresh && req.headers['accept-encoding'].includes('gzip')) {
+                compressed++;
+                res.setHeader('Content-Encoding','gzip');
+                return res.end(gzipSync(content));
+            }
+            plain++;
+            return res.end(content);
+        }
         case '/foto.php': res.statusCode=mode==='exposed'?200:401;return res.end();
         case '/entrar.php': {
             const query=new URLSearchParams({client_id:'casaplanejada-web',redirect_uri:origin+'/oidc/callback.php',
@@ -50,9 +72,9 @@ try {
     const source=file('bin/testar-site.php');
     assert.ok(source.includes("const SITE = 'https://casaplanejada.goootech.net';"));
     writeFileSync(dir+'/bin/testar-site.php',source.replace('https://casaplanejada.goootech.net',origin)
-        .replace('sleep($delay);','usleep(5000);'));
-    async function run() {
-        const result=await promisify(execFile)('php',['-d','curl.cainfo='+dir+'/cert','bin/testar-site.php','--publicacao'],
+        .replaceAll('sleep($delay);','usleep(5000);'));
+    async function run(arg='--publicacao') {
+        const result=await promisify(execFile)('php',['-d','curl.cainfo='+dir+'/cert','bin/testar-site.php',arg],
             {cwd:dir,env:{...process.env,NO_PROXY:'127.0.0.1',no_proxy:'127.0.0.1'}}).catch(error=>error);
         assert.doesNotMatch(result.stdout+result.stderr,/test_private/);
         return result;
@@ -61,6 +83,21 @@ try {
     assert.equal(result.code??0,0,result.stderr);
     assert.match(result.stdout,/corpo=1\.0\.1.*cache=HIT/);
     assert.equal(hits,3);
+    assert.ok(compressed>0 && plain>0);
+    assert.equal((await run('--recursos')).code??0,0);
+    for (mode of ['stale-css','stale-js','wrong-mime']) {
+        result=await run('--recursos');
+        assert.equal(result.code,1);
+        assert.match(result.stdout,/DIVERGENTE/);
+        assert.match(result.stdout,/ASSET site.js/);
+        assert.match(result.stdout,/ASSET site.css/);
+        assert.match(result.stderr,/Recursos não confirmados/);
+    }
+    mode='wrong-link';
+    result=await run();
+    assert.equal(result.code,1);
+    assert.match(result.stdout,/HTML normal não aponta/);
+    console.log('OK · gzip, identity, CSS e JS divergentes, MIME e HTML desatualizado');
     mode='persistent'; hits=0;
     result=await run();
     assert.equal(result.code,1);

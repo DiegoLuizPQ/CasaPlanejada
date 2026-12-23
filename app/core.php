@@ -18,6 +18,14 @@ header("Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src
 
 function asset(string $file): string
 {
+    // No Hestia os recursos são publicados em outra raiz, antes da troca do PHP.
+    // Com public/ servido diretamente (desenvolvimento), use os arquivos do próprio clone.
+    if (in_array($file, ['site.css', 'site.js'], true)
+        && realpath($_SERVER['DOCUMENT_ROOT'] ?? '') !== realpath(ROOT.'/public')) {
+        $hash = hash_file('sha256', ROOT.'/public/assets/'.$file);
+        if ($hash === false) throw new RuntimeException('Recurso indisponível.');
+        return '/assets/site.'.$hash.'.'.pathinfo($file, PATHINFO_EXTENSION);
+    }
     return '/assets/'.$file.'?v='.VERSION;
 }
 
