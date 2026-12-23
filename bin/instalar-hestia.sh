@@ -52,7 +52,7 @@ fi
 mkdir -p var/sessions
 chmod 700 var var/sessions
 chmod 600 var/client.json var/config.json
-php bin/projetos.php
+if [[ -f var/mariadb.ready ]]; then php bin/projetos.php; else php bin/projetos.php --install; fi
 backup=$(mktemp -d "$web/private/casa-before.XXXXXXXX")
 echo "Resguardo: $backup"
 printf '%s\n' "$old" > "$backup/quati.sha"

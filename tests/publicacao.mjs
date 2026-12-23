@@ -37,7 +37,7 @@ try {
         switch (url.pathname) {
         case '/': return res.end('<html lang="pt-BR" data-version="'+value+'">'+
             (mode==='wrong-link'?links.replace(css,'/assets/site.css?v='+value):links));
-        case '/estado.php': return res.end(JSON.stringify({version:value,login:''}));
+        case '/estado.php': res.setHeader('X-Projects-Ready','1'); return res.end(JSON.stringify({version:value,login:''}));
         case css: case js: {
             const isCSS=url.pathname===css;
             const ext=isCSS?'css':'js';

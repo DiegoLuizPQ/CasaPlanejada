@@ -2,8 +2,11 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/app/core.php';
 header('Content-Type: application/json; charset=utf-8');
-if (!extension_loaded('pdo_sqlite') || !is_readable(ROOT.'/var/projects.sqlite')
-    || !is_writable(ROOT.'/var/projects.sqlite') || !is_writable(ROOT.'/var')) {
+require ROOT.'/app/Database.php';
+try {
+    Database::check(Database::connect());
+    header('X-Projects-Ready: 1');
+} catch (Throwable $error) {
     http_response_code(503);
     exit('{}');
 }

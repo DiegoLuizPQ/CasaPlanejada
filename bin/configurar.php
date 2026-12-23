@@ -34,4 +34,3 @@ foreach (['config' => $config, 'client' => $client] as $name => $values) {
     fclose($file);
 }
 echo "Configuração criada. Registre no Quati o retorno {$client['redirect_uris'][0]}\n";
-require __DIR__.'/projetos.php';

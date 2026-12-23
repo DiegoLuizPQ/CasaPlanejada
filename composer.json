@@ -7,7 +7,7 @@
         "php": "^8.3",
         "ext-curl": "*",
         "ext-openssl": "*",
-        "ext-pdo_sqlite": "*",
+        "ext-pdo_mysql": "*",
         "ext-sodium": "*",
         "firebase/php-jwt": "^7.0"
     },

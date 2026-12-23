@@ -1,3 +1,4 @@
+import {installFixture} from './database.mjs';
 // Teste local. Toda configuração, chave, sessão e identidade é temporária.
 import {strict as assert} from 'node:assert';
 import {spawn, execFileSync} from 'node:child_process';
@@ -109,6 +110,7 @@ try {
     server.stderr.resume();
     const origin = base.replace('http:','https:');
     php('bin/configurar.php',origin);
+    installFixture(dir,'--install');
     const config = JSON.parse(read('var/config.json'));
     write('var/config.json',JSON.stringify({...config,issuer}));
     assert.throws(()=>php('bin/configurar.php',origin));

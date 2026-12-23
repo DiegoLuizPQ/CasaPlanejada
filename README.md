@@ -2,13 +2,27 @@
 
 Um espaço gratuito para quem vai construir a própria casa. A primeira versão inclui a página pública, entrada e cadastro pelo Quati, área pessoal com nome e e-mail confirmado e saída local. Não exige empresa, licença, assinatura ou integração com o Mutum.
 
-O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. Na 1.1.0 cada pessoa gerencia seus próprios projetos, com nome e descrição opcional. A edição e a exclusão conferem conta e revisão. Não há conteúdo interno nesta etapa.
+O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. Na 1.2.0 cada pessoa gerencia seus próprios projetos, com nome e descrição opcional. A edição e a exclusão conferem conta e revisão. Não há conteúdo interno nesta etapa.
 
-## Atualização 1.0.3 para 1.1.0
+## MariaDB no Hestia · 1.2.0
 
-Use o script conferido do commit de destino, `bash bin/publicar-projetos.sh SHA_COMPLETO`, como goootech em serviço transitório. Exige PDO SQLite no CLI e no FPM. Inclua `var/projects.sqlite` no backup privado com a API de backup SQLite ou VACUUM INTO. A exclusão na interface é definitiva. A recuperação de código não apaga projetos.
+A aplicação usa exclusivamente MariaDB, InnoDB e utf8mb4. O PHP da aplicação e o CLI precisam de PDO MySQL. O banco local da Goootech é `goootech_casaplanejada`. A conta `goootech_casaweb` usa o socket local e recebe apenas SELECT, INSERT, UPDATE e DELETE na tabela projects após a instalação. A identidade continua sendo o mesmo hash de emissor e identificador do Quati.
 
-O Quati deve ter continuidade já ativa com esquema pronto. O atualizador não habilita o recurso global, não modifica o Mutum e não pede CPF. Ele acrescenta `goootech:session` exclusivamente ao cadastro do CasaPlanejada. Entre pelo Quati após a troca. Os scripts da versão antiga abaixo são referências históricas.
+### Migração da 1.1.1
+
+Use somente o publicador verificado de `ops/casa-maria-120` em serviço independente. Ele cria o banco e o usuário pelo Hestia, limita os privilégios, testa o acesso e confere o módulo OIDC sem alterar o Quati. Requer PDO SQLite uma última vez no CLI. Não execute os instaladores antigos ou um pull direto no servidor.
+
+Durante a transição a origem fica protegida contra gravações. Em `private/casa-db-120.*`, o arquivo `projects-before.sqlite` é a cópia verificada e `legacy.sqlite` é a origem congelada. O publicador compara cada projeto, inclusive a ordem original, antes e depois do commit da transação. Ele só habilita a gravação pelo site após as verificações de HTTPS, banco e autenticação. A ausência de `var/mariadb.ready` mantém as alterações bloqueadas.
+
+Antes da liberação, uma falha na troca aciona a recuperação da 1.1.1. Banco, usuário e resguardos são preservados para investigação. Nunca apague um banco ocupado para repetir a operação. Após a liberação, não volte para o SQLite, pois ele não contém alterações posteriores. Em uma interrupção abrupta, confira o marcador, os commits e o diário da unidade antes de intervir.
+
+Inclua o MariaDB nos backups do Hestia, proteja os arquivos privados e teste a restauração separadamente. Reconfira as permissões e o bloqueio de acesso remoto da conta após restauração ou mudança de usuário no painel. Para conferir o sistema em operação, rode `php bin/projetos.php` e `php bin/testar-site.php` no clone privado.
+
+### Instalações novas
+
+Prepare um banco MariaDB local vazio e uma conta própria. Crie `var/` em modo 0700 e `var/database.json` em modo 0600 sob o proprietário do site, com os campos `database`, `user` e `password` (senha aleatória com pelo menos 24 caracteres). Nunca inclua credenciais no Git, na linha de comando, na pasta pública ou nos logs. Para a criação inicial da tabela, a conta também precisa de CREATE. O instalador executa `php bin/projetos.php --install` uma única vez. Depois, restrinja a conta aos quatro privilégios da aplicação. Não execute essa instalação sobre um SQLite existente.
+
+## Histórico de publicação
 
 ## Menu de conta · 1.0.2
 
@@ -49,7 +63,7 @@ a consulta normal estiver antiga, investigue caches HTTP. Se ambas estiverem ant
 raiz efetiva do domínio, o destino do tráfego e a configuração do PHP-FPM. O símbolo `-` indica
 metadado ausente ou não reconhecido. Os testes isolados estão em `node tests/publicacao.mjs`.
 
-## Instalação automatizada no Hestia da Goootech · 1.1.0
+## Instalação automatizada no Hestia da Goootech · 1.2.0
 
 Use uma única modalidade de instalação. Na VM goootech-clientes, mantenha a raiz padrão do domínio em
 `public_html`, PHP-FPM como `goootech`, HTTPS obrigatório e acesso do PHP à pasta `private` do domínio.
@@ -75,7 +89,7 @@ Não execute a instalação inicial novamente sobre um site ativo.
 
 ## Instalação manual alternativa com raiz personalizada
 
-Use PHP 8.3 ou 8.4 com PDO SQLite, cURL, OpenSSL, Sodium e sessões, Composer 2, relógio sincronizado e HTTPS válido. Defina o domínio `casaplanejada.goootech.net` e habilite o redirecionamento para HTTPS. O PHP-FPM deve executar como proprietário dos arquivos privados, com diretório de sessões gravável e isolado.
+Use PHP 8.3 ou 8.4 com PDO MySQL, cURL, OpenSSL, Sodium e sessões, Composer 2, relógio sincronizado e HTTPS válido. Defina o domínio `casaplanejada.goootech.net` e habilite o redirecionamento para HTTPS. O PHP-FPM deve executar como proprietário dos arquivos privados, com diretório de sessões gravável e isolado.
 
 **Sirva somente o conteúdo de [public/](public/).** Nunca exponha a raiz do repositório, nem `var/`, `.git/` ou `vendor/`. No Hestia com raiz padrão `public_html`, configure antes a raiz personalizada `public_html/public` tanto no Nginx quanto no Apache. Se houver restrições de open_basedir, libere a leitura do projeto pelo PHP. Mantenha o cache de páginas do servidor desativado para PHP e preserve a query string dos recursos estáticos. Omita a query do retorno OIDC nos logs de acesso.
 
@@ -90,6 +104,7 @@ git clone --branch main https://github.com/DiegoLuizPQ/CasaPlanejada.git .
 composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
 composer check-platform-reqs
 php bin/configurar.php https://casaplanejada.goootech.net
+php bin/projetos.php --install
 php bin/verificar.php
 ```
 
@@ -146,7 +161,7 @@ Se o PHP-FPM não revalidar arquivos alterados no OPcache, recarregue o serviço
 
 ## Testes locais
 
-Instale também Node.js 22+ e OpenSSL CLI. Execute `composer install` e `composer test`. A suíte cria uma cópia descartável com provedor HTTPS local, chaves temporárias e conta fictícia. Exercita o retorno, vínculo com o perfil, falhas, saída, sessão e atualização de versão. Não acessa contas reais.
+Instale também Node.js 22+ e OpenSSL CLI. Execute `composer install`. Aponte CASA_TEST_DB para um JSON privado no mesmo formato de database.json, com um banco MariaDB local vazio cujo nome comece por `casa_test_`. Opcionalmente use o campo inteiro local_port para TCP em 127.0.0.1. Execute `composer test`. Aponte CASA_TEST_DB para outra base descartável vazia e rode `node tests/migration.mjs` com PDO SQLite também ativo no CLI. Descarte os bancos de teste ao terminar. A suíte cria uma cópia descartável com provedor HTTPS local, chaves temporárias e conta fictícia. Exercita o retorno, vínculo com o perfil, falhas, saída, sessão e atualização de versão. Não acessa contas reais.
 
 ## Identidade visual
 
