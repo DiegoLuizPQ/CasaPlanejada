@@ -14,6 +14,7 @@ qbase=20d732d8957578041b6029b786c4e3f6740e349b
 nav=761494dde799ed7ab6bb5fd9c40fbb72aa9211f6
 qt=122dc70bae67889cf3e91b9decbb7ab60aabdd04
 release=fc52db17191752aec7da3f016699331ff6089718
+priorRepair=23d6a2430445b22c046920c07c8a14d38577ef32
 to=$1
 stop() { echo "INTERROMPIDO | $*" >&2; exit 1; }
 trap 'echo "Falha na linha $LINENO" >&2' ERR
@@ -46,11 +47,32 @@ runtime_state() {
         *) stop 'Módulo fora das duas versões conhecidas. Nenhum arquivo sobrescrito.' ;;
     esac
 }
+verify_entry() {
+    # A VM mantém a rota de cancelamento do Mutum. O par de arquivos veio de
+    # feature/quati-mutum-cancelamento-mfa em 8b35a1f5fbe1cb04aabe44aae24d146b4eaf1175.
+    local entry=public/oidc/module.php policy=backend/src/Service/OidcEntryPolicy.php
+    local file entryHash policyHash
+    for file in "$entry" "$policy"; do
+        [[ -f $q/$file && $(realpath "$q/$file") == "$q/$file" ]] || stop "Caminho OIDC inesperado: $file"
+        qgit show "HEAD:$file" | cmp -s - "$q/$file" || stop "Arquivo divergente do HEAD do Quati: $file"
+    done
+    qgit diff --quiet HEAD~2 HEAD -- "$entry" "$policy" || stop 'A publicação modificou a entrada OIDC local.'
+    entryHash=$(digest "$q/$entry")
+    policyHash=$(digest "$q/$policy")
+    if [[ $entryHash == 90418d6fe41d92949a6bb3283fdf7a6328f9d287880c639c4e1d2b27a3684c17 &&
+          $policyHash == 13cfad7686a9c80d7c5ea39d50d81ac767d5930973414ced5f84bc48f76d9dd3 ]]; then
+        echo 'ENTRADA_OIDC_OK | MFA de cancelamento do Mutum preservado.'
+    elif qgit diff --quiet "$qt" HEAD -- "$entry" "$policy"; then
+        echo 'ENTRADA_OIDC_OK | Revisão de referência do Quati.'
+    else
+        echo "SHA256 | module.php=$entryHash | OidcEntryPolicy.php=$policyHash" >&2
+        stop 'Par de arquivos OIDC fora das revisões aprovadas.'
+    fi
+}
 verify_source() {
     [[ $(qgit show "$qt:$sourcePath" | sha256sum | cut -d' ' -f1) == "$targetHash" &&
        $(digest "$q/$sourcePath") == "$targetHash" ]] || stop 'Fonte do módulo divergente.'
-    qgit diff --quiet "$qt" HEAD -- public/oidc/module.php backend/src/Service/OidcEntryPolicy.php ||
-        stop 'Entrada OIDC diferente da revisão aprovada.'
+    verify_entry
     php -l "$q/$sourcePath" >/dev/null
 }
 replace_runtime() {
@@ -137,7 +159,9 @@ origin "$app" CasaPlanejada
 origin "$q" Quati
 old=$(qgit rev-parse HEAD)
 echo "Estado inicial | CasaPlanejada $(git rev-parse HEAD) | Quati $old"
-[[ $to =~ ^[0-9a-f]{40}$ && $(git rev-parse "$to^") == "$release" && $(git rev-parse "$release^") == "$base" && $(git show "$to:VERSION.txt") == 1.1.0 ]] || stop 'Destino inválido.'
+[[ $to =~ ^[0-9a-f]{40}$ && $(git rev-parse "$to^") == "$priorRepair" &&
+   $(git rev-parse "$priorRepair^") == "$release" && $(git rev-parse "$release^") == "$base" &&
+   $(git show "$to:VERSION.txt") == 1.1.0 ]] || stop 'Destino inválido.'
 [[ $(git diff --name-only "$release" "$to") == bin/publicar-projetos.sh ]] || stop 'Alterações fora do atualizador.'
 files=(frontend/templates/_account-navigation.html.twig frontend/templates/_icons.html.twig tests/e2e/account-responsive.spec.mjs backend/src/Release.php docs/responsive-navigation.md config/oidc-trusted-clients.php backend/src/Service/TrustedOidcClients.php oidc/modules/quati/src/Continuity.php tests/TrustedOidcClientsTest.php)
 if [[ ${2:-} == --conferir || ${2:-} == --reparar-runtime ]]; then
