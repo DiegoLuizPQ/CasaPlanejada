@@ -51,7 +51,7 @@ function exportBackup(PDO $db, ProjectVault $vault): void
 
 function inputRow(HashContext $digest): array
 {
-    $s = fgets(STDIN,131072);
+    $s = fgets(STDIN,6000000);
     ensure(is_string($s) && str_ends_with($s,"\n"));
     hash_update($digest,$s);
     return json_decode($s,true,12,JSON_THROW_ON_ERROR);
@@ -113,6 +113,20 @@ try {
     }
     ensure(!Database::ready());
     Database::check($db);
+    if ($mode === '--snapshot') {
+        // Formato compatível com --recover. A saída contém somente registros cifrados.
+        ensure(!stream_isatty(STDOUT));
+        outputLine(['CasaPlanejada',1,$vault->fingerprint()]);
+        $n=0;
+        foreach ($db->query('SELECT '.implode(',',DATA).' FROM project_vault ORDER BY seq') as $row) {
+            $vault->open($row);
+            foreach (['wrapped_key','sealed'] as $field) $row[$field]=base64_encode($row[$field]);
+            outputLine($row);
+            ++$n;
+        }
+        outputLine(['end',$n]);
+        exit;
+    }
     if ($mode === '--recover') {
         $n = restoreBackup($db,$vault,$argv[2] ?? '');
         echo "RESTAURACAO_OK | projetos=$n\n";

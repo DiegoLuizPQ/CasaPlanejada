@@ -7,6 +7,17 @@ try {
     quati()->finish($_SESSION, $_GET);
     if (!session_regenerate_id(true)) throw new RuntimeException('Falha de sessão');
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    $resume=$_SESSION['resume'] ?? null;
+    unset($_SESSION['resume']);
+    if ($resume) {
+        require ROOT.'/app/Projects.php';
+        try {
+            (new Projects($_SESSION['auth']))->view($resume[0]);
+            redirect('/?projeto='.$resume[0].'&area='.$resume[1]);
+        } catch (Throwable) {
+            // Para outra conta ou projeto indisponível, ir à lista sem revelar dados.
+        }
+    }
 } catch (Throwable $error) {
     loginError($error, 'retorno');
 }

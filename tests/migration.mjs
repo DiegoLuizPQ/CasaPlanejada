@@ -66,6 +66,11 @@ try {
     assert.match(run('--rotate'),/projetos=3/);
     key(2,{2:second});
     assert.match(run('--compare'),/cifrados=3/);
+    const snapshot=run('--snapshot');
+    assert.ok(!snapshot.includes('Casa privada'));
+    exec('DELETE FROM project_vault');
+    assert.match(php(['bin/cifrar-projetos.php','--recover',createHash('sha256').update(snapshot).digest('hex')],snapshot),/projetos=3/);
+    assert.equal(run('--snapshot'),snapshot);
     unlinkSync(dir+'/keyring');
     assert.throws(()=>run('--compare'));
     console.log('OK · migração vazia, Unicode, chaves distintas, backup, rollback, adulteração, troca de envelopes, rotação e falta de chave');

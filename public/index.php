@@ -9,6 +9,10 @@ function projectPath(string $id, string $section='house'): string
     return '/?projeto='.$id.'&area='.$section;
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (($_POST['mode'] ?? '')==='workspace') {
+        require ROOT.'/app/workspace-api.php';
+        exit;
+    }
     if (!isset($_SESSION['auth'], $_SESSION['csrf']) || !is_string($_POST['csrf'] ?? null)
         || !hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
         rejectForm('Sessão inválida. Volte ao site e entre novamente.');

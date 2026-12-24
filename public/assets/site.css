@@ -294,3 +294,96 @@ dialog :focus-visible {outline-offset:2px}
     .areas svg {width:16px}
     .notes .button {width:100%}
 }
+.planner-top,.plan-row,.save-line,.compare-row,.dimension-heading {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.planner-top {margin-bottom:22px;flex-wrap:wrap}
+.planner-top .back {margin:0}
+.save-line {font-size:.87rem;color:var(--muted)}
+.save-line button,.plan-error a {font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.save-line button:disabled {opacity:.5;cursor:default}
+.notebook {max-width:920px!important}
+.notebook .areas {margin:22px 0 26px}
+.notebook h2,#plan-title {font-size:1.35rem;line-height:1.3;letter-spacing:-.03em}
+#planner {min-width:0}
+.quiet,.room-list small,.dimension-heading small,.measure-grid dt,.setback-line {color:var(--muted);font-size:.92rem}
+p.quiet {margin:10px 0 18px}
+.measure-card,.start-plan {background:#fffefa;border:1px solid var(--border);padding:18px 24px 22px;border-radius:18px}
+.start-plan {text-align:center;padding:36px 20px;background:var(--sage)}
+.measure-card h2 {min-width:0}
+.picker-bar {margin-bottom:14px}
+select {font:inherit;color:inherit;cursor:pointer}
+.picker,#plan-dialog select {max-width:100%;min-width:0;border:1px solid #b7c4b9;background:#fffefa;border-radius:10px;padding:10px 12px;font-size:1rem}
+.picker {width:min(100%,325px);font-weight:650;text-overflow:ellipsis}
+.picker-bar .button {flex:none}
+.measure-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0 0}
+.measure-grid dd {margin:3px 0 0;font-size:1.08rem;font-weight:650}
+.setback-line {border-top:1px solid var(--border);margin-top:18px;padding-top:16px}
+.usable,.measure-info,.plan-error {margin-top:14px;padding:12px 15px;border-radius:10px;font-size:.94rem;background:var(--sage)}
+.usable {font-weight:650;margin-bottom:8px}
+.plan-error {background:#fae7d9;color:#873612}
+.room-bar {margin-top:26px}
+.room-list {list-style:none;margin:12px 0 14px;padding:0;border-top:1px solid var(--border)}
+.room-list li {display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr auto;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--border)}
+.room-list small,.room-list span {display:block}
+.room-list small {font-size:.83rem}
+.room-list span {font-weight:550;font-size:.97rem}
+.room-total {font-weight:650}
+#planner .project-menu {grid-column:auto;grid-row:auto}
+#planner .delete {color:#a73522}
+.notes {margin-top:30px;padding-top:24px;border-top:1px solid var(--border)}
+.notes textarea {margin-bottom:8px;min-height:110px}
+.notes .form-actions {margin-top:12px;justify-content:space-between}
+.compare-row {margin:18px 0;align-items:end}
+.compare-row label {min-width:0;flex:1;font-weight:650}
+.compare-row select {display:block;margin-top:5px}
+.secondary {color:var(--green);font-weight:650;flex:none;background:var(--sage);padding:12px 18px;border-radius:10px}
+.secondary[aria-pressed=true]{background:var(--green);color:white}
+#plan-dialog {width:min(570px,96vw);max-height:94dvh;padding:clamp(16px,3vw,26px)}
+#plan-dialog [hidden] {display:none!important}
+#plan-dialog .project-bar {margin-bottom:14px}
+#plan-dialog label {margin:0;font-size:.92rem;min-width:0}
+#plan-dialog input,#plan-dialog select {width:100%;margin-top:4px;min-height:42px;padding:8px 10px}
+.input-grid {display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-bottom:12px}
+.dimension-heading {margin:18px 0 8px}
+.dimension-heading h3 {font-size:1.05rem}
+#plan-dialog .dimension {display:grid;grid-template-columns:104px 1fr;align-items:end;gap:10px;margin-top:12px}
+#plan-dialog legend {padding:0;font-weight:700;font-size:.93rem}
+.values {display:flex;gap:8px}
+.values label {flex:1}
+.values label span {font-size:.8rem}
+#plan-dialog #setbacks {margin-top:16px}
+#plan-dialog #setbacks .input-grid {margin-top:6px}
+#plan-dialog .form-actions {margin-top:18px}
+#revision-label {padding-top:16px}
+#confirm-text {overflow-wrap:anywhere}
+@media(max-width:650px){
+    .notebook {width:91%}
+    .measure-card {padding:12px 14px 16px}
+    .measure-grid {gap:10px;margin-top:8px}
+    .measure-grid dt,.room-list small {font-size:.76rem}
+    .measure-grid dd,.room-list span {font-size:.91rem}
+    .room-list li {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px;padding:9px 0 16px}
+    .room-list .room-identity {grid-column:1/3}
+    #planner .room-list .project-menu {grid-column:3;grid-row:1;justify-self:end}
+    .plan-row .button {padding:0 12px;font-size:.88rem}
+    .compare-row {display:grid;grid-template-columns:1fr;align-items:start}
+    .compare-row .picker {width:100%}
+    .compare-row .secondary {justify-self:start}
+    .plan-row {gap:8px}
+    .notebook h2,#plan-title {font-size:1.13rem}
+}
+@media(max-width:490px){
+    #plan-dialog .dimension {grid-template-columns:1fr;gap:4px}
+    #plan-dialog .dimension select {width:98px;position:absolute;right:0;top:-26px;min-height:32px;padding:4px;font-size:.9rem;margin:0}
+    #plan-dialog .dimension {position:relative;margin-top:22px}
+    #plan-dialog .dimension .values {padding-top:4px}
+    .planner-top {gap:8px}
+    .save-line {font-size:.8rem}
+    .planner-top .back {font-size:.88rem}
+    .dimension-heading small {font-size:.78rem}
+    .measure-grid dt {font-size:.7rem}
+}
+
+@media(max-height:900px) {
+    #plan-dialog {padding-bottom:0;scroll-padding-bottom:92px}
+    #plan-dialog .form-actions {position:sticky;bottom:0;background:var(--paper);padding:12px 0 16px;border-top:1px solid var(--border)}
+}

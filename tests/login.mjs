@@ -243,7 +243,66 @@ try {
     toast(edited,'success','Projeto atualizado.');
     await get('/',{...edit,action:'delete'});
     toast((await get('/')).text,'warning','já foi excluído');
-    await get('/',{...edit,action:'delete',revision:'3'});
+    const plan={mode:'workspace',action:'plan',id,csrf,section:'house',kind:'house',op:'create',
+        label:'Modelo <A>',width:'7',depth:'12',area:'84'};
+    let revision='3';
+    async function save(values,expected=200) {
+        const response=await get('/',{...plan,revision,...values});
+        assert.equal(response.status,expected);
+        if (expected!==200) return;
+        const doc=JSON.parse(response.text);
+        assert.equal(Number(doc.revision),Number(revision)+1);
+        revision=doc.revision;
+        return doc;
+    }
+    const signalsBefore=signals;
+    await save({csrf:'falha'},403);
+    await save({width:'7,0001'},422);
+    await save({width:'1e3'},422);
+    await save({widthMode:'range',widthMin:'9',widthMax:'3'},422);
+    await save({width:'7,001'},422);
+    const house=(await save({})).houses[0];
+    await save({revision:'3'},409);
+    const room={kind:'room',house:house.id,type:'Quarto',label:'Quarto',quantity:'3',
+        widthMode:'range',widthMin:'2,80',widthMax:'3,20',width:'3',depth:'3,00',
+        areaMode:'range',areaMin:'9',areaMax:'11',area:''};
+    await save({...room,width:'2,80'},422);
+    await save({...room,quantity:'21'},422);
+    await save({...room,house:'f'.repeat(32)},409);
+    const rooms=(await save(room)).houses[0].rooms;
+    assert.equal(rooms.length,3);
+    assert.equal(new Set(rooms.map(r=>r.id)).size,3);
+    assert.equal(rooms[0].measures.area.min,9000000);
+    assert.equal(rooms[0].measures.width.max,3200);
+    await save({...room,op:'edit',item:rooms[0].id,type:'Suíte',label:'Suíte principal'});
+    await save({...room,op:'delete',item:rooms[1].id});
+    const restored=await save({op:'restore',previous:'6'});
+    assert.equal(restored.houses[0].rooms.length,3);
+    assert.equal(restored.houses[0].rooms[0].type,'Suíte');
+    const lot={kind:'land',section:'land',label:'Lote A',width:'10',depth:'20',area:'200',
+        left:'1',right:'1',front:'3',back:'2'};
+    await save({...lot,left:'9'},422);
+    const land=(await save(lot)).lands[0];
+    assert.equal(land.measures.setbacks.front,3000);
+    await save({...lot,op:'edit',item:land.id,front:'0'});
+    await save({...lot,op:'delete',item:land.id});
+    await save({op:'create',label:'Segunda casa',width:'',depth:'',area:''});
+    await save({op:'edit',item:house.id,label:'Casa reformada'});
+    assert.equal(signals,signalsBefore);
+    const state=await save({action:'note',note:'Lista protegida'});
+    assert.equal(state.houses.length,2);
+    assert.equal(state.houses[0].rooms.length,3);
+    assert.equal(signals,signalsBefore);
+    setAuth({sub:'outra'});
+    mode='sub';
+    await save({op:'delete',item:house.id},409);
+    setAuth({sub:'identidade'});
+    mode='';
+    const after=await save({op:'delete',item:house.id});
+    assert.equal(after.houses.length,1);
+    assert.equal(after.history.length,12);
+    console.log('OK · projetos cifrados, faixas, suíte, recuos, duplicação, histórico, conflito e gravação sem atividade');
+    await get('/',{...edit,action:'delete',revision});
     const removed = (await get('/')).text;
     assert.match(removed,/Nenhum projeto ainda/);
     toast(removed,'success','Projeto excluído.');

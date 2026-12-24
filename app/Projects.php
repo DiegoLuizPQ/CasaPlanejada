@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__.'/Database.php';
 require_once __DIR__.'/ProjectVault.php';
+require_once __DIR__.'/Planning.php';
 
 final class ProjectConflict extends RuntimeException {}
 
@@ -58,11 +59,11 @@ final class Projects
         return $text;
     }
 
-    public function change(array $input): string
+    public function change(array $input, ?array &$result=null): string
     {
         if (!Database::ready()) throw new RuntimeException('Gravação temporariamente indisponível.');
         $action = $input['action'] ?? '';
-        if (!in_array($action,['create','edit','delete','note'],true)) throw new InvalidArgumentException('Ação inválida.');
+        if (!in_array($action,['create','edit','delete','note','plan'],true)) throw new InvalidArgumentException('Ação inválida.');
         if ($action === 'create' || $action === 'edit') {
             $name = self::field($input['name'] ?? null,100);
             $description = self::field($input['description'] ?? '',500);
@@ -91,7 +92,10 @@ final class Projects
             $statement = $this->db->prepare('DELETE FROM project_vault WHERE owner=? AND id=? AND revision=CAST(? AS UNSIGNED)');
             $statement->execute($params);
         } else {
-            if ($action === 'note') {
+            $before=$doc;
+            if ($action === 'plan') {
+                Planning::change($doc,$input);
+            } elseif ($action === 'note') {
                 $section = $input['section'] ?? '';
                 if (!in_array($section,ProjectVault::SECTIONS,true)) throw new InvalidArgumentException('Área inválida.');
                 $doc['notes'][$section] = self::field($input['note'] ?? null,4000);
@@ -99,6 +103,7 @@ final class Projects
                 $doc['name'] = $name;
                 $doc['description'] = $description;
             }
+            Planning::snapshot($doc,$before,$row);
             $row['updated_at'] = time();
             ++$row['revision'];
             $r = $vault->seal($row,$doc);
@@ -107,7 +112,11 @@ final class Projects
             $statement->execute([$r['key_version'],$r['wrapped_key'],$r['sealed'],$r['updated_at'],...$params]);
         }
         if ($statement->rowCount() !== 1) throw new ProjectConflict();
+        if (in_array($action,['note','plan'],true)) {
+            $result=['revision'=>(string)$row['revision']]+Planning::client($doc,$input['section'] ?? 'house');
+        }
         return match ($action) {
+            'plan'=>'Projeto salvo.',
             'edit'=>'Projeto atualizado.', 'delete'=>'Projeto excluído.', 'note'=>'Anotações salvas.',
         };
     }

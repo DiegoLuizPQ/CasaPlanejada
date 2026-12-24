@@ -4,9 +4,20 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Planejamento · 1.4.0
+
+Cada projeto admite até 20 alternativas de casa e 20 terrenos, em qualquer ordem. Cada casa admite até 100 cômodos, com criação de até 20 de uma vez. Cada item recebe um ID próprio. O tipo Suíte identifica um dos quartos. Para medir separadamente o banheiro privativo, adicione-o como banheiro com nome próprio. As anotações existentes seguem independentes e não são interpretadas automaticamente.
+
+- No modo Fixa, digite o valor absoluto ou deixe em branco. Em Faixa, mínimo, máximo e valor escolhido são opcionais. A largura e a profundidade aceitam até 3 casas decimais em metros (até 1.000 m). A área admite 6 casas em m². Usam-se inteiros em mm e mm². Somente recuos admitem zero. Um recuo em branco continua pendente.
+- Salve cada inclusão, alteração ou exclusão no diálogo. As anotações são gravadas após uma pausa de 900 ms e antes da troca de área. A gravação em segundo plano não envia sinal de atividade ao Quati. Em caso de conflito, confira o conteúdo local antes de reabrir. Ao bloquear a tela, a reentrada pelo Quati retorna ao último estado salvo se a conta tiver acesso ao projeto.
+- O histórico fica no próprio documento cifrado e conserva até 12 revisões anteriores, sujeito ao tamanho do documento. Restaurar cria nova revisão e recupera o projeto inteiro. Excluir o projeto pela listagem exclui também o histórico.
+- Encaixe compara os contornos retangulares com medidas fixas ou escolhidas e os quatro recuos. Permite giro de 90°. A comparação é temporária e não certifica distribuição dos ambientes, circulação, legislação ou viabilidade de construção. Desenho, paredes e estudos salvos ficam para as etapas seguintes.
+
+A publicação usa o transporte de `ops/casa-planejamento-140` sobre o commit 6cbbe1d da 1.3.0. Não troca chave, tabela nem regras do Quati. O documento anterior continua compatível. A cópia cifrada em private/planejamento-before.*/projetos.jsonl é gerada com gravações suspensas, verificada contra nova leitura do banco e recuperável em ambiente isolado com --recover, conforme as instruções do cofre. Preserve os backups externos e as chaves em custódias separadas. Não restaure esse arquivo sobre gravações novas.
+
 ## Projetos protegidos · 1.3.0
 
-Abra o projeto pelo título ou pelo menu. Cada área (Casa, Terreno e Encaixe) tem notas independentes com salvamento explícito. A revisão é do projeto inteiro. Uma gravação concorrente impede sobrescrever a revisão mais nova. O contador não armazena histórico de versões. A estrutura reserva coleções de casas, terrenos e estudos, medidas em milímetros e eixos x, y, z para as etapas seguintes. Ainda não há desenho ou cálculo de encaixe.
+Abra o projeto pelo título ou pelo menu. Cada área (Casa, Terreno e Encaixe) tem notas independentes com salvamento explícito. A revisão é do projeto inteiro. Uma gravação concorrente impede sobrescrever a revisão mais nova. Na 1.3.0 o contador ainda não armazenava histórico de versões. A estrutura reserva coleções de casas, terrenos e estudos, medidas em milímetros e eixos x, y, z para as etapas seguintes. Ainda não há desenho ou cálculo de encaixe.
 
 Cada projeto usa uma chave aleatória de 32 bytes. PHP Sodium cifra e autentica o documento em XChaCha20-Poly1305 com nonce aleatório de 24 bytes por gravação. Nome, descrição e notas só entram cifrados no MariaDB. O identificador, dono pseudônimo, revisão, datas, sequência, tamanho aproximado e versão do envelope continuam observáveis. A autenticação vincula o conteúdo ao identificador, dono, revisão e datas. Não evita a reposição integral de um estado anterior válido por um administrador.
 
