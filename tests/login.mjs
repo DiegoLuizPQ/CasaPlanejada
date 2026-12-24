@@ -214,7 +214,7 @@ try {
     const id = list.match(/data-id="([a-f0-9]{32})"/)[1];
     const target='/?projeto='+id+'&area=house';
     const inside=(await get(target)).text;
-    assert.match(inside,/O que você quer na casa/);
+    assert.match(inside,/Anotações/);
     const note={id,csrf,action:'note',section:'house',revision:'1',note:'Casa <privada> 🏡'};
     assert.equal((await get(target,note)).next,target);
     assert.match((await get(target)).text,/Casa &lt;privada&gt; 🏡/);
@@ -312,9 +312,28 @@ try {
     assert.equal(free.width.value,null);
     assert.equal(free.depth.value,null);
     await save({...room,basis:'both',house:sample.id,width:'2,8'},422);
-    const roomArea=(await save({...room,basis:'area',house:sample.id})).houses.at(-1).rooms[0].measures;
+    const flex={...room,basis:'area',house:sample.id};
+    await save(flex,422); // 3 × 9 m² em uma casa de 14 m²
+    const single=(await save({...flex,quantity:'1'})).houses.at(-1).rooms[0];
+    const roomArea=single.measures;
     assert.equal(roomArea.width.min,null);
     assert.equal(roomArea.area.min,9000000);
+    await save({...freeArea,area:'8,999999'},422);
+    await save({...flex,quantity:'1',areaMode:'fixed',area:'5,000001'},422);
+    const full=await save({...flex,quantity:'1',areaMode:'fixed',area:'5'});
+    assert.equal(full.houses.at(-1).rooms.length,2);
+    const replacement={...flex,op:'edit',item:single.id,areaMode:'fixed'};
+    await save({...replacement,area:'9,000001'},422);
+    await save({...replacement,area:'9'});
+    await save({...replacement,op:'delete'});
+    await save({...freeArea,areaMode:'range',areaMin:'5',areaMax:'10',area:''});
+    await save({...flex,basis:'sides',widthMode:'fixed',width:'1,001',depth:'5',quantity:'1'},422);
+    await save({...flex,basis:'sides',widthMode:'fixed',width:'1',depth:'5',quantity:'1'});
+    await save({...freeArea,areaMode:'range',areaMin:'5',areaMax:'12',area:'9'},422);
+    await save({...freeArea,basis:'sides',width:'2',depth:'4,999'},422);
+    await save({...freeArea,basis:'sides',width:'2',depth:'5'});
+    await save({...flex,house:state.houses[1].id,quantity:'1',areaMode:'fixed',area:'20'});
+    console.log('OK · lotação, limites exatos, 1 mm² a mais, edição, exclusão, quantidade e casas independentes');
     const lotSides=(await save({...lot,basis:'sides',area:'1'})).lands[0].measures;
     assert.equal(lotSides.area.value,null);
     assert.equal(lotSides.setbacks.front,3000);

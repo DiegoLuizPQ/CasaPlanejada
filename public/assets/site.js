@@ -313,6 +313,239 @@ function initPlanning() {
     }
     const current = (items,id)=>items.find(item=>item.id===id) ?? items[0];
     const add = key=>button('+ '+({house:'Nova casa',room:'Cômodo',land:'Novo terreno'}[key]),'button small',()=>openEditor(key,'create'));
+    const areaLabel=n=>asNumber(n,true)+' m²';
+    const exact=m=>rect(m) ?? chosen(m.area);
+    const floor=d=>d.value ?? d.min ?? 0;
+    const ceiling=d=>d.value ?? d.max ?? Infinity;
+    const reserve=m=>Math.max(floor(m.area),floor(m.width)*floor(m.depth));
+    const capacity=m=>Math.min(ceiling(m.area),ceiling(m.width)*ceiling(m.depth));
+    function budget(house) {
+        const limit=capacity(house.measures);
+        let used=0, minimum=0, pending=0;
+        for (const room of house.rooms) {
+            const area=reserve(room.measures);
+            used+=area;
+            if(!area) pending++;
+            else if(!exact(room.measures)) minimum++;
+        }
+        return {limit,used,minimum,pending,remaining:limit-used,maximum:!exact(house.measures)};
+    }
+    function balance(house,upcoming=0) {
+        const {limit,used,minimum,pending,remaining,maximum}=budget(house);
+        const box=element('div','capacity');
+        const head=element('div','capacity-line');
+        const known=Number.isFinite(limit);
+        const left=remaining-upcoming;
+        const detail=element('div','capacity-detail');
+        head.append(element('strong','',areaLabel(used+upcoming)+(known?' de '+areaLabel(limit):' usados')));
+        if (known) {
+            head.append(element('span',left<0?'over':'',left<0?areaLabel(-left)+' a mais':areaLabel(left)+' livres'));
+            const meter=element('progress','occupancy');
+            meter.max=limit;
+            meter.value=Math.min(limit,used+upcoming);
+            meter.setAttribute('aria-label','Área ocupada pelos cômodos');
+            meter.setAttribute('aria-valuetext',head.firstChild.textContent);
+            box.classList.toggle('exceeded',left<0);
+            box.append(head,meter);
+        } else {
+            head.append(element('span','','Total a definir'));
+            box.append(head);
+        }
+        const labels=[];
+        if(known && maximum) labels.push('Teto da faixa');
+        if(minimum) labels.push(minimum+' no mínimo');
+        if(pending) labels.push(pending+' sem área');
+        if(labels.length) {
+            detail.textContent=labels.join(' · ');
+            box.append(detail);
+        }
+        return box;
+    }
+
+    // Todas as coordenadas vêm das medidas do projeto. Nenhum texto do usuário é interpretado como SVG.
+    const palette=[
+        ['#c3ded3','#275e50'],['#f6d5ba','#974e28'],['#d4e4ee','#365e7d'],
+        ['#e6ddef','#6d4e85'],['#f5e5b0','#806419'],['#e1e7c2','#526526'],
+        ['#f2d0cd','#92483d'],['#bee5e4','#286567']
+    ];
+    const ink='#193f35';
+    function vector(tag,attrs={},text='') {
+        const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+        for(const [key,value] of Object.entries(attrs)) node.setAttribute(key,String(value));
+        if(text) node.textContent=text;
+        return node;
+    }
+    const canvas=(w,h,label)=>vector('svg',{viewBox:'0 0 '+w+' '+h,role:'img','aria-label':label});
+    const block=(x,y,width,height,fill,stroke,weight=1,dashed=false)=>vector('rect',{
+        x,y,width,height,fill,stroke,'stroke-width':weight,'stroke-dasharray':dashed?'4 3':'none'
+    });
+    const caption=(x,y,text,size=12,color=ink)=>vector('text',{x,y,fill:color,stroke:'none',
+        'font-size':size,'font-weight':650,'text-anchor':'middle','dominant-baseline':'middle'},text);
+    function shape(m,outer=false) {
+        const w=chosen(m.width),h=chosen(m.depth);
+        if (w && h) return {w,h,area:w*h,free:false};
+        const area=outer ? (exact(m) ?? (Number.isFinite(capacity(m)) ? capacity(m) : 0)) : reserve(m);
+        if (!area) return null;
+        // Área sem proporção: usar retângulo tracejado de área equivalente.
+        const side=outer?ceiling:floor;
+        const matches=side(m.width)*side(m.depth)===area;
+        const width=matches?side(m.width):w ?? (h ? area/h : Math.sqrt(area));
+        return {w:width,h:area/width,area,free:true};
+    }
+    function miniature(item,index,outer=false,numbered=true) {
+        const r=shape(item.measures,outer);
+        const icon=canvas(62,54,item.name+' · '+(r?areaLabel(r.area)+(r.free?' · forma ilustrativa':''):'Medidas pendentes'));
+        if(!r) {
+            icon.append(caption(31,27,'—',16));
+            return icon;
+        }
+        const scale=Math.min(54/r.w,46/r.h);
+        const w=r.w*scale,h=r.h*scale;
+        const [fill,line]=palette[index%palette.length];
+        icon.append(block(31-w/2,27-h/2,w,h,fill,line,1.6,r.free));
+        if(numbered && w>=22 && h>=17) icon.append(caption(31,28,String(index+1),12));
+        return icon;
+    }
+
+    // Disposição ilustrativa sem rotação. Subtrair cada bloco dos espaços livres
+    // e eliminar retângulos contidos em outros, sem reduzir ou esticar cômodos.
+    function arrange(frame,items) {
+        let spaces=[{x:0,y:0,w:frame.w,h:frame.h}];
+        const placed=[],outside=[];
+        const contains=(a,b)=>a.x<=b.x && a.y<=b.y && a.x+a.w>=b.x+b.w && a.y+a.h>=b.y+b.h;
+        const ordered=items.slice().sort((a,b)=>Number(a.free)-Number(b.free) || b.area-a.area);
+        for(const item of ordered) {
+            const target=spaces.filter(s=>s.w>=item.w && s.h>=item.h)
+                .sort((a,b)=>a.y-b.y || a.x-b.x || a.w*a.h-b.w*b.h)[0];
+            if(!target) {outside.push(item);continue;}
+            const {x,y}=target;
+            placed.push({...item,x,y});
+            const right=x+item.w,bottom=y+item.h;
+            const next=[];
+            for(const s of spaces) {
+                const end=s.x+s.w,base=s.y+s.h;
+                if(end<=x || base<=y || s.x>=right || s.y>=bottom) {next.push(s);continue;}
+                if(s.x<x) next.push({...s,w:x-s.x});
+                if(s.y<y) next.push({...s,h:y-s.y});
+                if(end>right) next.push({...s,x:right,w:end-right});
+                if(base>bottom) next.push({...s,y:bottom,h:base-bottom});
+            }
+            spaces=next.filter((s,i)=>!next.some((t,j)=>j!==i && contains(t,s) && (j<i || !contains(s,t))));
+        }
+        return {placed,outside};
+    }
+    function diagram(item,land=false) {
+        const m=item.measures,frame=shape(m,true);
+        const items=(item.rooms ?? []).map((room,index)=>{
+            const r=shape(room.measures);
+            return r && {...r,index,name:room.name};
+        }).filter(Boolean);
+        const box=element('div','sketch');
+        const {placed,outside}=frame?arrange(frame,items):{placed:[],outside:items};
+        const names=items.map(r=>r.name+' '+areaLabel(r.area)).join(', ');
+        if(frame) {
+            const drawing=canvas(360,275,item.name+' · '+areaLabel(frame.area)+(names?' · '+names:''));
+            const scale=Math.min(297/frame.w,218/frame.h),w=scale*frame.w,h=scale*frame.h;
+            const x=(360-w)/2+9,y=(275-h)/2+10;
+            const rule=(x1,y1,x2,y2)=>vector('line',{x1,y1,x2,y2,stroke:'#d5ded7','stroke-width':0.8});
+            drawing.append(block(x,y,w,h,'#fffefa','none'));
+            const step=scale*1000*(scale<0.002?10:1);
+            if(step>=6) {
+                for(let i=step;i<w-.01;i+=step) drawing.append(rule(x+i,y,x+i,y+h));
+                for(let i=step;i<h-.01;i+=step) drawing.append(rule(x,y+i,x+w,y+i));
+            }
+            if(!frame.free) {
+                drawing.append(caption(x+w/2,y-14,asNumber(frame.w)+' m'));
+                const side=caption(x-14,y+h/2,asNumber(frame.h)+' m');
+                side.setAttribute('transform','rotate(-90 '+(x-14)+' '+(y+h/2)+')');
+                drawing.append(side);
+            }
+            if(land && available(m)) {
+                const [fw,fh]=available(m);
+                const fx=x+m.setbacks.left*scale,fy=y+m.setbacks.back*scale;
+                drawing.append(block(fx,fy,fw*scale,fh*scale,'#d4e9da','#528069',1.5,true));
+                if(fw*scale>100 && fh*scale>25) drawing.append(caption(fx+fw*scale/2,fy+fh*scale/2,areaLabel(fw*fh),13));
+            } else if(!placed.length && w>104 && h>24) {
+                drawing.append(caption(x+w/2,y+h/2,areaLabel(frame.area),15));
+            }
+            for(const r of placed) {
+                const [fill,line]=palette[r.index%palette.length];
+                const rx=x+r.x*scale,ry=y+r.y*scale,rw=r.w*scale,rh=r.h*scale;
+                const group=vector('g',{'data-room':r.index+1});
+                group.append(vector('title',{},r.name+' · '+areaLabel(r.area)),
+                    block(rx,ry,rw,rh,fill,line,1.35,r.free));
+                const cx=rx+rw/2,cy=ry+rh/2;
+                const label=rw>r.name.length*8+10 ? r.name : String(r.index+1);
+                const area=areaLabel(r.area);
+                const both=rh>=38 && rw>area.length*6.2+6;
+                if(rw>=19 && rh>=15) group.append(caption(cx,cy-(both?7:0),label,11.5));
+                if(both) group.append(caption(cx,cy+8,area,10));
+                drawing.append(group);
+            }
+            drawing.append(block(x,y,w,h,'none',ink,2.3,frame.free));
+            box.append(drawing);
+        }
+        if(outside.length) {
+            const gallery=element('div','unplaced');
+            if(frame) box.append(element('small','drawing-note','Sem posição nesta simulação · '+outside.length));
+            for(const r of outside) {
+                const tile=element('div','');
+                tile.append(miniature(item.rooms[r.index],r.index),element('small','',r.name));
+                gallery.append(tile);
+            }
+            box.append(gallery);
+        }
+        if(frame?.free || items.some(r=>r.free)) box.append(element('small','drawing-note','Tracejado · forma ilustrativa'));
+        return box;
+    }
+    function showDiagram(item,land) {
+        const dialog=byId('drawing-dialog');
+        byId('drawing-title').textContent=item.name;
+        const content=byId('drawing-content');
+        const sketch=diagram(item,land);
+        content.replaceChildren();
+        const drawing=sketch.querySelector(':scope > svg');
+        if(drawing) {
+            const viewport=element('div','drawing-scroll');
+            viewport.tabIndex=0;
+            viewport.setAttribute('aria-label','Desenho em escala');
+            drawing.replaceWith(viewport);
+            viewport.append(drawing);
+            const controls=element('div','drawing-zoom');
+            const value=element('output','','100%');
+            let zoom=1;
+            const minus=button('−','',()=>resize(-1));
+            const plus=button('+','',()=>resize(1));
+            minus.setAttribute('aria-label','Reduzir desenho');
+            plus.setAttribute('aria-label','Aumentar desenho');
+            function resize(step) {
+                zoom=Math.max(1,Math.min(4,zoom+step));
+                viewport.dataset.zoom=String(zoom);
+                value.textContent=zoom*100+'%';
+                minus.disabled=zoom===1;
+                plus.disabled=zoom===4;
+                viewport.scrollLeft=(viewport.scrollWidth-viewport.clientWidth)/2;
+                viewport.scrollTop=(viewport.scrollHeight-viewport.clientHeight)/2;
+            }
+            controls.append(minus,value,plus);
+            content.append(controls);
+            resize(0);
+        }
+        content.append(sketch);
+        if(!land) {
+            content.append(balance(item));
+            const legend=element('ol','drawing-legend');
+            for(const [i,room] of item.rooms.entries()) {
+                const li=element('li');
+                li.append(miniature(room,i),element('span','',room.name),element('strong','',areaText(room.measures)));
+                legend.append(li);
+            }
+            content.append(legend);
+        }
+        dialog.showModal();
+        dialog.scrollTop=0;
+    }
+    byId('drawing-dialog').querySelector('button').onclick=()=>byId('drawing-dialog').close();
     function summary(item,key) {
         const m=item.measures;
         const card=element('article','measure-card');
@@ -327,18 +560,29 @@ function initPlanning() {
         put(key==='land'?'Frente':'Largura',metric(m.width));
         put('Profundidade',metric(m.depth));
         put(key==='land'?'Área total':'Área externa',areaText(m));
-        card.append(head,grid);
+        const details=element('div','house-data');
+        details.append(head,grid);
+        if(key==='house') details.append(balance(item));
         if (key==='land') {
             const s=m.setbacks;
             const text=['Frente','Fundos','Esquerda','Direita'].map((label,i)=>{
                 const value=s[['front','back','left','right'][i]];
                 return label+' '+(value==null?'a definir':asNumber(value)+' m');
             });
-            card.append(element('p','setback-line','Recuos · '+text.join('  /  ')));
+            details.append(element('p','setback-line','Recuos · '+text.join('  /  ')));
             const free=available(m);
-            card.append(element('p','usable',free ?
-                'Faixa disponível de '+asNumber(free[0])+' × '+asNumber(free[1])+' m · '+asNumber(free[0]*free[1],true)+' m²' :
-                'Preencha as duas medidas e os quatro recuos para ver o espaço disponível. Use 0 onde não houver recuo.'));
+            if(free) details.append(element('p','usable','Disponível · '+asNumber(free[0])+' × '+asNumber(free[1])+' m · '+areaLabel(free[0]*free[1])));
+        }
+        card.append(details);
+        const drawing=diagram(item,key==='land');
+        if(drawing.childElementCount) {
+            const visual=element('div','overview');
+            const bar=element('div','plan-row');
+            bar.append(element('strong','',key==='land'?'Terreno':'Esboço do conjunto'),
+                button('Ampliar','expand',()=>showDiagram(item,key==='land')));
+            visual.append(bar,drawing);
+            card.classList.add('with-drawing');
+            card.append(visual);
         }
         panel.append(card);
     }
@@ -346,18 +590,19 @@ function initPlanning() {
         const bar=element('div','plan-row room-bar');
         bar.append(element('h2','', 'Cômodos ('+house.rooms.length+')'),add('room'));
         panel.append(bar);
-        if (!house.rooms.length) {
-            panel.append(element('p','quiet','Adicione os ambientes agora e defina as medidas quando quiser.'));
-            return;
-        }
+        if (!house.rooms.length) return;
         const list=element('ul','room-list');
-        let total=0,defined=0,minimum=0;
-        for (const room of house.rooms) {
+        for (const [index,room] of house.rooms.entries()) {
             const m=room.measures;
             const li=element('li');
             const identity=element('div','room-identity');
-            identity.append(element('strong','',room.name));
-            if (room.name!==room.type) identity.append(element('small','',room.type));
+            const name=element('div','');
+            name.append(element('strong','',room.name));
+            if (room.name!==room.type) name.append(element('small','',room.type));
+            const thumb=button('','room-thumb',()=>openEditor('room','edit',room));
+            thumb.setAttribute('aria-label','Ver medidas de '+room.name);
+            thumb.append(miniature(room,index));
+            identity.append(thumb,name);
             li.append(identity);
             for (const [label,value] of [['Largura',metric(m.width)],['Profundidade',metric(m.depth)],['Área',areaText(m)]]) {
                 const cell=element('div','room-value');
@@ -366,22 +611,13 @@ function initPlanning() {
             }
             li.append(dropdown(room,'room'));
             list.append(li);
-            const area=rect(m) ?? chosen(m.area);
-            if (area) {total+=area; defined++;}
-            minimum+=Math.max(m.area.min??0,(m.width.min??0)*(m.depth.min??0));
         }
-        const h=house.measures;
-        const max=Math.min(h.area.max??Infinity,(h.width.max??Infinity)*(h.depth.max??Infinity));
-        const chosenHouse=rect(h) ?? chosen(h.area);
-        panel.append(list,element('p','room-total','Área interna definida · '+asNumber(total,true)+' m² ('+defined+' de '+house.rooms.length+' cômodos)'));
-        if(minimum>max) panel.append(element('p','plan-error','A soma mínima dos cômodos ultrapassa a área máxima da casa em '+asNumber(minimum-max,true)+' m².'));
-        else if(chosenHouse && total>chosenHouse) panel.append(element('p','plan-error','Os cômodos com área definida já ultrapassam a área escolhida da casa em '+asNumber(total-chosenHouse,true)+' m².'));
-        else panel.append(element('small','quiet','Soma preliminar, sem paredes nem circulação adicional.'));
+        panel.append(list);
     }
     function comparison(house,land) {
-        panel.append(element('h2','','Comparar medidas'));
+        panel.append(element('h2','','Encaixe preliminar'));
         if (!house || !land) {
-            panel.append(element('p','quiet','Cadastre uma casa e um terreno para comparar as medidas externas.'));
+            panel.append(element('p','quiet',house?'Terreno pendente':land?'Casa pendente':'Casa e terreno pendentes'));
             return;
         }
         const row=element('div','compare-row');
@@ -398,7 +634,7 @@ function initPlanning() {
         let w=chosen(m.width),d=chosen(m.depth);
         if (turn) [w,d]=[d,w];
         if(!free || !w || !d) {
-            panel.append(element('p','quiet','Ainda inconclusivo. Defina largura, profundidade e recuos. Para uma faixa, informe o valor escolhido.'));
+            panel.append(element('p','quiet','Medidas ou recuos pendentes'));
             return;
         }
         const shortages=[];
@@ -407,7 +643,6 @@ function initPlanning() {
         panel.append(element('p','quiet','Casa de '+asNumber(w)+' × '+asNumber(d)+' m · espaço disponível de '+asNumber(free[0])+' × '+asNumber(free[1])+' m'));
         panel.append(element('p',shortages.length?'plan-error':'usable',shortages.length ?
             'Não cabe nesta orientação. Falta '+shortages.join(' e ')+'.':'O contorno cabe nesta orientação.'));
-        panel.append(element('small','quiet','Comparação preliminar de retângulos. A distribuição interna, obstáculos e normas locais ainda precisam de avaliação.'));
     }
     function draw() {
         panel.replaceChildren();
@@ -419,8 +654,7 @@ function initPlanning() {
         const items=section==='house'?model.houses:model.lands;
         if (!item) {
             const empty=element('div','start-plan');
-            empty.append(element('h2','',section==='house'?'Como você imagina sua casa?':'Qual terreno você quer estudar?'),
-                element('p','quiet',section==='house'?'Comece pelos cômodos. As medidas podem ficar para depois.':'Cadastre um lote por vez para comparar alternativas.'),add(section));
+            empty.append(add(section));
             panel.append(empty);
             return;
         }
@@ -449,7 +683,6 @@ function initPlanning() {
     }
     function syncMeasures() {
         const onlyArea=field('basis').value==='area';
-        const land=kind==='land';
         const old=editing?.measures;
         const flexible=['width','depth'].some(key=>field(key+'Mode').value==='range');
         byId('extra-area').hidden=onlyArea || !(flexible || limitArea.checked || savedBasis(old)==='both');
@@ -462,9 +695,6 @@ function initPlanning() {
             labels[0].hidden=labels[1].hidden=!range;
             labels[2].querySelector('span').hidden=!range;
         }
-        byId('basis-hint').textContent=onlyArea ?
-            'Informe a área em m² ou uma faixa. Os lados ficam livres.' :
-            'Informe '+(land?'frente':'largura')+' e profundidade. A área é calculada automaticamente.';
         const change=byId('basis-change');
         change.textContent='';
         if (old && onlyArea && (filled(old.width)||filled(old.depth))) {
@@ -477,6 +707,10 @@ function initPlanning() {
     function preview() {
         syncMeasures();
         calculated=null;
+        const live=byId('live-capacity');
+        live.replaceChildren();
+        live.hidden=true;
+        submit.removeAttribute('aria-disabled');
         const info=byId('measure-info');
         info.hidden=true;
         info.textContent='';
@@ -519,17 +753,32 @@ function initPlanning() {
                 if (free) msg=' · '+asNumber(free[0]*free[1],true)+' m² após recuos';
             }
             calculated=actual;
-            if (actual) {
+            const figure=shape(limits,kind!=='room');
+            if(figure) {
                 info.hidden=false;
-                info.append(element('span','','Área calculada'),element('strong','',asNumber(actual,true)+' m²'+msg));
-            } else if (kind==='land' && measurementMode()==='area') {
-                info.hidden=false;
-                info.textContent='Para calcular o espaço após os recuos, defina os lados do terreno.';
+                const symbol=miniature({name:field('label').value,measures:limits},0,kind!=='room',false);
+                const qualifier=actual?'Área calculada':chosen(a)?'Área · forma livre':kind==='room'?'Área mínima':'Área máxima';
+                info.append(symbol,element('span','',qualifier),element('strong','',areaLabel(figure.area)+msg));
+            }
+            if (kind==='room' || (kind==='house' && editing?.rooms.length)) {
+                const parent=kind==='room'?current(model.houses,activeHouse):editing;
+                const other=kind==='room'?parent.rooms.filter(r=>r.id!==editing?.id):parent.rooms;
+                const candidate={measures:kind==='room'?parent.measures:limits,rooms:other};
+                const count=operation==='create'?Number(field('quantity').value):1;
+                const quantity=Number.isInteger(count) && count>0 && count<=20?count:1;
+                const added=kind==='room'?reserve(limits)*quantity:0;
+                const remaining=budget(candidate).remaining;
+                live.hidden=false;
+                live.append(balance(candidate,added));
+                const excess=added-remaining;
+                if(excess>0 && (operation!=='edit' || excess>=-budget(parent).remaining)) {
+                    invalid('Os cômodos excedem a área da casa em '+areaLabel(excess)+'.');
+                }
             }
             warning.hidden=true;
             return true;
         } catch (e) {
-            byId('measure-info').textContent='';
+            submit.setAttribute('aria-disabled','true');
             warning.textContent=e.message;
             warning.hidden=false;
             return false;
@@ -541,6 +790,7 @@ function initPlanning() {
         operation=op;
         editing=item;
         form.reset();
+        submit.removeAttribute('aria-disabled');
         const remove=op==='delete',restore=op==='restore',create=op==='create';
         const room=key==='room',land=key==='land';
         const hide=(id,hidden)=>{
@@ -567,7 +817,6 @@ function initPlanning() {
         } else if (!remove) {
             field('label').value=item?.name ?? (room?'Quarto':key==='house'?(model.houses.length?'Casa '+(model.houses.length+1):'Minha casa'):'Terreno '+(model.lands.length+1));
             field('type').value=item?.type??'Quarto';
-            byId('measure-help').textContent=land?'Frente × profundidade':room?'Espaço interno livre':'Contorno externo';
             form.querySelector('[data-key=width] legend').textContent=land?'Frente (m)':'Largura (m)';
             const basis=savedBasis(item?.measures);
             field('basis').value=basis==='area'?'area':'sides';
@@ -689,7 +938,11 @@ function initPlanning() {
     notes.onsubmit=async e=>{e.preventDefault(); if(await flush()) announce('Anotações salvas.');};
     form.onsubmit=async e=>{
         e.preventDefault();
-        if (submit.disabled || (!byId('item-fields').disabled && !preview())) return;
+        if (submit.disabled) return;
+        if (!byId('item-fields').disabled && !preview()) {
+            warning.scrollIntoView({block:'nearest'});
+            return;
+        }
         submit.disabled=true;
         try {
             if (!await flush()) return;

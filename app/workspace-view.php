@@ -1,11 +1,10 @@
 <?php
 declare(strict_types=1);
 $areas = [
-    'house'=>['Casa','plan','O que você quer na casa?','Ex. Três quartos, cozinha integrada à sala e uma varanda.'],
-    'land'=>['Terreno','land','Como é o terreno?','Ex. Frente de 10 m, 20 m de profundidade e sol pela manhã.'],
-    'study'=>['Encaixe','layers','O que você quer testar?','Ex. Comparar duas posições da casa e reservar espaço para o jardim.'],
+    'house'=>['Casa','plan'],
+    'land'=>['Terreno','land'],
+    'study'=>['Encaixe','layers'],
 ];
-[,,$prompt,$example] = $areas[$section];
 ?>
 <section class="wrap projects notebook" aria-labelledby="name">
     <div class="planner-top">
@@ -29,8 +28,8 @@ $areas = [
         <input type="hidden" name="id" value="<?= escape($current['id']) ?>">
         <input type="hidden" name="revision" value="<?= (int)$current['revision'] ?>">
         <input type="hidden" name="section" value="<?= $section ?>">
-        <label for="note"><?= $prompt ?></label>
-        <textarea id="note" name="note" maxlength="4000" rows="4" autocomplete="off" spellcheck="false" placeholder="<?= escape($example) ?>"><?= "\n".escape($current['notes'][$section]) ?></textarea>
+        <label for="note">Anotações</label>
+        <textarea id="note" name="note" maxlength="4000" rows="4" autocomplete="off" spellcheck="false"><?= "\n".escape($current['notes'][$section]) ?></textarea>
         <div class="form-actions"><span role="status">Até 4.000 caracteres</span><button type="submit" class="button small">Salvar anotações</button></div>
     </form>
 </section>
@@ -49,12 +48,12 @@ $areas = [
                 <label id="quantity-label">Quantidade<input type="number" name="quantity" value="1" min="1" max="20" required></label>
             </div>
             <label>Nome<input name="label" maxlength="80" required></label>
-            <div class="dimension-heading"><h3>Medidas</h3><small id="measure-help"></small></div>
-            <fieldset class="measure-choice" aria-label="Como informar as medidas" aria-describedby="basis-hint">
+            <div id="live-capacity" aria-live="polite" hidden></div>
+            <div class="dimension-heading"><h3>Medidas</h3></div>
+            <fieldset class="measure-choice" aria-label="Como informar as medidas">
                 <label><input type="radio" name="basis" value="sides" checked><span>Pelos lados</span></label>
                 <label><input type="radio" name="basis" value="area"><span>Só pela área</span></label>
             </fieldset>
-            <p id="basis-hint" class="quiet"></p>
             <p id="basis-change" class="change-info" hidden></p>
             <?php foreach (['width'=>'Largura','depth'=>'Profundidade','area'=>'Área'] as $key=>$title):
                 $unit=$key==='area' ? 'm²' : 'm'; ?>
@@ -92,4 +91,12 @@ $areas = [
             <button type="submit" class="button small">Salvar</button>
         </div>
     </form>
+</dialog>
+
+<dialog id="drawing-dialog" aria-labelledby="drawing-title">
+    <div class="plan-row">
+        <h2 id="drawing-title"></h2>
+        <button type="button" aria-label="Fechar desenho" data-close-drawing><?php icon('close') ?></button>
+    </div>
+    <div id="drawing-content"></div>
 </dialog>

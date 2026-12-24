@@ -79,6 +79,36 @@ final class Planning
         return $result;
     }
 
+    // A conta é feita em mm². Uma faixa ainda aberta reserva o mínimo do
+    // ambiente e admite até o máximo da casa. Sem teto conhecido, não há bloqueio.
+    private static function roomArea(array $m): int
+    {
+        $w=$m['width']['value'] ?? $m['width']['min'] ?? 0;
+        $d=$m['depth']['value'] ?? $m['depth']['min'] ?? 0;
+        return max($w*$d,$m['area']['value'] ?? $m['area']['min'] ?? 0);
+    }
+
+    private static function excess(array $house): int
+    {
+        $m=$house['measures'];
+        $w=$m['width']['value'] ?? $m['width']['max'];
+        $d=$m['depth']['value'] ?? $m['depth']['max'];
+        $limit=$m['area']['value'] ?? $m['area']['max'] ?? PHP_INT_MAX;
+        if ($w!==null && $d!==null) $limit=min($limit,$w*$d);
+        $used=0;
+        foreach ($house['rooms'] as $room) $used+=self::roomArea($room['measures']);
+        return max(0,$used-$limit);
+    }
+
+    private static function checkCapacity(array $house,int $previous=0): void
+    {
+        $excess=self::excess($house);
+        // Também permitir a correção gradual de projetos anteriores à 1.4.2.
+        if (!$excess || $excess<$previous) return;
+        $value=rtrim(rtrim(number_format($excess/1000000,6,',','.'),'0'),',');
+        throw new InvalidArgumentException("Os cômodos excedem a área da casa em $value m².");
+    }
+
     private static function index(array $items,mixed $id): int
     {
         $idx=array_search($id,array_column($items,'id'),true);
@@ -92,6 +122,7 @@ final class Planning
         if ($op==='restore') {
             foreach ($doc['history'] ?? [] as $old) {
                 if ((string)$old['revision']===($input['previous'] ?? null)) {
+                    foreach ($old['document']['houses'] as $candidate) self::checkCapacity($candidate);
                     $doc=$old['document']+['history'=>$doc['history']];
                     return;
                 }
@@ -127,6 +158,13 @@ final class Planning
             self::requireValid(in_array($entry['type'],self::TYPES,true),'Escolha o tipo do cômodo.');
         }
         if ($op==='edit') {
+            if ($kind==='house') self::checkCapacity($entry,self::excess($existing));
+            if ($kind==='room') {
+                $candidate=$doc['houses'][$house];
+                // Conferir a substituição sem somar o cômodo antigo duas vezes.
+                $next=array_replace($items,[$index=>$entry]);
+                self::checkCapacity(['measures'=>$candidate['measures'],'rooms'=>$next],self::excess($candidate));
+            }
             $items[$index]=$entry+$existing;
             return;
         }
@@ -136,6 +174,10 @@ final class Planning
         $count=(int)$count;
         self::requireValid(count($items)+$count<=($kind==='room' ? 100 : 20),
             'Limite de 20 casas, 20 terrenos ou 100 cômodos por casa atingido.');
+        if ($kind==='room') {
+            self::checkCapacity(['measures'=>$doc['houses'][$house]['measures'],
+                'rooms'=>array_merge($items,array_fill(0,$count,$entry))]);
+        }
         for ($i=1;$i<=$count;++$i) {
             $entry['id']=bin2hex(random_bytes(16));
             $entry['name']=$count===1 ? $name : "$name $i";

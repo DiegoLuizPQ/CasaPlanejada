@@ -4,6 +4,14 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Esboço e saldo de área · 1.4.2
+
+O navegador gera os desenhos em SVG a partir das medidas cifradas já existentes. O esboço distribui blocos retangulares sem girar ou alterar os lados informados. Um contorno tracejado representa uma forma aproximada quando faltam lados. Blocos que não recebem posição nessa tentativa aparecem à parte. As miniaturas são individuais. O esboço permite ampliação de até 400%. Ainda não há desenho de paredes ou circulação automática.
+
+O saldo soma a área escolhida dos cômodos. Em uma faixa aberta, reserva o mínimo aplicável. Cômodos sem área mínima conhecida ficam pendentes. O teto da casa usa a área escolhida ou, na falta dela, o menor máximo conhecido entre a área e o produto dos lados. Se nenhum teto foi informado, a soma continua visível e a criação de rascunhos permanece livre.
+
+O navegador e o PHP conferem os valores em mm², inclusive em inclusões múltiplas e ao diminuir a casa. Um projeto anterior acima do limite permanece legível e pode ser corrigido gradativamente. A restauração de revisões que excedam a capacidade é recusada. O publicador de ops/casa-esboco-142 parte da 1.4.1 b848472 e verifica o banco sem regravar os projetos.
+
 ## Medidas · 1.4.1
 
 Em casa, cômodo e terreno, escolha **Pelos lados** para calcular a área ou **Só pela área** para deixar largura e profundidade em aberto. A área calculada é uma sugestão ao trocar de modo. Só a opção ativa é gravada. Nas faixas dos lados, **Também limitar a área** permite manter restrições combinadas.
