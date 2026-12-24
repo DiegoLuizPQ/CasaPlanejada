@@ -1,0 +1,436 @@
+#!/bin/bash
+# CasaPlanejada 1.2.0 -> 1.3.0. Execução única pelo systemd, sem dependência do terminal.
+set +x
+set -Eeuo pipefail
+umask 077
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+unset CASA_KEYS_TEST PHPRC PHP_INI_SCAN_DIR
+base=cc1eb96c6bdf0741ade49dfd987e6250ddf2af52
+to=6cbbe1d7f08414c63d21a33eb839b2dd203cadbe
+tree=7a99190fa4a2986719bb0eff0c0226940aede3a4
+quati=0834cf679cb9de3f42c3a5b64d2be5be7aea1cb4
+stop() { echo "INTERROMPIDO | $*" >&2; exit 1; }
+trap 'echo "Falha na linha $LINENO" >&2' ERR
+if [[ $EUID == 0 ]]; then
+    cd /
+    export HOME=/root
+    [[ $# == 0 && $0 =~ ^/run/casa-cofre\.[a-zA-Z0-9]+$ && -f $0 && ! -L $0 && $(stat -c %u:%a "$0") == 0:640 ]] ||
+        stop 'Confira o arquivo raiz em /run.'
+    exec 8>>/run/casa-cofre-130.lock
+    flock -n 8 || stop 'Outro publicador ativo.'
+    h=/usr/local/hestia
+    grep -F "DB='goootech_casaplanejada'" "$h/data/users/goootech/db.conf" |
+        grep -F "DBUSER='goootech_casaweb'" | grep -F "HOST='localhost'" >/dev/null || stop 'Registro Hestia divergente.'
+    tag=$(openssl rand -hex 8)
+    worker() { runuser -u goootech -- /bin/bash "$0" "$1" "$tag"; }
+    admin=(--no-defaults --user=root)
+    client() { mariadb "${admin[@]}" --protocol=socket --batch --skip-column-names --connect-timeout=5 "$@"; }
+    sql() { client -e "SET SESSION lock_wait_timeout=20; $1"; }
+    if ! sql 'SELECT 1' >/dev/null 2>&1; then
+        [[ -f $h/conf/.mysql.localhost && ! -L $h/conf/.mysql.localhost ]] || stop 'Sem acesso administrativo local.'
+        admin=("--defaults-file=$h/conf/.mysql.localhost")
+    fi
+    db=goootech_casaplanejada
+    account="'goootech_casaweb'@'localhost'"
+    [[ $(sql "SHOW TABLES FROM $db") == projects &&
+       $(sql "SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='$db' AND TABLE_NAME='projects'") == seq,id,owner,name,description,revision,created_at,updated_at &&
+       $(sql "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA='$db'") == 0 &&
+       $(sql "SELECT COUNT(*) FROM mysql.db WHERE User='goootech_casaweb'") == 0 &&
+       $(sql "SELECT COUNT(*) FROM mysql.tables_priv WHERE User='goootech_casaweb' AND Host='localhost' AND Db='$db' AND Table_name='projects' AND Table_priv='Select,Insert,Update,Delete'") == 1 ]] ||
+        stop 'Estrutura ou privilégios inesperados. Preserve os dados e confira o MariaDB.'
+    conf=/etc/casaplanejada
+    lib=/usr/local/lib/casaplanejada
+    units=/etc/systemd/system
+    socket=casaplanejada-keys.socket
+    agent=casaplanejada-keys@.service
+    rescue=/root/casa-resgate-130.$tag
+    safe=/var/backups/casaplanejada-130.$tag
+    for path in "$conf" "$lib" "$units/$socket" "$units/$agent" /run/casaplanejada-keys.sock "$safe" "$rescue"; do
+        [[ ! -e $path && ! -L $path ]] || stop "Destino já existente em $path. Não repetir automaticamente."
+    done
+    if id casa130keys >/dev/null 2>&1; then stop 'Identidade de serviço ocupada.'; fi
+    [[ -x /usr/bin/php && -d /run/systemd/system ]] || stop 'Confira PHP CLI e systemd.'
+    worker preflight
+    mkdir -m 700 "$safe" "$rescue"
+    # Somente os dois blobs validados abaixo podem atravessar a fronteira de privilégios.
+    worker agent > "$safe/agent.php"
+    worker schema > "$safe/schema.sql"
+    (
+        cd "$safe"
+        sha256sum --strict -c <<'SHA256'
+f5266376756c7e26bd295d267fa6e6c9b937a834ec862e9b4962780e08ddf402  agent.php
+b89c2ce9485461f25a1e7ed92eb9a6c3a96dd7691a68ba8463bccf229621007f  schema.sql
+SHA256
+    )
+    mkdir -m 700 "$conf"
+    mkdir -m 755 "$lib"
+    install -m 644 "$safe/agent.php" "$lib/project-keys.php"
+    secret=$(openssl rand -hex 32)
+    [[ $secret =~ ^[a-f0-9]{64}$ ]] || stop 'Geração da chave falhou.'
+    printf '{"active":1,"keys":{"1":"%s"}}\n' "$secret" > "$conf/keyring"
+    # Identificar a chave efetivamente servida, sem registrar material secreto.
+    digest=$(printf '%b' "$(printf '%s' "$secret" | sed 's/../\\x&/g')" | sha256sum | cut -d' ' -f1)
+    unset secret
+    install -m 600 "$conf/keyring" "$rescue/keyring"
+    cmp -s "$conf/keyring" "$rescue/keyring"
+    [[ $(stat -c %u:%a "$conf/keyring") == 0:600 ]] || stop 'Permissões da chave.'
+    sync -f "$rescue/keyring"
+    cat > "$units/$socket" <<'SOCKET'
+[Unit]
+Description=CasaPlanejada - socket local das chaves de projeto
+[Socket]
+ListenStream=/run/casaplanejada-keys.sock
+SocketUser=goootech
+SocketMode=0600
+Accept=yes
+MaxConnections=64
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target
+SOCKET
+    cat > "$units/$agent" <<'SERVICE'
+[Unit]
+Description=CasaPlanejada - envelopes de chaves
+[Service]
+ExecStart=/usr/bin/php -n /usr/local/lib/casaplanejada/project-keys.php
+DynamicUser=yes
+User=casa130keys
+LoadCredential=keyring:/etc/casaplanejada/keyring
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+LimitCORE=0
+RuntimeMaxSec=120
+UMask=0077
+SERVICE
+    chmod 644 "$units/$socket" "$units/$agent"
+    systemctl daemon-reload
+    systemctl enable --now "$socket"
+    systemctl is-active --quiet "$socket"
+    [[ $(worker probe) == "1.$digest" ]] || stop 'A chave servida difere da cópia de recuperação.'
+    echo "COFRE_OK | cópia local reservada em $rescue"
+    client "$db" < "$safe/schema.sql"
+    sql "GRANT SELECT,INSERT,UPDATE,DELETE ON $db.project_vault TO $account"
+    worker empty
+    paused=0
+    released=0
+    cleanup() {
+        rc=$?
+        trap - EXIT ERR INT TERM HUP
+        if (( released )); then
+            echo 'GRAVACOES_PODEM_ESTAR_ATIVAS | preserve o cofre e a versão nova. Não reverta.' >&2
+        elif (( paused )); then
+            echo 'RECUPERACAO_INICIADA'
+            if [[ $(sql "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='$db' AND TABLE_NAME='projects_120_locked'") == 1 ]]; then
+                if [[ $(sql "SELECT COUNT(*) FROM mysql.tables_priv WHERE Db='$db' AND Table_name='projects_120_locked' AND Host='localhost' AND User='goootech_casaweb'") == 1 ]]; then
+                    sql "REVOKE SELECT ON $db.projects_120_locked FROM $account"
+                fi
+                sql "RENAME TABLE $db.projects_120_locked TO $db.projects"
+            fi
+            sql "GRANT SELECT,INSERT,UPDATE,DELETE ON $db.projects TO $account"
+            worker rollback
+            echo 'RECUPERACAO_CONFIRMADA | 1.2.0 | preservar resguardos, chaves e tabela de destino'
+        fi
+        exit "$rc"
+    }
+    trap cleanup EXIT
+    trap 'exit 1' INT TERM HUP
+    paused=1
+    worker pause
+    sql "RENAME TABLE $db.projects TO $db.projects_120_locked"
+    sql "GRANT SELECT ON $db.projects_120_locked TO $account"
+    original=$(sql "SELECT COUNT(*) FROM $db.projects_120_locked")
+    [[ $original =~ ^[0-9]+$ ]] || stop 'Contagem inválida.'
+    echo "ORIGEM_BLOQUEADA | projetos=$original"
+    archive=$safe/origem.jsonl
+    worker backup > "$archive"
+    [[ -s $archive && $(wc -l < "$archive") -eq $((original + 2)) ]] || stop 'Arquivo incompleto.'
+    sha256sum "$archive" > "$archive.sha256"
+    sync -f "$archive"
+    sha256sum --strict -c "$archive.sha256"
+    echo "BACKUP_CIFRADO | $(cat "$archive.sha256")"
+    worker restore < "$archive"
+    worker activate
+    [[ $(sql "SELECT COUNT(*) FROM $db.project_vault") == "$original" ]] || stop 'Contagens divergentes.'
+    cmp -s "$conf/keyring" "$rescue/keyring"
+    sha256sum --strict -c "$archive.sha256"
+    sql "REVOKE SELECT ON $db.projects_120_locked FROM $account"
+    # A tabela projects foi renomeada, os privilégios por nome permanecem no MariaDB.
+    sql "REVOKE SELECT,INSERT,UPDATE,DELETE ON $db.projects FROM $account"
+    released=1
+    if ! worker release; then
+        if worker still_locked; then released=0; fi
+        stop 'Falha ao reabrir as gravações.'
+    fi
+    echo PUBLICACAO_CONFIRMADA
+    worker final
+    systemctl is-active --quiet "$socket"
+    [[ $(sql "SELECT COUNT(*) FROM $db.projects_120_locked") == "$original" ]] || stop 'Origem alterada.'
+    sql "DROP TABLE $db.projects_120_locked"
+    [[ $(sql "SHOW TABLES FROM $db") == project_vault ]] || stop 'Confira tabelas remanescentes.'
+    echo 'LEGADO_REMOVIDO | tabela ativa protegida. Revisar backups antigos separadamente.'
+    echo VALIDACAO_FINAL_OK
+    trap - EXIT
+    exit 0
+fi
+
+[[ $(id -un) == goootech && $# == 2 && $2 =~ ^[a-f0-9]{16}$ ]] || stop 'Parâmetros do operador inválidos.'
+export HOME=/home/goootech GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
+web=$HOME/web/casaplanejada.goootech.net
+app=$web/private/casaplanejada
+site=$web/public_html
+q=$HOME/web/quati.goootech.net/public_html
+backup=$web/private/cofre-before.$2
+stage=$backup/stage
+cd "$app"
+[[ $(pwd -P) == "$app" && $(realpath "$q") == "$q" && $(realpath "$site/assets") == "$site/assets" &&
+   -d var && ! -L var && -O var && $(stat -c %a var) == 700 && ! -L $web/private/.casa-install.lock ]] ||
+    stop 'Caminhos ou permissões divergentes.'
+exec 9>>"$web/private/.casa-install.lock"
+flock -n 9 || stop 'Outro instalador ativo.'
+gitq() { git -C "$q" "$@"; }
+check_repo() {
+    local dir=$1 name=$2 op
+    [[ $(git -C "$dir" rev-parse --show-toplevel) == "$dir" && -d $dir/.git && ! -L $dir/.git ]] || stop "Clone inválido em $name."
+    case "$(git -C "$dir" remote get-url origin)" in
+        "git@github.com:DiegoLuizPQ/$name.git"|"ssh://git@ssh.github.com:443/DiegoLuizPQ/$name.git") ;;
+        *) stop "Origem SSH divergente em $name." ;;
+    esac
+    git -C "$dir" diff --quiet && git -C "$dir" diff --cached --quiet || stop "Alterações locais em $name."
+    for op in rebase-apply rebase-merge MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD sequencer index.lock; do
+        [[ ! -e $dir/.git/$op ]] || stop "Operação Git pendente em $name."
+    done
+}
+check_repo "$app" CasaPlanejada
+check_repo "$q" Quati
+[[ $(gitq rev-parse HEAD) == "$quati" && $(gitq branch --show-current) == main ]] || stop 'Revisão Quati inesperada.'
+checksum() {
+    sha256sum --strict --quiet -c <<'SHA256'
+b06cff6ccff8c01755e98a058484b745b5826d696c9813f864ec1092495de67e  README.md
+64d23f858ef51b0f996e4966d4e27c0371b437e2d2787890b1f7ad22d4ec5663  VERSION.txt
+8683949830f3088e239f3f0dc2d53521d35aa676a028b3fb94159a2c52b37309  app/Database.php
+ed03d8635e4fed8e0cfe755e3cc53d4d0ca5fe109d44cb06f61b062685dca67f  app/ProjectVault.php
+dbdb1e3e6ab01cb775a8b7e84d15c288f71219085b85054ed02c2334e147ebca  app/Projects.php
+376c7001e0adfeab40f52a84ca1dbfcba11c39e1b406052b03b2dab9bcef996b  app/core.php
+7486cde9054750dca1bac0e08d7b103240d3ae6be8e6b8a1bd724fbda9bb2ff8  app/projects-view.php
+62725245bc467658822efdc15cc36279d30b58431978867d7bcf0cde68143d96  app/workspace-view.php
+940a396ce099b15cc8650a5f696e9c6f5f41724a4f3a3260c065951177c1cfa4  bin/cifrar-projetos.php
+f22c66523fa8f17e600332792cb70aa92c1dfc8116a91ed5415c66d81fbe0102  bin/migrar.php
+f5266376756c7e26bd295d267fa6e6c9b937a834ec862e9b4962780e08ddf402  bin/project-keys.php
+049ac56de3adf3a5b1bd4c895baa47b2dd9f85dc2fa9e1168e305dcd6df9fd2c  bin/projetos.php
+b89c2ce9485461f25a1e7ed92eb9a6c3a96dd7691a68ba8463bccf229621007f  bin/schema-130.sql
+f2c877017e6044400fcdcca4b38142071c6f06d76b18c8b4f77d48f5212cd269  bin/testar-site.php
+5014abc5a41d7ee7ea83e4910dc90f9a6431de705ce4600a931b1b8582fe3d06  public/assets/site.css
+f6e8389cfc996aa756eeadb8aa62789c029415229592a03f30d05ef572152b1d  public/assets/site.js
+5abe9aba83b0f7564aaea2e2c75be729a10dc646a7697efc91442e5b16076c35  public/estado.php
+e952c42628c0383da2750ead76d4ba86b2eb5d0ef29bfa8d600cd8a226848dc9  public/index.php
+1e89a16c3975714f367797539eaeb84840101f8d8f3d38e1be0d5a0c391bbbb5  tests/database.mjs
+9943a3c001649ab1f0ae594af02c59013271fda25fa7940fe0fccb389d20c2d5  tests/login.mjs
+d17b53b5f9afdd84a1402758eddde7123661ea16af11b4f75bbe8153171858d0  tests/migration.mjs
+SHA256
+}
+identity() {
+    local file
+    for file in var/database.json var/config.json var/client.json; do
+        [[ -O $file && -f $file && ! -L $file && $(stat -c %a "$file") == 600 ]] || stop 'Confira arquivos privados.'
+    done
+    for file in index.php estado.php entrar.php foto.php sair.php oidc/callback.php; do
+        [[ -f $site/$file && $(realpath "$site/$file") == "$site/$file" ]] &&
+            printf "<?php\nrequire '%s/public/%s';\n" "$app" "$file" | cmp -s - "$site/$file" || stop "Entrada Hestia divergente em $file."
+    done
+    php -r '
+        require "app/Database.php";
+        try {
+            $db=Database::connect();
+            exit($db->query("SELECT DATABASE(),CURRENT_USER()")->fetch(PDO::FETCH_NUM) === ["goootech_casaplanejada","goootech_casaweb@localhost"] ? 0 : 1);
+        } catch (Throwable $e) { exit(1); }' || stop 'Banco ou conta local divergente.'
+}
+oidc() {
+    local module runtime
+    for module in Continuity.php Controller/CancellationMfa.php; do
+        runtime=$q/oidc/vendor/simplesamlphp/simplesamlphp/modules/quati/src/$module
+        [[ -f $runtime && $(realpath "$runtime") == "$runtime" ]] &&
+            gitq cat-file blob "$quati:oidc/modules/quati/src/$module" | cmp -s - "$runtime" ||
+            stop "Módulo instalado divergente em $module."
+    done
+    (
+        cd "$q"
+        php bin/check-oidc-trust
+        php bin/oidc-continuity --check | php -r '
+            $r=json_decode(stream_get_contents(STDIN),true);
+            exit(($r["enabled"]??false)===true && ($r["schema_ready"]??false)===true ? 0 : 1);'
+        php -r '
+            require "oidc/vendor/autoload.php";
+            require "vendor/autoload.php";
+            require "config/environment.php";
+            exit(class_exists("OTPHP\\TOTP") && App\Service\OidcContinuityPolicy::idle()===3600 &&
+                App\Service\OidcEntryPolicy::allowed("/quati/cancellation-mfa","POST",[],[]) &&
+                !App\Service\OidcEntryPolicy::allowed("/quati/cancellation-mfa","GET",[],[]) ? 0 : 1);'
+    )
+    php bin/conferir-registro.php "$q" --require-session
+    php bin/verificar.php
+}
+[[ $(git rev-parse "$to^") == "$base" && $(git rev-parse "$to^{tree}") == "$tree" &&
+   $(git rev-parse refs/heads/main) == "$base" ]] || stop 'Histórico divergente.'
+[[ ! -e var/projects.sqlite && ! -L var/projects.sqlite ]] || stop 'SQLite ainda presente.'
+identity
+old() {
+    [[ $(git rev-parse HEAD) == "$base" && $(git branch --show-current) == main &&
+        $(cat VERSION.txt) == 1.2.0 ]] || stop 'A versão base deve ser main 1.2.0.'
+}
+new() {
+    [[ $(git rev-parse HEAD) == "$to" && $(cat VERSION.txt) == 1.3.0 ]] || stop 'Destino divergente.'
+    checksum
+}
+ready() {
+    [[ -f var/mariadb.ready && ! -L var/mariadb.ready && -O var/mariadb.ready &&
+       $(stat -c %a var/mariadb.ready) == 600 ]] || stop 'Ativação ausente ou permissões inválidas.'
+}
+locked() {
+    [[ ! -e var/mariadb.ready && ! -L var/mariadb.ready && -f $backup/ready && ! -L $backup/ready ]] ||
+        stop 'O bloqueio das gravações não foi confirmado.'
+}
+if [[ $1 != preflight ]]; then
+    [[ -d $stage && $(realpath "$stage") == "$stage" && -O $backup && $(stat -c %a "$backup") == 700 ]] ||
+        stop 'Resguardo privado divergente.'
+fi
+case $1 in
+preflight)
+    old
+    ready
+    [[ ! -e var/vault.probe && ! -L var/vault.probe ]] || stop 'Sonda anterior pendente.'
+    /usr/bin/php -n -r 'exit(extension_loaded("sodium") && PHP_VERSION_ID>=80300 ? 0 : 1);' || stop 'PHP 8.3+ com Sodium necessário para o agente.'
+    php -r 'exit(extension_loaded("sodium") && function_exists("stream_socket_client") ? 0 : 1);'
+    git cat-file blob "FETCH_HEAD:bin/publicar-cofre" | cmp -s - "$0" || stop 'Publicador diferente de FETCH_HEAD.'
+    [[ $(git rev-parse FETCH_HEAD^) == "$to" && $(git diff --name-status "$to" FETCH_HEAD) == $'A\tbin/publicar-cofre' ]] ||
+        stop 'Transporte não reconhecido.'
+    php bin/projetos.php
+    oidc
+    php bin/testar-site.php
+    mkdir -m 700 "$backup" "$stage"
+    git archive "$to" | tar -xf - -C "$stage"
+    (cd "$stage"; checksum; find app bin public -type f -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null)
+    for ext in css js; do
+        src=$stage/public/assets/site.$ext
+        hash=$(sha256sum "$src" | cut -d' ' -f1)
+        dst=$site/assets/site.$hash.$ext
+        if [[ ! -e $dst && ! -L $dst ]]; then install -m 644 "$src" "$dst"; fi
+        [[ -f $dst && ! -L $dst ]] && cmp -s "$src" "$dst" || stop 'Recurso local divergente.'
+    done
+    php "$stage/bin/testar-site.php" --recursos
+    echo "CHECKSUM_OK | destino $to"
+    if find "$web/private" -maxdepth 3 -type f -iname '*.sqlite*' -print -quit | grep -q .; then
+        echo 'AVISO | há resguardos SQLite em private. Revisar retenção sem apagar automaticamente.'
+    fi
+    ;;
+agent) git cat-file blob "$to:bin/project-keys.php" ;;
+schema) git cat-file blob "$to:bin/schema-130.sql" ;;
+probe)
+    old
+    mkdir -m 700 "$stage/var"
+    ln var/database.json "$stage/var/database.json"
+    php "$stage/bin/cifrar-projetos.php" --probe > "$backup/probe"
+    cat "$backup/probe"
+    ;;
+empty)
+    old
+    php "$stage/bin/projetos.php" --verify-locked
+    # Ensaio completo com conteúdo fictício e rollback antes de tocar na origem.
+    (
+        cd "$stage"
+        php -d display_errors=0 -d zend.exception_ignore_args=1 -r '
+            require "app/Projects.php";
+            $db=Database::connect();
+            $vault=new ProjectVault();
+            $doc=ProjectVault::document("Teste","A");
+            $r=$vault->seal(["id"=>bin2hex(random_bytes(16)),"owner"=>bin2hex(random_bytes(32)),
+                "revision"=>1,"created_at"=>1,"updated_at"=>1],$doc);
+            $db->beginTransaction();
+            if ($db->query("SELECT COUNT(*) FROM project_vault")->fetchColumn()!=0) exit(1);
+            $db->prepare("INSERT INTO project_vault(id,owner,key_version,wrapped_key,sealed,revision,created_at,updated_at)
+                VALUES (:id,:owner,:key_version,:wrapped_key,:sealed,:revision,:created_at,:updated_at)")->execute($r);
+            $r=$db->query("SELECT * FROM project_vault")->fetch();
+            if ($vault->open($r)!==$doc) exit(1);
+            $doc["notes"]["land"]="Teste";
+            $r["revision"]=2;
+            $new=$vault->seal($r,$doc);
+            $db->prepare("UPDATE project_vault SET revision=2,key_version=?,wrapped_key=?,sealed=? WHERE id=?")
+               ->execute([$new["key_version"],$new["wrapped_key"],$new["sealed"],$r["id"]]);
+            if ($vault->open($db->query("SELECT * FROM project_vault")->fetch())!==$doc) exit(1);
+            $db->prepare("DELETE FROM project_vault WHERE id=?")->execute([$r["id"]]);
+            $db->rollBack();'
+    )
+    echo ENSAIO_CIFRA_OK
+    ;;
+pause)
+    old
+    ready
+    mv var/mariadb.ready "$backup/ready"
+    locked
+    ;;
+backup|restore)
+    old
+    locked
+    (cd "$stage"; checksum)
+    php "$stage/bin/cifrar-projetos.php" "--$1"
+    ;;
+activate)
+    old
+    locked
+    php "$stage/bin/cifrar-projetos.php" --compare
+    rm "$stage/var/database.json"
+    git switch --quiet --detach "$to"
+    new
+    ln "$backup/probe" var/vault.probe
+    php bin/projetos.php --verify-locked
+    oidc
+    sleep 3
+    if ! php bin/testar-site.php --publicacao; then
+        sleep 5
+        php bin/testar-site.php --publicacao
+    fi
+    echo COFRE_PHP_WEB_OK
+    locked
+    php bin/cifrar-projetos.php --compare
+    ;;
+still_locked)
+    new
+    locked
+    ;;
+release)
+    new
+    locked
+    php bin/projetos.php --verify-locked
+    mv "$backup/ready" var/mariadb.ready
+    ready
+    ;;
+final)
+    new
+    ready
+    php bin/projetos.php
+    php bin/testar-site.php
+    rm var/vault.probe
+    echo "CASAPLANEJADA_OK | 1.3.0 | $to"
+    ;;
+rollback)
+    if [[ $(git rev-parse HEAD) == "$to" ]]; then
+        locked
+        git switch --quiet main
+    fi
+    old
+    rm -f var/vault.probe "$stage/var/database.json"
+    if [[ -e $backup/ready ]]; then locked; mv "$backup/ready" var/mariadb.ready; fi
+    ready
+    php bin/projetos.php
+    sleep 3
+    php bin/testar-site.php --publicacao
+    ;;
+*) stop 'Etapa desconhecida.' ;;
+esac
