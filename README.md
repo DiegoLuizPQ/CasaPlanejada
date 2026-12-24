@@ -4,6 +4,12 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Opções do editor no celular · 1.6.1
+
+Em plantas com cômodos posicionados, toque em **Opções** para acessar as ferramentas e o painel do cômodo. **Recolher** libera a área de desenho. Em plantas vazias, o cadastro fica visível inicialmente. A escolha vale enquanto a página estiver aberta e não gera uma revisão. O zoom e o centro da vista são preservados ao alternar os controles. No computador, os painéis continuam abertos.
+
+O publicador de `ops/casa-161` parte da 1.6.0 em `6efb939` com a main preservada em `5cfcd05`. Não há mudanças no formato dos projetos, no banco ou nas chaves.
+
 ## Corredores, sugestões e suíte · 1.6.0
 
 Em **Casa → Planta padrão**, confira as medidas e a prévia antes de aplicar o modelo. São dois quartos, uma suíte com banheiro interno, corredor, cozinha, sala e banheiro comum. Em casas ocupadas, a ação cria uma alternativa com as mesmas medidas e espessura de parede. Os cômodos originais continuam intactos. O modelo testa os dois sentidos, com uma opção lateral para casas estreitas. Sem encaixe, o cadastro manual continua disponível.

@@ -3,6 +3,8 @@ import {moveBath,labelSpace,orientBath,align,box,meters,parseLength,problem,rect
 import {View} from './view';
 
 let shutdown=()=>{};
+// Preferência só desta página. Não faz parte do documento do projeto.
+let expanded:boolean|undefined;
 function open(opt:Options) {
     const dlg=document.querySelector<HTMLDialogElement>('#floor-editor')!;
     if(dlg.open) return;
@@ -295,10 +297,29 @@ function open(opt:Options) {
     el('frame').title=opt.land?'Editar terreno':'Editar casa';
     el('frame').setAttribute('aria-label',el('frame').title);
     dlg.classList.toggle('ed-land',opt.land);
+    const compact=matchMedia('(max-width:760px), (max-width:1024px) and (max-height:530px)');
+    const control=btn('options');
+    control.setAttribute('aria-controls',opt.land?'ed-tools':'ed-tools ed-panel');
+    function showOptions() {
+        const visible=!compact.matches || (expanded??(!opt.land && !opt.initial.places.length));
+        const text=visible?'Recolher':'Opções';
+        control.hidden=!compact.matches;
+        control.setAttribute('aria-expanded',String(visible));
+        control.setAttribute('aria-label',visible?'Recolher opções':'Opções');
+        control.querySelector('span')!.textContent=text;
+        el('tools').hidden=el('panel').hidden=!visible;
+        dlg.classList.toggle('ed-folded',!visible);
+    }
+    click('options',()=>{
+        expanded=control.getAttribute('aria-expanded')!=='true';
+        showOptions();
+    });
+    compact.addEventListener('change',showOptions,opts);
+    showOptions();
     dlg.showModal();
     dlg.querySelector('.ed-panel')!.scrollTop=0;
     refresh();view.fit();
-    const observer=new ResizeObserver(()=>view.fit());
+    const observer=new ResizeObserver(()=>compact.matches?view.resize():view.fit());
     observer.observe(host);
     shutdown=()=>{
         clearTimeout(timer);clearTimeout(messageTimer);

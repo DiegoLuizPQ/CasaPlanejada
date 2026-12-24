@@ -571,6 +571,21 @@ html:has(#floor-editor[open]) {overflow:hidden}
     #floor-editor #ed-actions button {padding-inline:5px}
 }
 
+/* A alça fica junto ao zoom e fora dos painéis recolhidos. */
+#floor-editor.ed-folded[open] {grid-template: auto minmax(0,1fr) / minmax(0,1fr)}
+#floor-editor #ed-options {
+    position:absolute;bottom:5px;left:32px;display:flex;align-items:center;justify-content:center;gap:6px;
+    min-height:44px;padding-inline:12px;border-color:var(--green);color:white;background:var(--green);
+    box-shadow:0 3px 14px #123d3126
+}
+#floor-editor #ed-options[aria-expanded=true] {background:var(--paper);color:var(--green)}
+#floor-editor #ed-options:focus-visible {outline-offset:1px}
+.ed-view:has(#ed-options:not([hidden])) {container-type:inline-size}
+@container (max-width:290px) {
+    #floor-editor #ed-options {left:6px;width:44px}
+    #ed-options span {display:none}
+}
+
 /* Modelo e sugestões */
 .room-buttons,#room-offer,.bath-total {display:flex;align-items:center;gap:12px}
 .room-buttons {flex-wrap:wrap;justify-content:flex-end}

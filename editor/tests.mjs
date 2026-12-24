@@ -75,3 +75,27 @@ const [passage]=suggest('Corredor',longHouse,pair,0,64000000,1);
 assert.equal(pair[0].x,pair[1].x);
 assert.equal(passage.h,pair[0].h+pair[1].h);
 assert.equal(passage.x+passage.w,pair[0].x);
+
+// Testar a transformação sem criar um canvas no ambiente Node.
+const {outputFiles:[source]}=await build({entryPoints:['view.ts'],write:false,bundle:true,format:'esm'});
+const {View}=await import('data:text/javascript;base64,'+Buffer.from(source.contents).toString('base64'));
+const viewport=Object.assign(Object.create(View.prototype),{
+    width:0,height:0,left:0,top:0,scale:1,fitted:1,
+    opt:{frame:{w:7000,h:12000}},host:{clientWidth:390,clientHeight:727},
+    stage:{size(){}},layer:{batchDraw(){}},label:{},scene:()=>({rectangles:[]})
+});
+const middle=()=>viewport.world({x:(viewport.width+26)/2,y:(viewport.height-2)/2});
+viewport.fit();
+viewport.zoom(1.5,{x:150,y:200},{x:110,y:225});
+const anchor=middle();
+for(const [width,height] of [[390,415],[606,296],[844,343],[390,727]]) {
+    Object.assign(viewport.host,{clientWidth:width,clientHeight:height});
+    viewport.resize();
+    assert.equal(viewport.label.textContent,'150%');
+    assert(Math.abs(middle().x-anchor.x)<1e-6 && Math.abs(middle().y-anchor.y)<1e-6);
+}
+viewport.fit();
+assert.equal(viewport.label.textContent,'100%');
+assert(Math.abs(middle().x-3500)<1e-6);
+assert(Math.abs(middle().y-6000)<1e-6);
+console.log('OK · zoom e centro da planta ao recolher, expandir, girar e ajustar');

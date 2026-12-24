@@ -23,17 +23,26 @@ export class View {
         this.label.textContent=Math.round(this.scale/this.fitted*100)+'%';
         this.layer.batchDraw();
     }
-    fit() {
-        this.width=this.host.clientWidth;
-        this.height=this.host.clientHeight;
-        if(!this.width || !this.height) return;
+    resize() {
+        if(this.host.clientWidth===this.width && this.host.clientHeight===this.height) return;
+        this.fit(true);
+    }
+    fit(preserve=false) {
+        const width=this.host.clientWidth,height=this.host.clientHeight;
+        if(!width || !height) return;
+        // Centro útil da planta, descontando régua e espaço dos botões.
+        const origin=this.world({x:(this.width+gutter)/2,y:(this.height-2)/2});
+        const ratio=this.scale/this.fitted;
+        this.width=width;
+        this.height=height;
         this.stage.size({width:this.width,height:this.height});
         const list=this.scene().rectangles;
         const w=this.opt.frame?.w??Math.max(10000,...list.map(r=>r.x+r.w));
         const h=this.opt.frame?.h??Math.max(8000,...list.map(r=>r.y+r.h));
         this.fitted=this.scale=Math.min(Math.max(40,this.width-100)/w,Math.max(40,this.height-110)/h);
-        this.left=(this.width+gutter-w*this.scale)/2;
-        this.top=(this.height-2-h*this.scale)/2;
+        if(preserve) this.scale=Math.min(this.fitted*ratio,Math.max(this.fitted*16,1));
+        this.left=(width+gutter)/2-(preserve?origin.x:w/2)*this.scale;
+        this.top=(height-2)/2-(preserve?origin.y:h/2)*this.scale;
         this.redraw();
     }
     world(p:XY) {return {x:(p.x-this.left)/this.scale,y:(p.y-this.top)/this.scale};}
@@ -79,7 +88,8 @@ export class View {
             const count=Math.ceil(end/pitch)+1;
             for(let i=0;i<count;i++) {
                 const v=first+i;
-                fn(Math.round(start+v*pitch)+.5,v*mm);
+                // Estabilizar o arredondamento de meio pixel após redimensionar a vista.
+                fn(Math.round(start+v*pitch+1e-7)+.5,v*mm);
             }
         };
         const major=Math.max(1,interval(68/s));

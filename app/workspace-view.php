@@ -140,7 +140,7 @@ $areas = [
         <button id="ed-redo" aria-label="Refazer" title="Refazer">↷</button>
         <button id="ed-done" class="ed-primary">Concluir</button>
     </div>
-    <div class="ed-tools">
+    <div id="ed-tools" class="ed-tools">
         <button id="ed-grid" aria-pressed="true" aria-label="Grade" title="Grade"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg><span>Grade</span></button>
         <select id="ed-step" aria-label="Passo da grade">
             <option value="10">1 cm</option><option value="50">5 cm</option>
@@ -154,6 +154,10 @@ $areas = [
     </div>
     <div class="ed-view">
         <div id="ed-surface" role="group" aria-label="Planta em metros" tabindex="0"></div>
+        <button type="button" id="ed-options" aria-expanded="true" aria-controls="ed-tools ed-panel" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h10m4 0h2"/><circle cx="11" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>
+            <span>Opções</span>
+        </button>
         <div class="ed-zoom">
             <button id="ed-out" aria-label="Diminuir zoom">−</button>
             <button id="ed-fit" title="Ajustar à tela" aria-label="Ajustar à tela"></button>
@@ -164,7 +168,7 @@ $areas = [
             <span></span><button id="ed-retry">Tentar de novo</button><button id="ed-discard">Descartar alterações pendentes</button>
         </div>
     </div>
-    <div class="ed-panel">
+    <div id="ed-panel" class="ed-panel">
         <div class="ed-row">
             <select id="ed-rooms" aria-label="Cômodo"></select>
             <button id="ed-add" class="ed-primary">+ Cômodo</button>
