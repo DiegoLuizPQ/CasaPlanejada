@@ -2,7 +2,7 @@ import Konva from 'konva/lib/Core.js';
 import {labelSpace,meters, type Options,type Rect,type XY} from './geometry';
 
 const gutter=26,ink='#173e33',accent='#b95431';
-type Scene={rectangles:Rect[],selected:string,handle:boolean,invalid:boolean,wall:number,
+type Scene={rectangles:Rect[],selected:string,handle:boolean,bad:Set<string>,wall:number,
     grid:number,dims:boolean,dragging:boolean};
 const interval=(n:number)=>{
     const base=10**Math.floor(Math.log10(n));
@@ -56,7 +56,7 @@ export class View {
     }
     private paint(c:CanvasRenderingContext2D) {
         if(!this.width) return;
-        const {rectangles,wall,selected,invalid,handle,grid,dims,dragging}=this.scene();
+        const {rectangles,wall,selected,bad,handle,grid,dims,dragging}=this.scene();
         const {frame,inset,rooms}=this.opt;
         const w=this.width,h=this.height,s=this.scale,x=this.left,y=this.top;
         const line=(a:number,b:number,d:number,e:number,color:string,width=1)=>{
@@ -124,12 +124,18 @@ export class View {
             const a=x+r.x*s,b=y+r.y*s,rw=r.w*s,rh=r.h*s;
             const room=rooms.find(o=>o.id===r.id)!;
             const [fill,stroke]=room.color;
-            const isActive=r===active,bad=isActive && invalid;
-            c.fillStyle=bad?'#f7c6c4':fill;c.globalAlpha=.88;c.fillRect(a,b,rw,rh);c.globalAlpha=1;
-            outline(a,b,rw,rh,bad?'#b32323':isActive?accent:stroke,r.free,isActive?3:1.4);
+            const isActive=r===active,conflict=bad.has(r.id);
+            c.fillStyle=conflict?'#f7c6c4':fill;c.globalAlpha=conflict ? .64 : .88;c.fillRect(a,b,rw,rh);c.globalAlpha=1;
+            outline(a,b,rw,rh,conflict?'#ae2d20':isActive?accent:stroke,r.free||conflict,isActive?3:1.4);
             const area=labelSpace(r.w,r.h,r.bath);
             const tw=area.w*s,th=area.h*s;
             c.save();c.beginPath();c.rect(a+1,b+1,Math.max(0,rw-2),Math.max(0,rh-2));c.clip();
+            if(conflict && active && !isActive && bad.has(active.id)) {
+                // Não misturar os nomes de dois cômodos empilhados.
+                c.beginPath();c.rect(a,b,rw,rh);
+                c.rect(x+active.x*s,y+active.y*s,active.w*s,active.h*s);
+                c.clip('evenodd');
+            }
             if(tw>=16 && th>=14) {
                 const label=meters(r.w)+' × '+meters(r.h)+' m';
                 const both=dims && th>42 && tw>label.length*6.6+8;

@@ -29,6 +29,7 @@ plan.places[1].x=3199;
 assert.match(problem(plan,opt,index),/parede/);
 plan.places[1].x=5901;
 assert.match(problem(plan,opt,index),/limites/);
+plan.places[1].x=3200;
 console.log('OK · metros, centímetros, encaixe, giro e paredes');
 
 const {outputFiles:[design]}=await build({entryPoints:['suggestions.ts'],write:false,bundle:true,format:'esm'});
@@ -99,3 +100,50 @@ assert.equal(viewport.label.textContent,'100%');
 assert(Math.abs(middle().x-3500)<1e-6);
 assert(Math.abs(middle().y-6000)<1e-6);
 console.log('OK · zoom e centro da planta ao recolher, expandir, girar e ajustar');
+
+{
+    const {outputFiles:[source]}=await build({entryPoints:['placement.ts'],write:false,bundle:true,format:'esm'});
+    const {settle,nearest,conflicts}=await import('data:text/javascript;base64,'+Buffer.from(source.contents).toString('base64'));
+    const outside={...plan,places:[{...plan.places[0],x:-1200,y:-1000},plan.places[1]]};
+    assert.deepEqual([...conflicts(rects(outside,index),frame,100)],['a']);
+    assert.deepEqual(settle(outside,plan,opt,index),plan);
+    const stacked={...plan,places:[{...plan.places[0],x:3200},plan.places[1]]};
+    assert.deepEqual([...conflicts(rects(stacked,index),frame,100)].sort(),['a','b']);
+    const repaired=settle(stacked,plan,opt,index);
+    assert.equal(problem(repaired,opt,index),'');
+    assert.deepEqual(repaired.places[1],plan.places[1]);
+    assert.equal(stacked.places[0].x,3200);
+    for(const width of [0,3100,12000]) {
+        assert.ok(problem({...plan,sizes:[{id:'a',width,depth:4000,unlock:true}]},opt,index));
+    }
+    const square=id=>({id,box:{w:3000,h:3000,free:false},area:9000000});
+    const set=['a','b','c'].map(square),map=new Map(set.map(r=>[r.id,r]));
+    const house={frame:{w:10000,h:6000},rooms:set,limit:60000000};
+    const pos=(id,x,y)=>({id,x,y,turn:false});
+    for(const shift of [200,500,501,1000]) {
+        const safe={wall:0,sizes:[],places:[pos('a',0,3000),pos('b',6000-shift,0),pos('c',0,0)]};
+        const next={...safe,places:[pos('a',3000,0),...safe.places.slice(1)]};
+        const result=settle(next,safe,house,map);
+        assert.equal(problem(result,house,map),'');
+        assert.equal(result.places[1].x,shift<=500?6000:6000-shift);
+        if(shift<=500) assert.deepEqual(result.places[0],next.places[0]);
+        assert.deepEqual(result.places[2],safe.places[2]);
+    }
+    const full={...house,frame:{w:9000,h:3000}};
+    const safe={wall:0,sizes:[],places:[pos('a',0,0),pos('b',3000,0),pos('c',6000,0)]};
+    const multiple={...safe,places:[pos('a',6000,0),pos('b',-4000,0),pos('c',6000,0)]};
+    assert.equal(problem(settle(multiple,safe,full,map),full,map),'');
+    const blocked={...safe,places:[pos('a',-3100,0),pos('b',1500,0),pos('c',6000,0)]};
+    assert.equal(settle(blocked,safe,full,map),safe);
+    // Comparar a distância à solução exaustiva em uma malha pequena.
+    const tiny={w:11,h:9},o={id:'b',x:3,y:2,w:3,h:4};
+    for(const wall of [0,1]) for(let x=-1;x<=12;x++) for(let y=-1;y<=10;y++) {
+        const r={id:'a',x,y,w:2,h:2},best=nearest(r,[o],tiny,wall);
+        let d=Infinity;
+        for(let i=0;i<=11;i++) for(let j=0;j<=9;j++) {
+            if(!conflicts([{...r,x:i,y:j},o],tiny,wall).size) d=Math.min(d,Math.hypot(x-i,y-j));
+        }
+        assert.equal(Math.hypot(x-best.x,y-best.y),d);
+    }
+    console.log('OK · encaixe próximo, paredes, limites, vizinhos, várias pendências e retorno seguro');
+}

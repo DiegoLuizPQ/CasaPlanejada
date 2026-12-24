@@ -136,6 +136,9 @@ $areas = [
     <div class="ed-top">
         <strong id="ed-name"></strong>
         <output id="ed-status"></output>
+        <button type="button" id="ed-adjust" aria-label="Ajustar posições agora" title="Ajustar posições agora" hidden>
+            Ajustar · <span></span>
+        </button>
         <button id="ed-undo" aria-label="Desfazer" title="Desfazer">↶</button>
         <button id="ed-redo" aria-label="Refazer" title="Refazer">↷</button>
         <button id="ed-done" class="ed-primary">Concluir</button>

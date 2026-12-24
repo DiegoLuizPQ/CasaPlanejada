@@ -63,7 +63,9 @@ export function rects(plan:Layout,rooms:Map<string,Room>):Rect[] {
     });
 }
 
-export function problem(plan:Layout,opt:Options,rooms:Map<string,Room>) {
+export function measureProblem(plan:Layout,opt:Options,rooms:Map<string,Room>) {
+    if(plan.sizes.some(s=>s.width<1 || s.depth<1 || s.width>1000000 || s.depth>1000000))
+        return 'Medidas fora dos limites.';
     const t=plan.wall, frame=opt.frame;
     if(frame && Math.min(frame.w,frame.h)<=2*t) return 'As paredes ocupam todo o contorno.';
     for(const room of rooms.values()) {
@@ -76,6 +78,13 @@ export function problem(plan:Layout,opt:Options,rooms:Map<string,Room>) {
         return sum+(size?size.width*size.depth:room.area);
     },0);
     if(total>opt.limit) return 'A soma dos cômodos ultrapassa a área da casa.';
+    return '';
+}
+
+export function problem(plan:Layout,opt:Options,rooms:Map<string,Room>) {
+    const error=measureProblem(plan,opt,rooms);
+    if(error) return error;
+    const t=plan.wall, frame=opt.frame;
     const list=rects(plan,rooms);
     for(const [i,r] of list.entries()) {
         if(r.x<t || r.y<t || r.x+r.w+t>(frame?.w??1000000) || r.y+r.h+t>(frame?.h??1000000))

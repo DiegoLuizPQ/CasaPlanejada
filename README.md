@@ -4,6 +4,12 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Reorganização da planta · 1.6.2
+
+É possível deixar um cômodo fora do contorno ou sobre outro durante a edição. Um toque na sobreposição alterna a seleção. Arraste para mover o selecionado. O destaque tracejado mostra os conflitos. Só a planta válida entra na fila de gravação.
+
+Após 15 segundos de inatividade no editor, ao tocar em **Ajustar** ou ao concluir, o editor tenta o encaixe livre mais próximo. Interações com a planta e os controles reiniciam o prazo, inclusive zoom, navegação e digitação. Durante um gesto a contagem fica suspensa. Quando necessário, o ajuste pode deslocar até dois vizinhos em até 50 cm cada, preservando as medidas. Se o ajuste local falhar, volta a última planta válida. **Desfazer** permite voltar um passo durante a reorganização ou desfazer o conjunto já aceito. Redimensionamentos inválidos são recusados imediatamente ao soltar.
+
 ## Opções do editor no celular · 1.6.1
 
 Em plantas com cômodos posicionados, toque em **Opções** para acessar as ferramentas e o painel do cômodo. **Recolher** libera a área de desenho. Em plantas vazias, o cadastro fica visível inicialmente. A escolha vale enquanto a página estiver aberta e não gera uma revisão. O zoom e o centro da vista são preservados ao alternar os controles. No computador, os painéis continuam abertos.

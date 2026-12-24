@@ -1,5 +1,6 @@
+import {conflicts,settle} from './placement';
 import {suggest,standard,bathroom} from './suggestions';
-import {moveBath,labelSpace,orientBath,align,box,meters,parseLength,problem,rects,type Layout,type Options,type Rect,type XY} from './geometry';
+import {moveBath,labelSpace,orientBath,align,box,meters,parseLength,measureProblem,problem,rects,type Layout,type Options,type Rect,type XY} from './geometry';
 import {View} from './view';
 
 let shutdown=()=>{};
@@ -18,21 +19,34 @@ function open(opt:Options) {
     const host=el('surface') as HTMLDivElement,picker=el('rooms') as HTMLSelectElement;
     const rooms=new Map(opt.rooms.map(r=>[r.id,r]));
     let state=opt.initial,trial:Layout|null=null,invalid='';
+    // Somente "valid" pode ir para a fila de gravação. Um arranjo provisório
+    // vira uma única alteração no histórico quando todos os blocos couberem.
+    let valid=state;
+    const pending=()=>state!==valid;
+    const drafts:Layout[]=[];
+    const pointers=new Map<number,XY>();
+    const grace=15000;
+    let countdown=0,deadline=0;
+    const adjust=btn('adjust');
+    const seconds=adjust.querySelector('span')!;
     const waiting=opt.rooms.find(o=>!state.places.some(p=>p.id===o.id));
     let selected=waiting?.id??opt.rooms[0]?.id??'';
     const past:Layout[]=[],future:Layout[]=[];
     const resized=new Set<string>();
     let sent=JSON.stringify(state),task:Promise<boolean>|null=null;
     let timer=0,messageTimer=0,leaving=false;
-    const dirty=()=>sent!==JSON.stringify(state);
+    const dirty=()=>sent!==JSON.stringify(valid);
     const step=()=>Number(input('step').value);
     const list=(layout=state)=>rects(layout,rooms);
     const current=()=>list().find(r=>r.id===selected);
-    const view=new View(host,opt,()=>({
-        rectangles:list(trial??state),wall:state.wall,selected,invalid:!!invalid,
-        handle:enabled('unlock'),grid:enabled('grid')?step():0,
-        dims:enabled('dims'),dragging:!!trial
-    }),el('fit'));
+    const view=new View(host,opt,()=>{
+        const rectangles=list(trial??state);
+        const bad=trial || pending()?conflicts(rectangles,opt.frame,state.wall):new Set<string>();
+        if(invalid) bad.add(selected);
+        return {rectangles,wall:state.wall,selected,bad,
+            handle:enabled('unlock'),grid:enabled('grid')?step():0,
+            dims:enabled('dims'),dragging:!!trial};
+    },el('fit'));
 
     function feedback(text='') {
         clearTimeout(messageTimer);
@@ -44,12 +58,13 @@ function open(opt:Options) {
     async function drain() {
         try {
             while(dirty() && !events.signal.aborted) {
-                const json=JSON.stringify(state);
+                const snapshot=valid;
+                const json=JSON.stringify(snapshot);
                 const sizes=[...resized].map(id=>{
-                    const b=box(rooms.get(id)!,state)!;
+                    const b=box(rooms.get(id)!,snapshot)!;
                     return {id,width:b.w,depth:b.h,unlock:true as const};
                 });
-                await opt.save({...state,sizes});
+                await opt.save({...snapshot,sizes});
                 sent=json;
             }
             el('fail').hidden=true;
@@ -89,8 +104,10 @@ function open(opt:Options) {
         input('x').value=meters(r?.x??state.wall);
         input('y').value=meters(r?.y??state.wall);
         input('gap').value=String(state.wall/10).replace('.',',');
-        btn('undo').disabled=!past.length;
-        btn('redo').disabled=!future.length;
+        btn('undo').disabled=!past.length && !pending();
+        btn('redo').disabled=!future.length || pending();
+        adjust.hidden=!pending();
+        el('status').hidden=pending();
         host.classList.toggle('ed-panning',enabled('pan'));
         view.redraw();
     }
@@ -98,26 +115,105 @@ function open(opt:Options) {
         if(id!==selected) toggle('unlock',false);
         selected=id;feedback();refresh();
     }
+    // A contagem só corre em repouso. Inclui os controles fora do canvas.
+    const held=new Set<number>(),keys=new Set<string>();
+    function tick() {
+        clearTimeout(countdown);
+        if(!pending() || events.signal.aborted) return;
+        if(pointers.size || held.size || keys.size) {
+            seconds.textContent=grace/1000+' s';
+            return;
+        }
+        const left=deadline-performance.now();
+        if(left<=0) {resolvePending();return;}
+        seconds.textContent=Math.ceil(left/1000)+' s';
+        countdown=window.setTimeout(tick,Math.min(left,1000));
+    }
+    function restart() {
+        if(!pending()) return;
+        deadline=performance.now()+grace;
+        tick();
+    }
+    const activity={...opts,capture:true,passive:true};
+    dlg.addEventListener('pointerdown',e=>{
+        if(!(e.target instanceof HTMLSelectElement)) held.add(e.pointerId);
+        restart();
+    },activity);
+    for(const event of ['pointerup','pointercancel','lostpointercapture'] as const)
+        window.addEventListener(event,e=>{if(held.delete(e.pointerId)) restart();},activity);
+    // Um seletor nativo pode consumir o pointerup ou o keyup do navegador.
+    dlg.addEventListener('pointermove',e=>{
+        if(!e.buttons) held.delete(e.pointerId);
+        restart();
+    },activity);
+    dlg.addEventListener('change',e=>{
+        if(e.target instanceof HTMLSelectElement) {held.clear();keys.clear();}
+        restart();
+    },activity);
+    dlg.addEventListener('keydown',e=>{keys.add(e.code);restart();},activity);
+    window.addEventListener('keyup',e=>{if(keys.delete(e.code)) restart();},activity);
+    window.addEventListener('blur',()=>{held.clear();keys.clear();restart();},opts);
+    for(const event of ['wheel','scroll','click','input','focusin'] as const)
+        dlg.addEventListener(event,restart,activity);
     function update(next:Layout) {
-        state=next;feedback();refresh();
+        clearTimeout(countdown);
+        drafts.length=0;
+        state=valid=next;
+        feedback();refresh();
         el('status').textContent='Salvando…';
         clearTimeout(timer);
         timer=window.setTimeout(persist,450);
     }
-    function commit(next:Layout) {
-        if(leaving) return;
-        const error=problem(next,opt,rooms);
-        if(error) {refresh();feedback(error);return;}
-        if(JSON.stringify(state)===JSON.stringify(next)) {refresh();return;}
+    function accept(next:Layout) {
+        if(JSON.stringify(valid)===JSON.stringify(next)) {
+            clearTimeout(countdown);
+            drafts.length=0;
+            state=valid;
+            feedback();refresh();
+            return;
+        }
         for(const size of next.sizes) resized.add(size.id);
-        past.push(state);
+        past.push(valid);
         if(past.length>80) past.shift();
         future.length=0;
         update(next);
     }
+    function resolvePending() {
+        if(!pending() || leaving || pointers.size) return;
+        const resolved=settle(state,valid,opt,rooms);
+        const restored=JSON.stringify(resolved)===JSON.stringify(valid);
+        accept(resolved);
+        feedback(restored?'Última posição válida restaurada.':'Posições ajustadas.');
+    }
+    click('adjust',resolvePending);
+    function commit(next:Layout,action:'place'|'resize'|'other'='other') {
+        if(leaving) return;
+        const error=problem(next,opt,rooms);
+        if(!error) {accept(next);return;}
+        // Nunca aceitar medidas inválidas. Um conflito em outro cômodo já
+        // estacionado não impede uma alteração válida no bloco selecionado.
+        const bad=conflicts(list(next),opt.frame,next.wall);
+        if(measureProblem(next,opt,rooms) || (action==='resize' && bad.has(selected)) ||
+            (action==='other' && !pending())) {
+            refresh();feedback(error);return;
+        }
+        if(JSON.stringify(state)!==JSON.stringify(next)) {
+            if(pending()) drafts.push(state);
+            if(drafts.length>80) drafts.shift();
+            state=next;
+        }
+        feedback();refresh();restart();
+    }
     function back(from:Layout[],to:Layout[]) {
-        if(!from.length || leaving) return;
-        to.push(state);update(from.pop()!);
+        if(leaving) return;
+        if(pending()) {
+            if(from!==past) return;
+            state=drafts.pop()??valid;
+            feedback();refresh();restart();
+            return;
+        }
+        if(!from.length) return;
+        to.push(valid);update(from.pop()!);
     }
     function position(x:number,y:number,turn=current()?.turn??false) {
         const p={id:selected,x,y,turn};
@@ -125,12 +221,14 @@ function open(opt:Options) {
         return {...state,places};
     }
     function resize(r:Rect,point:XY) {
-        const w=Math.max(1,point.x-r.x),h=Math.max(1,point.y-r.y);
+        const w=Math.max(0,point.x-r.x),h=Math.max(0,point.y-r.y);
         const size={id:r.id,width:r.turn?h:w,depth:r.turn?w:h,unlock:true as const};
         return {...state,sizes:[...state.sizes.filter(v=>v.id!==r.id),size]};
     }
     async function finish(edit?:string,discard=false) {
         if(leaving) return;
+        if(pointers.size) return;
+        if(!discard) resolvePending();
         leaving=true;
         if(!discard && !await persist()) {leaving=false;return;}
         if(events.signal.aborted) return;
@@ -149,7 +247,7 @@ function open(opt:Options) {
     click('redo',()=>back(future,past));
     click('rotate',()=>{
         const r=current();
-        if(r) commit(position(r.x,r.y,!r.turn));
+        if(r) commit(position(r.x,r.y,!r.turn),'place');
     });
     click('remove',()=>commit({...state,places:state.places.filter(p=>p.id!==selected)}));
     click('in',()=>view.zoom(1.25));
@@ -167,9 +265,13 @@ function open(opt:Options) {
     el('step').addEventListener('change',()=>view.redraw(),opts);
     el('coords').addEventListener('submit',e=>{
         e.preventDefault();
-        const x=parseLength(input('x').value),y=parseLength(input('y').value);
+        const coordinate=(value:string)=>{
+            const s=value.trim();
+            return s.startsWith('-')?-parseLength(s.slice(1)):parseLength(s);
+        };
+        const x=coordinate(input('x').value),y=coordinate(input('y').value);
         if(!Number.isFinite(x+y)) return feedback('Use metros com até três casas decimais.');
-        if(selected && rooms.get(selected)?.box) commit(position(x,y));
+        if(selected && rooms.get(selected)?.box) commit(position(x,y),'place');
     },opts);
     el('walls').addEventListener('submit',e=>{
         e.preventDefault();
@@ -187,7 +289,7 @@ function open(opt:Options) {
     },opts);
     dlg.addEventListener('cancel',e=>{e.preventDefault();void finish();},opts);
     window.addEventListener('beforeunload',e=>{
-        if(dirty()||task) {e.preventDefault();e.returnValue=true;}
+        if(pending()||dirty()||task) {e.preventDefault();e.returnValue=true;}
     },opts);
     dlg.addEventListener('keydown',e=>{
         if(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
@@ -200,12 +302,11 @@ function open(opt:Options) {
         const n=e.shiftKey?1:step();
         const dx=e.key==='ArrowLeft'?-n:e.key==='ArrowRight'?n:0;
         const dy=e.key==='ArrowUp'?-n:e.key==='ArrowDown'?n:0;
-        commit(position(r.x+dx,r.y+dy));
+        commit(position(r.x+dx,r.y+dy),'place');
     },opts);
 
     // Um ponteiro move o bloco ou a câmera. Dois ponteiros sempre controlam a câmera.
-    const pointers=new Map<number,XY>();
-    let drag:{start:XY,anchor:XY,r?:Rect,resize:boolean,bath:boolean,moved:boolean}|null=null;
+    let drag:{start:XY,anchor:XY,r?:Rect,resize:boolean,bath:boolean,moved:boolean,cycle?:string}|null=null;
     function local(e:MouseEvent) {
         const b=host.getBoundingClientRect();
         return {x:e.clientX-b.left,y:e.clientY-b.top};
@@ -230,11 +331,15 @@ function open(opt:Options) {
         const pan=enabled('pan') || e.button===1 || start.x<26 || start.y<26;
         const handle=!pan && !!active && enabled('unlock') &&
             Math.hypot(x-active.x-active.w,y-active.y-active.h)*view.scale<20;
-        const r=handle?active:pan?undefined:list().find(o=>x>=o.x && x<o.x+o.w && y>=o.y && y<o.y+o.h);
+        // Arrastar pega o bloco visível. Um toque sem arraste alterna os sobrepostos.
+        const hits=pan?[]:list().filter(o=>x>=o.x && x<o.x+o.w && y>=o.y && y<o.y+o.h);
+        const index=hits.findIndex(o=>o.id===selected);
+        const r=handle?active:index<0?hits.at(-1):hits[index];
+        const cycle=!handle && hits.length>1 && index>=0?hits[(index+1)%hits.length].id:undefined;
         if(r) choose(r.id);
         const b=r?.bath;
         const bath=!!(r && b && !handle && x>=r.x+b.x && x<r.x+b.x+b.w && y>=r.y+b.y && y<r.y+b.y+b.h);
-        drag={start,anchor,r,resize:handle,bath,moved:false};
+        drag={start,anchor,r,resize:handle,bath,moved:false,cycle};
     },opts);
     host.addEventListener('pointermove',e=>{
         if(!pointers.has(e.pointerId)) return;
@@ -255,7 +360,7 @@ function open(opt:Options) {
         if(drag.bath) {
             const move=moveBath(r,{x:pos.x-anchor.x,y:pos.y-anchor.y},enabled('snap')&&!e.altKey?step():0);
             trial={...state,bathMoves:state.bathMoves.map(v=>v.id===r.id?move:v)};
-            invalid=problem(trial,opt,rooms);
+            invalid=measureProblem(trial,opt,rooms);
             el('measures').textContent='Banho · '+meters(move.x)+' / '+meters(move.y)+' m';
             view.redraw();
             return;
@@ -263,7 +368,7 @@ function open(opt:Options) {
         const point={x:r.x+pos.x-anchor.x+(handle?r.w:0),y:r.y+pos.y-anchor.y+(handle?r.h:0)};
         const dest=align(r,point,handle,enabled('snap')&&!e.altKey?step():0,view.scale,opt.frame,list(),state.wall);
         trial=handle?resize(r,dest):position(dest.x,dest.y,r.turn);
-        invalid=problem(trial,opt,rooms);
+        invalid=measureProblem(trial,opt,rooms);
         const now=list(trial).find(v=>v.id===r.id)!;
         input('x').value=meters(now.x);input('y').value=meters(now.y);
         if(handle) el('measures').textContent=meters(now.w)+' × '+meters(now.h)+' m';
@@ -274,7 +379,8 @@ function open(opt:Options) {
         const active=drag;
         drag=null;
         if(e.type==='pointerup' && active) {
-            if(trial) commit(trial);
+            if(trial) commit(trial,active.resize?'resize':active.bath?'other':'place');
+            else if(!active.moved && active.cycle) choose(active.cycle);
             else if(!active.moved && !active.r && !enabled('pan') && !current()) {
                 const b=rooms.get(selected);
                 if(b?.box) {
@@ -282,10 +388,11 @@ function open(opt:Options) {
                     const r={...size,x:0,y:0,id:selected,turn:false};
                     const center={x:active.anchor.x-size.w/2,y:active.anchor.y-size.h/2};
                     const p=align(r,center,false,enabled('snap')?step():0,view.scale,opt.frame,list(),state.wall);
-                    commit(position(p.x,p.y));
+                    commit(position(p.x,p.y),'place');
                 }
             }
         } else refresh();
+        if(pending() && !pointers.size) restart();
     }
     for(const event of ['pointerup','pointercancel','lostpointercapture'] as const)
         host.addEventListener(event,release,opts);
@@ -322,7 +429,7 @@ function open(opt:Options) {
     const observer=new ResizeObserver(()=>compact.matches?view.resize():view.fit());
     observer.observe(host);
     shutdown=()=>{
-        clearTimeout(timer);clearTimeout(messageTimer);
+        clearTimeout(countdown);clearTimeout(timer);clearTimeout(messageTimer);
         observer.disconnect();events.abort();view.stage.destroy();dlg.close();
         shutdown=()=>{};
     };

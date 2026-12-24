@@ -506,6 +506,10 @@ html:has(#floor-editor[open]) {overflow:hidden}
 .ed-top,.ed-tools {grid-column:1/-1;padding:10px 16px;border-bottom:1px solid var(--border)}
 .ed-top {background:white}
 #ed-name {font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto}
+#floor-editor #ed-adjust {
+    background:#fff1d7;border-color:#ddae70;color:#773815;min-height:40px;
+    padding-inline:9px;font-variant-numeric:tabular-nums
+}
 #ed-status {color:var(--muted);font-size:13px;white-space:nowrap;margin-right:5px}
 #floor-editor :is(#ed-undo,#ed-redo,#ed-out,#ed-in) {font-size:22px;line-height:1;min-width:40px;padding:4px}
 .ed-tools {overflow:auto;scrollbar-width:thin}
