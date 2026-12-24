@@ -106,6 +106,7 @@ $features = [
 <link rel="manifest" href="/manifest.php?v=<?= VERSION ?>">
 <link rel="stylesheet" href="/fontes.php?v=<?= VERSION ?>">
 <link rel="stylesheet" href="<?= asset('site.css') ?>">
+<?php if ($current): ?><script defer src="<?= asset('editor.js') ?>"></script><?php endif ?>
 <script defer src="<?= asset('site.js') ?>"></script>
 </head>
 <body id="inicio"<?php if ($logged): ?> class="workspace" data-remaining="<?= max(0, $account['idle'] - time()) ?>"<?php endif ?>>

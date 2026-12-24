@@ -339,6 +339,32 @@ try {
     assert.equal(lotSides.setbacks.front,3000);
     console.log('OK · lados, área livre, limites combinados e exclusão dos campos inativos');
     console.log('OK · projetos cifrados, faixas, suíte, recuos, duplicação, histórico, conflito e gravação sem atividade');
+    const house2d=(await save({basis:'sides',width:'10',depth:'8',area:''})).houses.at(-1);
+    const create2d={...room,basis:'sides',house:house2d.id,quantity:'2',widthMode:'fixed',width:'3',depth:'4'};
+    const [one,two]=(await save(create2d)).houses.at(-1).rooms;
+    const first={id:one.id,x:0,y:0,turn:false},second={id:two.id,x:3000,y:0,turn:true};
+    const board=(places,wall=0,sizes=[])=>({op:'layout',house:house2d.id,layout:JSON.stringify({places,wall,sizes})});
+    const prior=revision;
+    assert.deepEqual((await save(board([first,second]))).houses.at(-1).layout.places,[first,second]);
+    await save({...board([]),revision:prior},409);
+    for(const places of [[first,{...second,x:2999}],[{...first,x:7001}],[first,first],
+        [{...second,id:rooms[0].id}],[{...first,y:-1}],[{...first,x:0.1}],[{...first,turn:1}]])
+        await save(board(places),422);
+    await save(board([],501),422);
+    await save(board([{...first,x:100,y:100},{...second,x:3199,y:100}],100),422);
+    const pair=[{...first,x:100,y:100},{...second,x:3200,y:100}];
+    await save(board(pair,100));
+    const resized={id:first.id,width:2850,depth:4000};
+    await save(board(pair,100,[resized]),422);
+    await save(board(pair,100,[{...resized,unlock:true,width:20000}]),422);
+    const changed=(await save(board(pair,100,[{...resized,unlock:true}]))).houses.at(-1);
+    assert.equal(changed.rooms[0].measures.width.value,2850);
+    assert.deepEqual(changed.layout.places,pair);
+    const afterEdit=(await save({...create2d,op:'edit',item:first.id,width:'4'})).houses.at(-1);
+    assert.deepEqual(afterEdit.layout.places,[pair[1]]);
+    const afterDelete=(await save({...create2d,op:'delete',item:second.id})).houses.at(-1);
+    assert.deepEqual(afterDelete.layout.places,[]);
+    console.log('OK · planta 2D, revisão, rotação, limites, paredes, dimensões, edição e remoção');
     await get('/',{...edit,action:'delete',revision});
     const removed = (await get('/')).text;
     assert.match(removed,/Nenhum projeto ainda/);

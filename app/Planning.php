@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/FloorPlan.php';
+
 // Medidas lineares em mm, áreas em mm². Não converter entradas decimais por ponto flutuante.
 final class Planning
 {
@@ -119,6 +121,14 @@ final class Planning
     public static function change(array &$doc,array $input): void
     {
         $op=$input['op'] ?? '';
+        if ($op==='layout') {
+            $i=self::index($doc['houses'],$input['house'] ?? null);
+            $candidate=$doc['houses'][$i];
+            FloorPlan::apply($candidate,$input['layout'] ?? null);
+            self::checkCapacity($candidate);
+            $doc['houses'][$i]=$candidate;
+            return;
+        }
         if ($op==='restore') {
             foreach ($doc['history'] ?? [] as $old) {
                 if ((string)$old['revision']===($input['previous'] ?? null)) {
@@ -144,6 +154,7 @@ final class Planning
             if ($op==='delete') {
                 self::requireValid(empty($doc['studies']),'Confira os estudos vinculados antes de excluir.');
                 array_splice($items,$index,1);
+                if ($kind==='room') FloorPlan::validate($doc['houses'][$house],true);
                 return;
             }
         }
@@ -166,6 +177,8 @@ final class Planning
                 self::checkCapacity(['measures'=>$candidate['measures'],'rooms'=>$next],self::excess($candidate));
             }
             $items[$index]=$entry+$existing;
+            if ($kind==='house') FloorPlan::validate($items[$index],true);
+            if ($kind==='room') FloorPlan::validate($doc['houses'][$house],true,$existing['id']);
             return;
         }
         $count=$kind==='room' ? ($input['quantity'] ?? '1') : '1';

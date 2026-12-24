@@ -9,3 +9,5 @@
 *.sqlite*
 /node_modules/
 .DS_Store
+
+/editor/node_modules/

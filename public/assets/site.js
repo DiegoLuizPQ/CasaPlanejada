@@ -108,6 +108,7 @@ if (accountMenu) {
 }
 
 function lockView() {
+    window.Casa2D?.lock();
     page.dataset.login='';
     document.body.replaceChildren();
     if (!notes) { location.replace('/'); return; }
@@ -389,8 +390,10 @@ function initPlanning() {
         // Área sem proporção: usar retângulo tracejado de área equivalente.
         const side=outer?ceiling:floor;
         const matches=side(m.width)*side(m.depth)===area;
-        const width=matches?side(m.width):w ?? (h ? area/h : Math.sqrt(area));
-        return {w:width,h:area/width,area,free:true};
+        if(matches) return {w:side(m.width),h:side(m.depth),area,free:true};
+        const width=w ?? (h?Math.ceil(area/h):Math.max(1,Math.round(Math.sqrt(area))));
+        const depth=h ?? Math.ceil(area/width);
+        return width>1000000 || depth>1000000 ? null : {w:width,h:depth,area,free:true};
     }
     function miniature(item,index,outer=false,numbered=true) {
         const r=shape(item.measures,outer);
@@ -434,6 +437,53 @@ function initPlanning() {
         }
         return {placed,outside};
     }
+    async function startBoard(item,key) {
+        if (!window.Casa2D) return failure('Editor indisponível. Recarregue a página.');
+        if (!await flush() || byId('floor-editor').open) return;
+        const land=key==='land',m=item.measures,frame=shape(m,true);
+        const usable=land && available(m);
+        const inset=usable?{x:m.setbacks.left,y:m.setbacks.back,w:usable[0],h:usable[1]}:null;
+        const blocks=(item.rooms??[]).map(({id,name,measures:d},index)=>({
+            id,name,index,box:shape(d),area:reserve(d),color:palette[index%palette.length],
+            resize:d.width.mode==='fixed' && d.depth.mode==='fixed' && !!rect(d) && !filled(d.area)
+        }));
+        const pack=(items,t)=>{
+            const bounds=frame??{w:Math.max(10000,...items.map(r=>r.w+2*t)),h:1000000};
+            const padded=items.map(r=>({...r,w:r.w+t,h:r.h+t}));
+            return arrange({w:bounds.w-t,h:bounds.h-t},padded).placed
+                .map(({id,x,y})=>({id,x:x+t,y:y+t,turn:false}));
+        };
+        const initial=item.layout??{wall:0,places:pack(blocks.filter(b=>b.box).map(b=>({...b.box,id:b.id})),0)};
+        const options={
+            land,frame,inset,name:item.name,rooms:blocks,limit:capacity(m),arrange:pack,
+            initial:{wall:initial.wall,places:initial.places,sizes:[]},
+            save:async layout=>{
+                if(!await write({action:'plan',op:'layout',house:item.id,layout:JSON.stringify(layout)}))
+                    throw new Error(error.textContent);
+            },
+            close:edit=>{
+                draw();
+                if(!edit || conflict) return;
+                const latest=current(land?model.lands:model.houses,item.id);
+                if(edit==='frame') openEditor(key,'edit',latest);
+                else if(edit==='new') openEditor('room','create');
+                else openEditor('room','edit',latest.rooms.find(r=>r.id===edit));
+                modal.addEventListener('close',()=>{
+                    if(!conflict && page.dataset.login) startBoard(current(land?model.lands:model.houses,item.id),key);
+                },{once:true});
+            }
+        };
+        window.Casa2D.open(options);
+    }
+    function savedDrawing(item,items) {
+        const placed=[],outside=[];
+        for(const r of items) {
+            const p=item.layout.places.find(v=>v.id===item.rooms[r.index].id);
+            if(!p) outside.push(r);
+            else placed.push({...r,x:p.x,y:p.y,w:p.turn?r.h:r.w,h:p.turn?r.w:r.h});
+        }
+        return {placed,outside};
+    }
     function diagram(item,land=false) {
         const m=item.measures,frame=shape(m,true);
         const items=(item.rooms ?? []).map((room,index)=>{
@@ -441,7 +491,9 @@ function initPlanning() {
             return r && {...r,index,name:room.name};
         }).filter(Boolean);
         const box=element('div','sketch');
-        const {placed,outside}=frame?arrange(frame,items):{placed:[],outside:items};
+        const {placed,outside}=item.layout?savedDrawing(item,items):
+            frame?arrange(frame,items):{placed:[],outside:items};
+        if(!frame && placed.length) outside.push(...placed);
         const names=items.map(r=>r.name+' '+areaLabel(r.area)).join(', ');
         if(frame) {
             const drawing=canvas(360,275,item.name+' · '+areaLabel(frame.area)+(names?' · '+names:''));
@@ -468,6 +520,12 @@ function initPlanning() {
             } else if(!placed.length && w>104 && h>24) {
                 drawing.append(caption(x+w/2,y+h/2,areaLabel(frame.area),15));
             }
+            const t=(item.layout?.wall??0)*scale;
+            if(t) {
+                drawing.append(block(x+t/2,y+t/2,w-t,h-t,'none',ink,t));
+                for(const r of placed) drawing.append(block(x+r.x*scale-t/2,y+r.y*scale-t/2,
+                    r.w*scale+t,r.h*scale+t,'none',ink,t));
+            }
             for(const r of placed) {
                 const [fill,line]=palette[r.index%palette.length];
                 const rx=x+r.x*scale,ry=y+r.y*scale,rw=r.w*scale,rh=r.h*scale;
@@ -487,7 +545,7 @@ function initPlanning() {
         }
         if(outside.length) {
             const gallery=element('div','unplaced');
-            if(frame) box.append(element('small','drawing-note','Sem posição nesta simulação · '+outside.length));
+            if(frame) box.append(element('small','drawing-note','Sem posição · '+outside.length));
             for(const r of outside) {
                 const tile=element('div','');
                 tile.append(miniature(item.rooms[r.index],r.index),element('small','',r.name));
@@ -573,12 +631,13 @@ function initPlanning() {
             const free=available(m);
             if(free) details.append(element('p','usable','Disponível · '+asNumber(free[0])+' × '+asNumber(free[1])+' m · '+areaLabel(free[0]*free[1])));
         }
+        details.append(button(key==='land'?'Ver terreno em 2D':'Editar planta','button small board-open',()=>startBoard(item,key)));
         card.append(details);
         const drawing=diagram(item,key==='land');
         if(drawing.childElementCount) {
             const visual=element('div','overview');
             const bar=element('div','plan-row');
-            bar.append(element('strong','',key==='land'?'Terreno':'Esboço do conjunto'),
+            bar.append(element('strong','',key==='land'?'Terreno':'Planta 2D'),
                 button('Ampliar','expand',()=>showDiagram(item,key==='land')));
             visual.append(bar,drawing);
             card.classList.add('with-drawing');

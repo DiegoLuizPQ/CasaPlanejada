@@ -1,0 +1,150 @@
+import Konva from 'konva/lib/Core.js';
+import {meters, type Options,type Rect,type XY} from './geometry';
+
+const gutter=26,ink='#173e33',accent='#b95431';
+type Scene={rectangles:Rect[],selected:string,handle:boolean,invalid:boolean,wall:number,
+    grid:number,dims:boolean,dragging:boolean};
+const interval=(n:number)=>{
+    const base=10**Math.floor(Math.log10(n));
+    return ([1,2,5,10].find(k=>base*k>=n)??10)*base;
+};
+
+export class View {
+    stage:Konva.Stage;
+    layer=new Konva.Layer({listening:false});
+    left=0; top=0; scale=.05; fitted=.05;
+    width=0; height=0;
+    constructor(public host:HTMLDivElement,public opt:Options,private scene:()=>Scene,private label:HTMLElement) {
+        this.stage=new Konva.Stage({container:host,listening:false});
+        this.layer.add(new Konva.Shape({listening:false,sceneFunc:ctx=>this.paint(ctx._context)}));
+        this.stage.add(this.layer);
+    }
+    redraw() {
+        this.label.textContent=Math.round(this.scale/this.fitted*100)+'%';
+        this.layer.batchDraw();
+    }
+    fit() {
+        this.width=this.host.clientWidth;
+        this.height=this.host.clientHeight;
+        if(!this.width || !this.height) return;
+        this.stage.size({width:this.width,height:this.height});
+        const list=this.scene().rectangles;
+        const w=this.opt.frame?.w??Math.max(10000,...list.map(r=>r.x+r.w));
+        const h=this.opt.frame?.h??Math.max(8000,...list.map(r=>r.y+r.h));
+        this.fitted=this.scale=Math.min(Math.max(40,this.width-100)/w,Math.max(40,this.height-110)/h);
+        this.left=(this.width+gutter-w*this.scale)/2;
+        this.top=(this.height-2-h*this.scale)/2;
+        this.redraw();
+    }
+    world(p:XY) {return {x:(p.x-this.left)/this.scale,y:(p.y-this.top)/this.scale};}
+    center() {return {x:(this.width+gutter)/2,y:(this.height+gutter)/2};}
+    zoom(factor:number,anchor=this.center(),target=anchor) {
+        const p=this.world(anchor);
+        this.scale=Math.max(this.fitted*.2,Math.min(Math.max(this.fitted*16,1),factor*this.scale));
+        this.left=target.x-p.x*this.scale;
+        this.top=target.y-p.y*this.scale;
+        this.redraw();
+    }
+    private paint(c:CanvasRenderingContext2D) {
+        if(!this.width) return;
+        const {rectangles,wall,selected,invalid,handle,grid,dims,dragging}=this.scene();
+        const {frame,inset,rooms}=this.opt;
+        const w=this.width,h=this.height,s=this.scale,x=this.left,y=this.top;
+        const line=(a:number,b:number,d:number,e:number,color:string,width=1)=>{
+            c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(a,b);c.lineTo(d,e);c.stroke();
+        };
+        const text=(label:string,a:number,b:number,size=12,color=ink,bold=false)=>{
+            c.font=(bold?'bold ':'')+size+'px DM, Arial, sans-serif';
+            c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';c.fillText(label,a,b);
+        };
+        const outline=(a:number,b:number,rw:number,rh:number,color:string,dash=false,width=1.5)=>{
+            c.lineWidth=width;c.strokeStyle=color;c.setLineDash(dash?[6,4]:[]);
+            c.strokeRect(a,b,rw,rh);c.setLineDash([]);
+        };
+        c.fillStyle='#eff3ed';c.fillRect(0,0,w,h);
+        if(frame) {
+            c.fillStyle='#fffefa';c.fillRect(x,y,frame.w*s,frame.h*s);
+            if(inset) {
+                const a=x+inset.x*s,b=y+inset.y*s;
+                c.fillStyle='#d4e9da';c.fillRect(a,b,inset.w*s,inset.h*s);
+                outline(a,b,inset.w*s,inset.h*s,'#528069',true);
+                if(inset.w*s>120 && inset.h*s>25)
+                    text(meters(inset.w)+' × '+meters(inset.h)+' m',a+inset.w*s/2,b+inset.h*s/2);
+            }
+        }
+        // Desenhar apenas as divisões visíveis, mesmo no zoom máximo.
+        const ticks=(start:number,end:number,mm:number,fn:(pos:number,value:number)=>void)=>{
+            const pitch=mm*s;
+            const first=Math.ceil((gutter-start)/pitch);
+            const count=Math.ceil(end/pitch)+1;
+            for(let i=0;i<count;i++) {
+                const v=first+i;
+                fn(Math.round(start+v*pitch)+.5,v*mm);
+            }
+        };
+        const major=Math.max(1,interval(68/s));
+        if(grid) {
+            const minor=grid*Math.max(1,interval(7/(s*grid)));
+            const color=(v:number)=>v%major===0?'#c3d2c9':'#e0e8e1';
+            ticks(x,w,minor,(pos,v)=>line(pos,gutter,pos,h,color(v)));
+            ticks(y,h,minor,(pos,v)=>line(gutter,pos,w,pos,color(v)));
+        }
+        const t=wall*s;
+        if(frame) {
+            const fw=frame.w*s,fh=frame.h*s;
+            if(t) outline(x+t/2,y+t/2,fw-t,fh-t,'#596f64',false,t);
+            outline(x,y,fw,fh,ink,frame.free,2);
+            if(dims) {
+                if(fw>48 && y>gutter+12) text(meters(frame.w)+' m',x+fw/2,y-13,12,ink,true);
+                if(fh>48 && x>gutter+12) {
+                    c.save();c.translate(x-13,y+fh/2);c.rotate(-Math.PI/2);
+                    text(meters(frame.h)+' m',0,0,12,ink,true);c.restore();
+                }
+            }
+        }
+        const active=rectangles.find(r=>r.id===selected);
+        if(active && dragging) {
+            for(const a of [active.x,active.x+active.w]) line(x+a*s,gutter,x+a*s,h,accent);
+            for(const b of [active.y,active.y+active.h]) line(gutter,y+b*s,w,y+b*s,accent);
+        }
+        for(const r of rectangles) {
+            if(t) outline(x+r.x*s-t/2,y+r.y*s-t/2,r.w*s+t,r.h*s+t,'#596f64',false,t);
+        }
+        for(const r of [...rectangles.filter(r=>r!==active),...(active?[active]:[])]) {
+            const a=x+r.x*s,b=y+r.y*s,rw=r.w*s,rh=r.h*s;
+            const room=rooms.find(o=>o.id===r.id)!;
+            const [fill,stroke]=room.color;
+            const isActive=r===active,bad=isActive && invalid;
+            c.fillStyle=bad?'#f7c6c4':fill;c.globalAlpha=.88;c.fillRect(a,b,rw,rh);c.globalAlpha=1;
+            outline(a,b,rw,rh,bad?'#b32323':isActive?accent:stroke,r.free,isActive?3:1.4);
+            if(rw>=18 && rh>=16) {
+                const label=meters(r.w)+' × '+meters(r.h)+' m';
+                const both=dims && rh>42 && rw>label.length*6.6+8;
+                const name=room.name.length*8+12<rw?room.name:String(room.index+1);
+                c.save();c.beginPath();c.rect(a+2,b+1,rw-4,rh-2);c.clip();
+                text(name,a+rw/2,b+rh/2-(both?9:0),13,ink,true);
+                if(both) text(label,a+rw/2,b+rh/2+10);
+                c.restore();
+            }
+            if(isActive && handle) {
+                c.fillStyle=accent;c.fillRect(a+rw-8,b+rh-8,16,16);
+                outline(a+rw-8,b+rh-8,16,16,'white');
+            }
+        }
+        c.fillStyle='#fcfaf4';c.fillRect(0,0,w,gutter);c.fillRect(0,0,gutter,h);
+        line(0,gutter,w,gutter,'#b5c6bc');line(gutter,0,gutter,h,'#b5c6bc');
+        ticks(x,w,major/5,(a,v)=>{
+            const big=v%major===0;
+            line(a,big?18:22,a,gutter,ink);
+            if(big && a>gutter+10) text(meters(v),a,10,11);
+        });
+        ticks(y,h,major/5,(b,v)=>{
+            const big=v%major===0;
+            line(big?18:22,b,gutter,b,ink);
+            if(big && b>gutter+10) {
+                c.save();c.translate(10,b);c.rotate(-Math.PI/2);text(meters(v),0,0,11);c.restore();
+            }
+        });
+        text('m',13,13,12,ink,true);
+    }
+}

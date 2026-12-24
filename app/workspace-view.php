@@ -100,3 +100,62 @@ $areas = [
     </div>
     <div id="drawing-content"></div>
 </dialog>
+
+<dialog id="floor-editor" aria-labelledby="ed-name">
+    <div class="ed-top">
+        <strong id="ed-name"></strong>
+        <output id="ed-status"></output>
+        <button id="ed-undo" aria-label="Desfazer" title="Desfazer">↶</button>
+        <button id="ed-redo" aria-label="Refazer" title="Refazer">↷</button>
+        <button id="ed-done" class="ed-primary">Concluir</button>
+    </div>
+    <div class="ed-tools">
+        <button id="ed-grid" aria-pressed="true" aria-label="Grade" title="Grade"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg><span>Grade</span></button>
+        <select id="ed-step" aria-label="Passo da grade">
+            <option value="10">1 cm</option><option value="50">5 cm</option>
+            <option value="100" selected>10 cm</option><option value="250">25 cm</option>
+            <option value="500">50 cm</option><option value="1000">1 m</option>
+        </select>
+        <button id="ed-snap" aria-pressed="true">Encaixe</button>
+        <button id="ed-pan" aria-pressed="false" aria-label="Mover vista" title="Mover vista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg><span>Mover vista</span></button>
+        <button id="ed-dims" aria-pressed="true">Cotas</button>
+        <button id="ed-frame"></button>
+    </div>
+    <div class="ed-view">
+        <div id="ed-surface" role="group" aria-label="Planta em metros" tabindex="0"></div>
+        <div class="ed-zoom">
+            <button id="ed-out" aria-label="Diminuir zoom">−</button>
+            <button id="ed-fit" title="Ajustar à tela" aria-label="Ajustar à tela"></button>
+            <button id="ed-in" aria-label="Aumentar zoom">+</button>
+        </div>
+        <div id="ed-msg" role="alert" hidden></div>
+        <div id="ed-fail" role="alert" hidden>
+            <span></span><button id="ed-retry">Tentar de novo</button><button id="ed-discard">Descartar alterações pendentes</button>
+        </div>
+    </div>
+    <div class="ed-panel">
+        <div class="ed-row">
+            <select id="ed-rooms" aria-label="Cômodo"></select>
+            <button id="ed-add" class="ed-primary">+ Cômodo</button>
+        </div>
+        <div id="ed-selection">
+            <div class="ed-row"><strong id="ed-measures"></strong><button id="ed-edit">Cadastro</button></div>
+            <div id="ed-actions">
+                <form id="ed-coords">
+                    <label>X (m)<input id="ed-x" inputmode="decimal" required maxlength="9"></label>
+                    <label>Y (m)<input id="ed-y" inputmode="decimal" required maxlength="9"></label>
+                    <button id="ed-apply" class="ed-primary">Aplicar</button>
+                </form>
+                <div class="ed-row">
+                    <button id="ed-rotate">Girar 90°</button>
+                    <button id="ed-remove">Retirar</button>
+                    <button id="ed-unlock" aria-pressed="false">Redimensionar</button>
+                </div>
+            </div>
+        </div>
+        <form id="ed-walls">
+            <label>Parede (cm)<input id="ed-gap" inputmode="decimal" required maxlength="5"></label>
+            <button>Organizar</button>
+        </form>
+    </div>
+</dialog>

@@ -4,6 +4,16 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Planta 2D · 1.5.0
+
+Em Casa, abra **Editar planta**. Arraste um cômodo ou informe X e Y em metros a partir do canto superior esquerdo. As coordenadas digitadas preservam até três casas decimais. A grade adapta as linhas visíveis ao zoom. O encaixe usa o passo selecionado e prioriza as bordas próximas. Alt suspende o encaixe durante o arraste. Com o foco no desenho, use as setas para mover pelo passo escolhido ou Shift e as setas para mover 1 mm. Use a roda, a pinça e o arraste no fundo. O percentual central recentraliza a planta.
+
+Selecione um item fora da planta e toque no local desejado ou use **Posicionar**. **Retirar** mantém o cômodo no cadastro e no saldo. **Redimensionar** libera a alça inferior direita apenas para lados fixos sem restrição de área. Para alterar faixas, use **Cadastro**. **Organizar** refaz a disposição com uma única espessura entre blocos vizinhos e no perímetro. O padrão é 0 cm. A circulação pode ser cadastrada como outro bloco. No terreno, os recuos completos delimitam a área disponível.
+
+Cada casa guarda posições em milímetros, giro e espessura no documento cifrado existente. O navegador agrupa movimentos e aguarda a confirmação ao concluir. Abrir, selecionar ou ampliar preserva a revisão. O PHP recalcula os limites e confere sobreposição, vínculo, revisão e saldo. Uma alteração pelo cadastro que inviabiliza uma posição devolve o bloco à lista. A distribuição é retangular, em um pavimento. Tracejados representam estimativas. Uma tentativa automática incompleta pode ser ajustada manualmente.
+
+O código TypeScript em `editor/` usa Konva local. Nesse diretório execute `npm ci --ignore-scripts`, `npm test` e `npm run build`. Versione também o resultado `public/assets/editor.js` com a licença. Produção serve o arquivo pré-compilado na origem da aplicação, sem npm e sem CDN. O publicador de `ops/casa-editor-150` parte da 1.4.2 em `8aa4fbb`. Ele mantém a main intacta e compara o conteúdo cifrado antes de liberar novas gravações.
+
 ## Esboço e saldo de área · 1.4.2
 
 O navegador gera os desenhos em SVG a partir das medidas cifradas já existentes. O esboço distribui blocos retangulares sem girar ou alterar os lados informados. Um contorno tracejado representa uma forma aproximada quando faltam lados. Blocos que não recebem posição nessa tentativa aparecem à parte. As miniaturas são individuais. O esboço permite ampliação de até 400%. Ainda não há desenho de paredes ou circulação automática.

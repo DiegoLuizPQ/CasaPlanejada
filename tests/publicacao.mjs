@@ -17,8 +17,8 @@ let server;
 try {
     for (const path of ['VERSION.txt','bin','public/assets']) cpSync(root+path,dir+'/'+path,{recursive:true});
     const version = file('VERSION.txt').trim();
-    const pathFor=ext=>'/assets/site.'+createHash('sha256').update(file('public/assets/site.'+ext)).digest('hex')+'.'+ext;
-    const css=pathFor('css'), js=pathFor('js');
+    const pathFor=(ext,name='site')=>'/assets/'+name+'.'+createHash('sha256').update(file('public/assets/'+name+'.'+ext)).digest('hex')+'.'+ext;
+    const css=pathFor('css'), js=pathFor('js'), editor=pathFor('js','editor');
     const links='<link rel="stylesheet" href="'+css+'"><script defer src="'+js+'"></script>';
     let compressed=0, plain=0;
     execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1',
@@ -38,10 +38,11 @@ try {
         case '/': return res.end('<html lang="pt-BR" data-version="'+value+'">'+
             (mode==='wrong-link'?links.replace(css,'/assets/site.css?v='+value):links));
         case '/estado.php': res.setHeader('X-Projects-Ready','1'); return res.end(JSON.stringify({version:value,login:''}));
-        case css: case js: {
+        case css: case js: case editor: {
             const isCSS=url.pathname===css;
             const ext=isCSS?'css':'js';
-            let content=file('public/assets/site.'+ext);
+            let content=file(url.pathname===editor?'public/assets/editor.js':'public/assets/site.'+ext);
+            if(mode==='stale-editor' && url.pathname===editor) content='old';
             res.setHeader('Content-Type',isCSS?'text/css; charset=utf-8':'application/javascript');
             if (mode==='wrong-mime' && isCSS) res.setHeader('Content-Type','text/html');
             if (mode==='stale-css' && !fresh && isCSS) content='old';
@@ -85,11 +86,12 @@ try {
     assert.equal(hits,3);
     assert.ok(compressed>0 && plain>0);
     assert.equal((await run('--recursos')).code??0,0);
-    for (mode of ['stale-css','stale-js','wrong-mime']) {
+    for (mode of ['stale-css','stale-js','stale-editor','wrong-mime']) {
         result=await run('--recursos');
         assert.equal(result.code,1);
         assert.match(result.stdout,/DIVERGENTE/);
         assert.match(result.stdout,/ASSET site.js/);
+        assert.match(result.stdout,/ASSET editor.js/);
         assert.match(result.stdout,/ASSET site.css/);
         assert.match(result.stderr,/Recursos não confirmados/);
     }

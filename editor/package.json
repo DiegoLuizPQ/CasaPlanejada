@@ -1,0 +1,14 @@
+{
+  "name": "casaplanejada-editor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "test": "node tests.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "konva": "10.0.12",
+    "typescript": "5.9.3"
+  }
+}

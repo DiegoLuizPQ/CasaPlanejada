@@ -42,13 +42,13 @@ function assetPath(string $file): string
 {
     $digest = hash_file('sha256', dirname(__DIR__).'/public/assets/'.$file);
     if (!$digest) throw new RuntimeException('Arquivo de referência ausente.');
-    return '/assets/site.'.$digest.'.'.pathinfo($file, PATHINFO_EXTENSION);
+    return '/assets/'.pathinfo($file, PATHINFO_FILENAME).'.'.$digest.'.'.pathinfo($file, PATHINFO_EXTENSION);
 }
 
 function checkAssets(): bool
 {
     $ok = true;
-    foreach (['site.css', 'site.js'] as $file) {
+    foreach (['site.css', 'site.js', 'editor.js'] as $file) {
         $local = file_get_contents(dirname(__DIR__).'/public/assets/'.$file);
         if ($local === false || $local === '') throw new RuntimeException('Arquivo local ausente.');
         $path = assetPath($file);
