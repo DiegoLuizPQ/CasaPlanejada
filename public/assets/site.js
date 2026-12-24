@@ -395,6 +395,14 @@ function initPlanning() {
         const depth=h ?? Math.ceil(area/width);
         return width>1000000 || depth>1000000 ? null : {w:width,h:depth,area,free:true};
     }
+    function bathSymbol(node,bath,x,y,scale) {
+        const bx=x+bath.x*scale,by=y+bath.y*scale,w=bath.w*scale,h=bath.h*scale;
+        const g=vector('g',{'data-bath':'true'});
+        g.append(vector('title',{},'Banheiro da suíte · '+areaLabel(bath.w*bath.h)),
+            block(bx,by,w,h,'#dbf4f2','#196766',1));
+        if(w>12 && h>12) g.append(caption(bx+w/2,by+h/2,w>38?'Banho':'B',10,'#12504e'));
+        node.append(g);
+    }
     function miniature(item,index,outer=false,numbered=true) {
         const r=shape(item.measures,outer);
         const icon=canvas(62,54,item.name+' · '+(r?areaLabel(r.area)+(r.free?' · forma ilustrativa':''):'Medidas pendentes'));
@@ -406,7 +414,8 @@ function initPlanning() {
         const w=r.w*scale,h=r.h*scale;
         const [fill,line]=palette[index%palette.length];
         icon.append(block(31-w/2,27-h/2,w,h,fill,line,1.6,r.free));
-        if(numbered && w>=22 && h>=17) icon.append(caption(31,28,String(index+1),12));
+        if(item.bath) bathSymbol(icon,item.bath,31-w/2,27-h/2,scale);
+        else if(numbered && w>=22 && h>=17) icon.append(caption(31,28,String(index+1),12));
         return icon;
     }
 
@@ -443,8 +452,8 @@ function initPlanning() {
         const land=key==='land',m=item.measures,frame=shape(m,true);
         const usable=land && available(m);
         const inset=usable?{x:m.setbacks.left,y:m.setbacks.back,w:usable[0],h:usable[1]}:null;
-        const blocks=(item.rooms??[]).map(({id,name,measures:d},index)=>({
-            id,name,index,box:shape(d),area:reserve(d),color:palette[index%palette.length],
+        const blocks=(item.rooms??[]).map(({id,name,bath,measures:d},index)=>({
+            id,name,bath,index,box:shape(d),area:reserve(d),color:palette[index%palette.length],
             resize:d.width.mode==='fixed' && d.depth.mode==='fixed' && !!rect(d) && !filled(d.area)
         }));
         const pack=(items,t)=>{
@@ -456,7 +465,8 @@ function initPlanning() {
         const initial=item.layout??{wall:0,places:pack(blocks.filter(b=>b.box).map(b=>({...b.box,id:b.id})),0)};
         const options={
             land,frame,inset,name:item.name,rooms:blocks,limit:capacity(m),arrange:pack,
-            initial:{wall:initial.wall,places:initial.places,sizes:[]},
+            initial:{wall:initial.wall,places:initial.places,sizes:[],
+                bathMoves:blocks.filter(r=>r.bath).map(r=>({id:r.id,x:r.bath.x,y:r.bath.y}))},
             save:async layout=>{
                 if(!await write({action:'plan',op:'layout',house:item.id,layout:JSON.stringify(layout)}))
                     throw new Error(error.textContent);
@@ -480,7 +490,7 @@ function initPlanning() {
         for(const r of items) {
             const p=item.layout.places.find(v=>v.id===item.rooms[r.index].id);
             if(!p) outside.push(r);
-            else placed.push({...r,x:p.x,y:p.y,w:p.turn?r.h:r.w,h:p.turn?r.w:r.h});
+            else placed.push({...r,turn:p.turn,x:p.x,y:p.y,w:p.turn?r.h:r.w,h:p.turn?r.w:r.h});
         }
         return {placed,outside};
     }
@@ -532,11 +542,16 @@ function initPlanning() {
                 const group=vector('g',{'data-room':r.index+1});
                 group.append(vector('title',{},r.name+' · '+areaLabel(r.area)),
                     block(rx,ry,rw,rh,fill,line,1.35,r.free));
-                const cx=rx+rw/2,cy=ry+rh/2;
-                const label=rw>r.name.length*8+10 ? r.name : String(r.index+1);
+                const bath=item.rooms[r.index].bath;
+                const b=bath && Casa2D.orientBath(bath,r.turn?r.w:r.h,r.turn);
+                if(b) bathSymbol(group,b,rx,ry,scale);
+                const areaBox=b?Casa2D.labelSpace(r.w,r.h,b):{x:0,y:0,w:r.w,h:r.h};
+                const tw=areaBox.w*scale,th=areaBox.h*scale;
+                const cx=rx+areaBox.x*scale+tw/2,cy=ry+areaBox.y*scale+th/2;
+                const label=tw>r.name.length*7+8 ? r.name : r.name==='Banheiro comum' && tw>40?'Banho':String(r.index+1);
                 const area=areaLabel(r.area);
-                const both=rh>=38 && rw>area.length*6.2+6;
-                if(rw>=19 && rh>=15) group.append(caption(cx,cy-(both?7:0),label,11.5));
+                const both=th>=38 && tw>area.length*6.2+6;
+                if(tw>=19 && th>=15) group.append(caption(cx,cy-(both?7:0),label,11.5));
                 if(both) group.append(caption(cx,cy+8,area,10));
                 drawing.append(group);
             }
@@ -647,7 +662,10 @@ function initPlanning() {
     }
     function rooms(house) {
         const bar=element('div','plan-row room-bar');
-        bar.append(element('h2','', 'Cômodos ('+house.rooms.length+')'),add('room'));
+        const buttons=element('div','room-buttons');
+        if(window.Casa2D) buttons.append(button('Planta padrão','expand',()=>standardPlan(house)));
+        buttons.append(add('room'));
+        bar.append(element('h2','', 'Cômodos ('+house.rooms.length+')'),buttons);
         panel.append(bar);
         if (!house.rooms.length) return;
         const list=element('ul','room-list');
@@ -658,6 +676,7 @@ function initPlanning() {
             const name=element('div','');
             name.append(element('strong','',room.name));
             if (room.name!==room.type) name.append(element('small','',room.type));
+            if(room.bath) name.append(element('small','','Banho · '+asNumber(room.bath.w)+' × '+asNumber(room.bath.h)+' m'));
             const thumb=button('','room-thumb',()=>openEditor('room','edit',room));
             thumb.setAttribute('aria-label','Ver medidas de '+room.name);
             thumb.append(miniature(room,index));
@@ -723,6 +742,157 @@ function initPlanning() {
         summary(item,section);
         if (section==='house') rooms(item);
     }
+    // Prévia local. O servidor reconstrói e confere cada retângulo antes de gravar a revisão.
+    const standardDialog=byId('standard-dialog'),useStandard=byId('standard-use');
+    const fixed=value=>({mode:'fixed',value,min:value,max:value});
+    const sides=(w,h)=>({basis:'sides',width:fixed(w),depth:fixed(h),area:fixed(null)});
+    function standardPlan(house) {
+        const frame=shape(house.measures,true),wall=house.layout?.wall??0;
+        const template=frame?Casa2D.standard(frame,wall):[];
+        const content=byId('standard-preview'),notice=byId('standard-error'),copy=house.rooms.length>0;
+        content.replaceChildren();
+        notice.hidden=true;
+        useStandard.hidden=!template.length;
+        if(!template.length) {
+            notice.hidden=false;
+            notice.textContent=frame?'Sem encaixe para este modelo nas medidas atuais.':'Defina as medidas da casa.';
+        } else {
+            const rooms=template.map((r,i)=>({
+                id:String(i),type:r.type,name:i<2?'Quarto '+(i+1):i===6?'Banheiro comum':r.type,
+                measures:sides(r.w,r.h),bath:r.bath
+            }));
+            const places=template.map(({x,y},i)=>({x,y,id:String(i),turn:false}));
+            const demo={...house,rooms,layout:{wall,places}};
+            const legend=element('ol','model-list');
+            for(const room of rooms) {
+                const row=element('li','');
+                row.append(element('strong','',room.name),element('span','',areaText(room.measures)));
+                if(room.bath) row.append(element('small','','Banho · '+asNumber(room.bath.w)+' × '+asNumber(room.bath.h)+' m'));
+                legend.append(row);
+            }
+            content.append(diagram(demo),legend,balance(demo));
+            useStandard.textContent=copy?'Criar outra casa':'Usar nesta casa';
+        }
+        const close=()=>{if(!useStandard.disabled) standardDialog.close();};
+        byId('standard-close').onclick=byId('standard-cancel').onclick=close;
+        standardDialog.oncancel=e=>{if(useStandard.disabled) e.preventDefault();};
+        useStandard.onclick=async()=>{
+            if(!template.length || useStandard.disabled) return;
+            useStandard.disabled=true;
+            try {
+                if(!await flush() || !await write({action:'plan',op:'standard',house:house.id,
+                        template:JSON.stringify(template),copy:copy?'1':'0'})) {
+                    notice.textContent=error.textContent;
+                    notice.hidden=false;
+                    return;
+                }
+                if(copy) activeHouse=model.houses.at(-1).id;
+                standardDialog.close();
+                draw();announce('Planta criada.');
+            } finally {useStandard.disabled=false;}
+        };
+        standardDialog.showModal();
+        standardDialog.scrollTop=0;
+    }
+
+    const bathToggle=byId('with-bath'),placeToggle=byId('auto-place');
+    let bath=null,placement=null,autoBath=true,customBath=false;
+    function bathroomForm(limits,parse,invalid) {
+        bath=null;
+        const suite=kind==='room' && field('type').value==='Suíte';
+        const w=chosen(limits.width),h=chosen(limits.depth);
+        const wrap=byId('suite-bath'),inputs=byId('bath-fields');
+        wrap.hidden=wrap.disabled=!suite;
+        const show=suite && bathToggle.checked;
+        inputs.hidden=inputs.disabled=!show;
+        if(!show) return;
+        if(!w || !h) {
+            inputs.hidden=inputs.disabled=true;
+            invalid('Escolha os dois lados da suíte para incluir o banheiro.');
+        }
+        if(autoBath) {
+            const rec=Casa2D.bathroom(w,h);
+            field('bathW').value=asNumber(rec.w);
+            field('bathH').value=asNumber(rec.h);
+        }
+        const loc=field('bathCorner').value,manual=loc==='custom';
+        byId('bath-position').hidden=!manual;
+        byId('bath-area').textContent='';
+        const bw=parse('bathW'),bh=parse('bathH');
+        if(!bw || !bh) invalid('Informe os lados do banheiro.');
+        const x=manual?parse('bathX',false,true):loc.endsWith('r')?w-bw:0;
+        const y=manual?parse('bathY',false,true):loc.startsWith('b')?h-bh:0;
+        if(x==null || y==null || x<0 || y<0 || x+bw>w || y+bh>h || bw*bh>=w*h)
+            invalid('O banheiro deve caber na suíte e deixar espaço para o quarto.');
+        bath={w:bw,h:bh,x,y};
+        if(!manual) {
+            field('bathX').value=asNumber(x);field('bathY').value=asNumber(y);
+        }
+        byId('bath-area').textContent='Banho '+areaLabel(bw*bh)+' · Quarto '+areaLabel(w*h-bw*bh);
+    }
+    function resetBath(item) {
+        const b=item?.bath;
+        autoBath=!b;
+        customBath=!!item;
+        bathToggle.checked=!!b;
+        if(b) {
+            const {w,h}=shape(item.measures);
+            for(const k of ['w','h','x','y']) field('bath'+k.toUpperCase()).value=asNumber(b[k]);
+            const row=b.y===0?'t':b.y+b.h===h?'b':'';
+            const col=b.x===0?'l':b.x+b.w===w?'r':'';
+            field('bathCorner').value=row&&col?row+col:'custom';
+        }
+    }
+    byId('bath-default').onclick=()=>{
+        autoBath=true;field('bathCorner').value='tr';preview();
+    };
+
+    function offerPosition(parent,figure,quantity) {
+        const frame=shape(parent.measures,true);
+        if(!frame || !window.Casa2D) return;
+        const type=field('type').value,wall=parent.layout?.wall??0;
+        const items=parent.rooms.flatMap((room,index)=>{
+            const r=shape(room.measures);
+            return r?[{...r,index,type:room.type}]:[];
+        });
+        const {placed}=parent.layout?savedDrawing(parent,items):arrange(frame,items);
+        const available=budget(parent).remaining;
+        const proposed=Casa2D.suggest(type,frame,placed,wall,available,quantity,figure);
+        const card=byId('room-offer'),cta=byId('accept-offer'),title=byId('offer-title');
+        card.hidden=false;
+        cta.hidden=!!figure || !proposed.length;
+        byId('offer-check').hidden=!figure || !proposed.length;
+        const drawing=byId('offer-map');
+        drawing.replaceChildren();
+        if(!proposed.length) {
+            title.textContent=figure?'Sem posição sugerida':'Sem sugestão para o espaço livre';
+            byId('offer-place').textContent='';
+            return;
+        }
+        const r=proposed[0],width=r.turn?r.h:r.w,depth=r.turn?r.w:r.h;
+        const icon=canvas(110,80,'Posição sugerida para '+type);
+        const s=Math.min(104/frame.w,74/frame.h),left=(110-frame.w*s)/2,top=(80-frame.h*s)/2;
+        icon.append(block(left,top,frame.w*s,frame.h*s,'#fffefa','#688679',1.2,frame.free));
+        for(const item of [...placed,...proposed]) {
+            const fresh=proposed.includes(item);
+            icon.append(block(left+item.x*s,top+item.y*s,item.w*s,item.h*s,
+                fresh?'#e99d71':'#d5e5de',fresh?'#a14622':'#739182',1));
+        }
+        drawing.append(icon);
+        title.textContent=figure?'Posição sugerida':'Sugestão · '+asNumber(width)+' × '+asNumber(depth)+' m';
+        byId('offer-place').textContent=(quantity>1?quantity+' posições · ':'')+'X '+asNumber(r.x)+' · Y '+asNumber(r.y)+' m'+(r.turn?' · 90°':'');
+        cta.onclick=()=>{
+            for(const key of ['width','depth']) field(key+'Mode').value='fixed';
+            field('width').value=asNumber(width);field('depth').value=asNumber(depth);
+            placeToggle.checked=true;
+            preview();
+        };
+        if(figure && placeToggle.checked) {
+            const seed=parent.layout?[]:placed.map(o=>({id:parent.rooms[o.index].id,x:o.x,y:o.y,turn:false}));
+            placement={seed,new:proposed.map(({x,y,turn})=>({x,y,turn}))};
+        }
+    }
+
     const limitArea=byId('limit-area');
     let calculated=null, autoArea=false;
     const filled=d=>[d.min,d.max,d.value].some(value=>value!=null);
@@ -765,6 +935,9 @@ function initPlanning() {
     }
     function preview() {
         syncMeasures();
+        placement=bath=null;
+        byId('room-offer').hidden=true;
+        byId('suite-bath').hidden=kind!=='room' || field('type').value!=='Suíte';
         calculated=null;
         const live=byId('live-capacity');
         live.replaceChildren();
@@ -813,9 +986,18 @@ function initPlanning() {
             }
             calculated=actual;
             const figure=shape(limits,kind!=='room');
+            if(kind==='room') {
+                if(operation==='create' && measurementMode()==='sides' &&
+                    field('widthMode').value==='fixed' && field('depthMode').value==='fixed' &&
+                    (actual || (!w.value && !d.value))) {
+                    offerPosition(current(model.houses,activeHouse),figure,Number(field('quantity').value));
+                }
+                if(!customBath) bathToggle.checked=!!actual && field('type').value==='Suíte';
+                bathroomForm(limits,parse,invalid);
+            }
             if(figure) {
                 info.hidden=false;
-                const symbol=miniature({name:field('label').value,measures:limits},0,kind!=='room',false);
+                const symbol=miniature({name:field('label').value,bath,measures:limits},0,kind!=='room',false);
                 const qualifier=actual?'Área calculada':chosen(a)?'Área · forma livre':kind==='room'?'Área mínima':'Área máxima';
                 info.append(symbol,element('span','',qualifier),element('strong','',areaLabel(figure.area)+msg));
             }
@@ -876,6 +1058,8 @@ function initPlanning() {
         } else if (!remove) {
             field('label').value=item?.name ?? (room?'Quarto':key==='house'?(model.houses.length?'Casa '+(model.houses.length+1):'Minha casa'):'Terreno '+(model.lands.length+1));
             field('type').value=item?.type??'Quarto';
+            resetBath(item);
+            placeToggle.checked=false;
             form.querySelector('[data-key=width] legend').textContent=land?'Frente (m)':'Largura (m)';
             const basis=savedBasis(item?.measures);
             field('basis').value=basis==='area'?'area':'sides';
@@ -903,10 +1087,14 @@ function initPlanning() {
         else field('label').select();
     }
     field('type').onchange=()=>{
+        if(field('type').value==='Suíte' && !editing?.bath) customBath=false;
+        preview();
         if(!field('label').value || [...field('type').options].some(o=>o.value===field('label').value)) field('label').value=field('type').value;
     };
     form.addEventListener('input',event=>{
         if (byId('item-fields').disabled) return;
+        if(event.target===bathToggle) customBath=true;
+        if(['bathW','bathH'].includes(event.target.name)) autoBath=false;
         if (event.target.closest('[data-key="area"]')) autoArea=false;
         if (event.target.name==='basis' && autoArea) {
             // Sugerir o produto ao mudar de modo. Uma área digitada fica intacta até fechar o diálogo.
@@ -1008,6 +1196,10 @@ function initPlanning() {
             const payload={...Object.fromEntries(new FormData(form)),action:'plan',op:operation,kind:kind??'',
                 house:activeHouse??'',item:editing?.id??''};
             if (!byId('item-fields').disabled) payload.basis=measurementMode();
+            if(kind==='room' && !byId('item-fields').disabled) {
+                payload.bath=bath?JSON.stringify(bath):'';
+                if(placement) payload.placement=JSON.stringify(placement);
+            }
             if (!await write(payload)) return;
             if (operation==='restore') {submit.disabled=false; location.reload();return;}
             if (operation==='create') {
@@ -1025,7 +1217,7 @@ function initPlanning() {
         if (conflict || await flush()) location.assign(link.href);
     }));
     window.addEventListener('beforeunload',e=>{
-        if (!page.dataset.login || (saved===note.value && !inFlight && !submit.disabled)) return;
+        if (!page.dataset.login || (saved===note.value && !inFlight && !submit.disabled && !useStandard.disabled)) return;
         e.preventDefault();
         e.returnValue=true;
     });

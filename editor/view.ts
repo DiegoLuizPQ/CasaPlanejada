@@ -1,5 +1,5 @@
 import Konva from 'konva/lib/Core.js';
-import {meters, type Options,type Rect,type XY} from './geometry';
+import {labelSpace,meters, type Options,type Rect,type XY} from './geometry';
 
 const gutter=26,ink='#173e33',accent='#b95431';
 type Scene={rectangles:Rect[],selected:string,handle:boolean,invalid:boolean,wall:number,
@@ -117,15 +117,27 @@ export class View {
             const isActive=r===active,bad=isActive && invalid;
             c.fillStyle=bad?'#f7c6c4':fill;c.globalAlpha=.88;c.fillRect(a,b,rw,rh);c.globalAlpha=1;
             outline(a,b,rw,rh,bad?'#b32323':isActive?accent:stroke,r.free,isActive?3:1.4);
-            if(rw>=18 && rh>=16) {
+            const area=labelSpace(r.w,r.h,r.bath);
+            const tw=area.w*s,th=area.h*s;
+            c.save();c.beginPath();c.rect(a+1,b+1,Math.max(0,rw-2),Math.max(0,rh-2));c.clip();
+            if(tw>=16 && th>=14) {
                 const label=meters(r.w)+' × '+meters(r.h)+' m';
-                const both=dims && rh>42 && rw>label.length*6.6+8;
-                const name=room.name.length*8+12<rw?room.name:String(room.index+1);
-                c.save();c.beginPath();c.rect(a+2,b+1,rw-4,rh-2);c.clip();
-                text(name,a+rw/2,b+rh/2-(both?9:0),13,ink,true);
-                if(both) text(label,a+rw/2,b+rh/2+10);
-                c.restore();
+                const both=dims && th>42 && tw>label.length*6.6+8;
+                const name=room.name.length*8+10<tw?room.name:room.name==='Banheiro comum' && tw>42?'Banho':String(room.index+1);
+                const cx=a+area.x*s+tw/2,cy=b+area.y*s+th/2;
+                text(name,cx,cy-(both?9:0),13,ink,true);
+                if(both) text(label,cx,cy+10);
             }
+            if(r.bath) {
+                const bath=r.bath,ax=a+bath.x*s,ay=b+bath.y*s,bw=bath.w*s,bh=bath.h*s;
+                c.fillStyle='#dbf4f2';c.fillRect(ax,ay,bw,bh);
+                outline(ax,ay,bw,bh,'#196766',false,1.6);
+                const label=meters(bath.w)+' × '+meters(bath.h);
+                const both=dims && bh>38 && bw>label.length*6+8;
+                if(bw>14 && bh>14) text(bw>46?'Banho':'B',ax+bw/2,ay+bh/2-(both?8:0),11,'#12504e',true);
+                if(both) text(label,ax+bw/2,ay+bh/2+8,10);
+            }
+            c.restore();
             if(isActive && handle) {
                 c.fillStyle=accent;c.fillRect(a+rw-8,b+rh-8,16,16);
                 outline(a+rw-8,b+rh-8,16,16,'white');

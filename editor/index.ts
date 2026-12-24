@@ -1,4 +1,5 @@
-import {align,box,meters,parseLength,problem,rects,type Layout,type Options,type Rect,type XY} from './geometry';
+import {suggest,standard,bathroom} from './suggestions';
+import {moveBath,labelSpace,orientBath,align,box,meters,parseLength,problem,rects,type Layout,type Options,type Rect,type XY} from './geometry';
 import {View} from './view';
 
 let shutdown=()=>{};
@@ -202,7 +203,7 @@ function open(opt:Options) {
 
     // Um ponteiro move o bloco ou a câmera. Dois ponteiros sempre controlam a câmera.
     const pointers=new Map<number,XY>();
-    let drag:{start:XY,anchor:XY,r?:Rect,resize:boolean,moved:boolean}|null=null;
+    let drag:{start:XY,anchor:XY,r?:Rect,resize:boolean,bath:boolean,moved:boolean}|null=null;
     function local(e:MouseEvent) {
         const b=host.getBoundingClientRect();
         return {x:e.clientX-b.left,y:e.clientY-b.top};
@@ -229,7 +230,9 @@ function open(opt:Options) {
             Math.hypot(x-active.x-active.w,y-active.y-active.h)*view.scale<20;
         const r=handle?active:pan?undefined:list().find(o=>x>=o.x && x<o.x+o.w && y>=o.y && y<o.y+o.h);
         if(r) choose(r.id);
-        drag={start,anchor,r,resize:handle,moved:false};
+        const b=r?.bath;
+        const bath=!!(r && b && !handle && x>=r.x+b.x && x<r.x+b.x+b.w && y>=r.y+b.y && y<r.y+b.y+b.h);
+        drag={start,anchor,r,resize:handle,bath,moved:false};
     },opts);
     host.addEventListener('pointermove',e=>{
         if(!pointers.has(e.pointerId)) return;
@@ -247,6 +250,14 @@ function open(opt:Options) {
         const {r,anchor,resize:handle}=drag;
         if(!r) {view.zoom(1,prev,p);return;}
         const pos=view.world(p);
+        if(drag.bath) {
+            const move=moveBath(r,{x:pos.x-anchor.x,y:pos.y-anchor.y},enabled('snap')&&!e.altKey?step():0);
+            trial={...state,bathMoves:state.bathMoves.map(v=>v.id===r.id?move:v)};
+            invalid=problem(trial,opt,rooms);
+            el('measures').textContent='Banho · '+meters(move.x)+' / '+meters(move.y)+' m';
+            view.redraw();
+            return;
+        }
         const point={x:r.x+pos.x-anchor.x+(handle?r.w:0),y:r.y+pos.y-anchor.y+(handle?r.h:0)};
         const dest=align(r,point,handle,enabled('snap')&&!e.altKey?step():0,view.scale,opt.frame,list(),state.wall);
         trial=handle?resize(r,dest):position(dest.x,dest.y,r.turn);
@@ -295,4 +306,4 @@ function open(opt:Options) {
         shutdown=()=>{};
     };
 }
-Object.assign(window,{Casa2D:{open,lock:()=>shutdown()}});
+Object.assign(window,{Casa2D:{open,suggest,standard,bathroom,orientBath,labelSpace,lock:()=>shutdown()}});

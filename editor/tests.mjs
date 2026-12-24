@@ -30,3 +30,48 @@ assert.match(problem(plan,opt,index),/parede/);
 plan.places[1].x=5901;
 assert.match(problem(plan,opt,index),/limites/);
 console.log('OK · metros, centímetros, encaixe, giro e paredes');
+
+const {outputFiles:[design]}=await build({entryPoints:['suggestions.ts'],write:false,bundle:true,format:'esm'});
+const {standard,suggest}=await import('data:text/javascript;base64,'+Buffer.from(design.contents).toString('base64'));
+const {orientBath,moveBath}=await import('data:text/javascript;base64,'+Buffer.from(module.contents).toString('base64'));
+function fits(frame,t,blocks) {
+    for(const [i,r] of blocks.entries()) {
+        assert(r.x>=t && r.y>=t && r.x+r.w+t<=frame.w && r.y+r.h+t<=frame.h);
+        for(const b of blocks.slice(0,i))
+            assert(r.x>=b.x+b.w+t || b.x>=r.x+r.w+t || r.y>=b.y+b.h+t || b.y>=r.y+r.h+t);
+    }
+}
+for(const w of [5000,6400,7000,8000,9000,12000,17000]) for(const h of [5000,8000,10000,12000,15500])
+    for(const wall of [0,100,125,200,500]) {
+        const set=standard({w,h},wall);
+        if(!set.length) continue;
+        fits({w,h},wall,set);
+        assert.deepEqual(set.map(b=>b.type),['Quarto','Quarto','Suíte','Corredor','Cozinha','Sala','Banheiro']);
+        const suite=set[2],bath=suite.bath;
+        assert(bath.w+bath.x<=suite.w && bath.h+bath.y<=suite.h);
+        const rotated=orientBath(bath,suite.h,true);
+        const p=moveBath({id:'s',turn:true,w:suite.h,h:suite.w,bath:rotated},{x:0,y:0},0);
+        assert.deepEqual(p,{id:'s',x:bath.x,y:bath.y});
+    }
+for(const [w,h] of [[7000,12000],[5000,15000],[10000,8000],[8000,8000]])
+    assert.equal(standard({w,h},100).length,7);
+assert.deepEqual(standard({w:3500,h:3500},0),[]);
+for(const vertical of [true,false]) {
+    const rooms=[0,1,2].map(i=>({type:'Quarto',x:vertical?100:100+3000*i,y:vertical?100+3000*i:100,w:2900,h:2900}));
+    const frame={w:10000,h:10000};
+    const [hall]=suggest('Corredor',frame,rooms,100,70000000,1);
+    assert.equal(vertical?hall.h:hall.w,8900);
+    assert.equal(vertical?hall.x:hall.y,3100);
+    fits(frame,100,[...rooms,hall]);
+}
+assert.deepEqual(suggest('Sala',frame,[],0,200,1),[]);
+const group=suggest('Quarto',frame,[],120,80000000,3);
+assert.equal(group.length,3);
+fits(frame,120,group);
+console.log('OK · modelos, corredor contíguo, rotação de banheiro, encaixe em grupo');
+const longHouse={w:7000,h:12000};
+const pair=suggest('Quarto',longHouse,[],0,84000000,2);
+const [passage]=suggest('Corredor',longHouse,pair,0,64000000,1);
+assert.equal(pair[0].x,pair[1].x);
+assert.equal(passage.h,pair[0].h+pair[1].h);
+assert.equal(passage.x+passage.w,pair[0].x);

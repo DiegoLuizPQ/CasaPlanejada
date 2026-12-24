@@ -77,6 +77,7 @@ final class FloorPlan
             self::size($house['rooms'][$index[$id]]['measures'],$change);
             unset($index[$id]);
         }
+        RoomPlan::moveBaths($house,$data['bathMoves']??[]);
         $house['layout']=['version'=>1,'wall'=>self::mm($data['wall'] ?? null,500),'places'=>$data['places']];
         self::validate($house);
     }

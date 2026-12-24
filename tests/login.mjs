@@ -365,6 +365,56 @@ try {
     const afterDelete=(await save({...create2d,op:'delete',item:second.id})).houses.at(-1);
     assert.deepEqual(afterDelete.layout.places,[]);
     console.log('OK · planta 2D, revisão, rotação, limites, paredes, dimensões, edição e remoção');
+    const demoHouse=(await save({basis:'sides',width:'10',depth:'8',area:''})).houses.at(-1);
+    const standardBlocks=[
+        ['Quarto',0,0,3000,3500],['Quarto',3000,0,3000,3500],['Suíte',6000,0,4000,3500],
+        ['Corredor',0,3500,10000,1000],['Cozinha',0,4500,3000,3500],
+        ['Sala',3000,4500,5000,3500],['Banheiro',8000,4500,2000,3500]
+    ].map(([type,x,y,w,h])=>({type,x,y,w,h}));
+    const bath={x:2500,y:0,w:1500,h:2300};
+    standardBlocks[2].bath=bath;
+    const template={op:'standard',house:demoHouse.id,template:JSON.stringify(standardBlocks)};
+    await save({...template,template:'{}'},422);
+    await save({...template,template:template.template.replace('"x":2500','"x":2501')},422);
+    await save({...template,template:template.template.replace('"y":3500','"y":3499')},422);
+    const standard=(await save(template)).houses.at(-1);
+    assert.equal(standard.rooms.length,7);
+    assert.equal(standard.layout.places.length,7);
+    assert.deepEqual(standard.rooms[2].bath,bath);
+    assert.equal(standard.rooms.filter(r=>r.type==='Banheiro').length,1);
+    await save(template,422);
+    const copied=(await save({...template,copy:'1'})).houses;
+    assert.deepEqual(copied.at(-2),standard);
+    assert.notEqual(copied.at(-1).id,standard.id);
+    const suiteID=standard.rooms[2].id;
+    const layoutBath=(bathMoves,sizes=[])=>({op:'layout',house:standard.id,
+        layout:JSON.stringify({...standard.layout,bathMoves,sizes})});
+    const moveBath={id:suiteID,x:50,y:1200};
+    await save(layoutBath([{...moveBath,y:1201}]),422);
+    await save(layoutBath([{...moveBath,id:standard.rooms[1].id}]),422);
+    await save(layoutBath([{...moveBath,id:copied.at(-1).rooms[2].id}]),422);
+    await save(layoutBath([moveBath,moveBath]),422);
+    await save(layoutBath([],[{id:suiteID,width:3500,depth:3500,unlock:true}]),422);
+    const movedBath=(await save(layoutBath([moveBath]))).houses.at(-2);
+    assert.equal(movedBath.rooms[2].bath.y,1200);
+    assert.deepEqual(movedBath.layout,standard.layout);
+    const spare=(await save({basis:'sides',width:'9',depth:'9',area:''})).houses.at(-1);
+    const addBath={...create2d,house:spare.id,type:'Suíte',quantity:'1',width:'4',depth:'4',
+        label:'Suíte',bath:JSON.stringify(bath),placement:JSON.stringify({new:[{x:1000,y:0,turn:true}]})};
+    await save({...addBath,type:'Sala'},422);
+    await save({...addBath,bath:JSON.stringify({...bath,w:4000,h:4000,x:0})},422);
+    await save({...addBath,bath:JSON.stringify({...bath,x:1.1})},422);
+    await save({...addBath,placement:'{"new":[]}'},422);
+    const placedSuite=(await save(addBath)).houses.at(-1);
+    assert.equal(placedSuite.layout.places[0].turn,true);
+    await save(addBath,422);
+    const corridor={...addBath,bath:'',label:'Corredor',type:'Corredor',width:'8',depth:'1',
+        placement:JSON.stringify({new:[{x:0,y:4000,turn:false}]})};
+    const withHall=(await save(corridor)).houses.at(-1);
+    assert.equal(withHall.layout.places.length,2);
+    assert.deepEqual(withHall.layout.places[0],placedSuite.layout.places[0]);
+    assert.deepEqual(withHall.rooms[0].bath,bath);
+    console.log('OK · planta padrão completa, cópia, banheiro interno, corredor, posicionamento e validações');
     await get('/',{...edit,action:'delete',revision});
     const removed = (await get('/')).text;
     assert.match(removed,/Nenhum projeto ainda/);

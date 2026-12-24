@@ -570,3 +570,40 @@ html:has(#floor-editor[open]) {overflow:hidden}
     #floor-editor .ed-tools button {padding-inline:5px}
     #floor-editor #ed-actions button {padding-inline:5px}
 }
+
+/* Modelo e sugestões */
+.room-buttons,#room-offer,.bath-total {display:flex;align-items:center;gap:12px}
+.room-buttons {flex-wrap:wrap;justify-content:flex-end}
+.room-buttons button,#bath-default,#accept-offer,#standard-close {min-height:42px}
+#room-offer,#suite-bath {margin:14px 0;padding:10px 12px;border-radius:13px;background:#e8f0e8}
+#room-offer {font-size:.92rem;line-height:1.35}
+#room-offer small {display:block;color:var(--muted);font-size:.84rem;margin-top:4px}
+#offer-map {width:90px;flex:none}
+#offer-map:empty {display:none}
+#offer-map svg {display:block;width:100%;height:auto}
+#offer-check,#accept-offer {margin-left:auto!important}
+#plan-dialog .option-line {display:flex;align-items:center;gap:8px;min-height:38px;cursor:pointer}
+#plan-dialog .option-line input {width:19px;height:19px;min-height:0;margin:0;accent-color:var(--green)}
+#bath-fields .input-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:9px 0}
+#bath-fields .bath-total {margin-top:7px;font-size:.88rem;line-height:1.35}
+#standard-dialog {width:min(750px,96vw);max-height:94dvh;padding:clamp(14px,3vw,26px)}
+#standard-dialog [hidden] {display:none!important}
+#standard-close {width:42px}
+#standard-preview {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(220px,1fr);gap:15px;align-items:center;margin:12px 0}
+#standard-preview .capacity {grid-column:1/-1;margin:0;padding-top:10px}
+.model-list {margin:0;padding-left:23px;font-size:.88rem}
+.model-list li {padding:4px 0 4px 2px}
+.model-list li::marker {color:var(--muted)}
+.model-list span {float:right}
+.model-list small {display:block;color:var(--muted)}
+#standard-dialog .form-actions {position:sticky;bottom:-1px;background:var(--paper);padding-block:9px;gap:12px;flex-wrap:wrap}
+@media(max-width:620px) {
+    #standard-preview {grid-template-columns:1fr;gap:8px}
+    .room-bar {flex-wrap:wrap}
+    .room-buttons {gap:10px}
+    #room-offer {display:grid;grid-template-columns:72px 1fr;gap:5px 10px}
+    #offer-map {width:72px;grid-row:1/3}
+    #plan-dialog #offer-check,#plan-dialog #accept-offer {grid-column:2;margin:0!important;justify-self:start}
+    #plan-dialog #bath-fields input {font-size:16px}
+    .model-list li {padding-block:2px}
+}

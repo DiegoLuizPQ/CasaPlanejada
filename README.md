@@ -4,6 +4,16 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Corredores, sugestões e suíte · 1.6.0
+
+Em **Casa → Planta padrão**, confira as medidas e a prévia antes de aplicar o modelo. São dois quartos, uma suíte com banheiro interno, corredor, cozinha, sala e banheiro comum. Em casas ocupadas, a ação cria uma alternativa com as mesmas medidas e espessura de parede. Os cômodos originais continuam intactos. O modelo testa os dois sentidos, com uma opção lateral para casas estreitas. Sem encaixe, o cadastro manual continua disponível.
+
+Em **+ Cômodo**, a sugestão local considera a forma estimada da casa, o saldo de área, a espessura das paredes e os blocos já posicionados. **Usar** preenche os lados e seleciona **Posicionar**. A sugestão de corredor favorece bordas compartilhadas com os quartos. Para uma curva, cadastre trechos separados. As propostas são esboços retangulares ajustáveis, sem avaliação de normas, portas ou acessibilidade.
+
+Na suíte com lados definidos, escolha medidas e canto do banheiro ou informe X e Y locais em metros. Arraste o banheiro pelo bloco interno no editor. O giro da suíte também gira o banheiro. A área total da suíte inclui seu banheiro. A subárea não entra novamente no saldo. Suítes antigas continuam como foram cadastradas até serem editadas.
+
+O PHP confere dimensões, limites e posições antes de gravar o documento cifrado e seu histórico em uma revisão. Sem migração SQL ou alteração de chaves. O publicador em `ops/casa-160` parte da main 1.5.0 em `5cfcd05` e ativa o commit da 1.6.0 em HEAD destacado.
+
 ## Planta 2D · 1.5.0
 
 Em Casa, abra **Editar planta**. Arraste um cômodo ou informe X e Y em metros a partir do canto superior esquerdo. As coordenadas digitadas preservam até três casas decimais. A grade adapta as linhas visíveis ao zoom. O encaixe usa o passo selecionado e prioriza as bordas próximas. Alt suspende o encaixe durante o arraste. Com o foco no desenho, use as setas para mover pelo passo escolhido ou Shift e as setas para mover 1 mm. Use a roda, a pinça e o arraste no fundo. O percentual central recentraliza a planta.

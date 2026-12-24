@@ -48,6 +48,12 @@ $areas = [
                 <label id="quantity-label">Quantidade<input type="number" name="quantity" value="1" min="1" max="20" required></label>
             </div>
             <label>Nome<input name="label" maxlength="80" required></label>
+            <div id="room-offer" hidden>
+                <div id="offer-map"></div>
+                <div><strong id="offer-title"></strong><small id="offer-place"></small></div>
+                <button id="accept-offer" type="button" class="expand">Usar</button>
+                <label class="option-line" id="offer-check"><input type="checkbox" id="auto-place">Posicionar</label>
+            </div>
             <div id="live-capacity" aria-live="polite" hidden></div>
             <div class="dimension-heading"><h3>Medidas</h3></div>
             <fieldset class="measure-choice" aria-label="Como informar as medidas">
@@ -74,6 +80,31 @@ $areas = [
                 </fieldset>
             <?php endforeach ?>
             <p class="measure-info" id="measure-info" aria-live="polite" hidden></p>
+            <fieldset id="suite-bath" hidden>
+                <label class="option-line"><input type="checkbox" id="with-bath">Banheiro da suíte</label>
+                <fieldset id="bath-fields">
+                    <div class="input-grid">
+                        <label>Largura (m)<input name="bathW" inputmode="decimal" maxlength="9"></label>
+                        <label>Profundidade (m)<input name="bathH" inputmode="decimal" maxlength="9"></label>
+                    </div>
+                    <label>Posição na suíte
+                        <select name="bathCorner">
+                            <option value="tr">Superior direito</option>
+                            <option value="tl">Superior esquerdo</option>
+                            <option value="br">Inferior direito</option>
+                            <option value="bl">Inferior esquerdo</option>
+                            <option value="custom">Personalizada</option>
+                        </select>
+                    </label>
+                    <div id="bath-position" class="input-grid">
+                        <label>X (m)<input name="bathX" inputmode="decimal" maxlength="9"></label>
+                        <label>Y (m)<input name="bathY" inputmode="decimal" maxlength="9"></label>
+                    </div>
+                    <div class="plan-row bath-total"><output id="bath-area"></output>
+                        <button id="bath-default" type="button" class="expand">Sugerir</button>
+                    </div>
+                </fieldset>
+            </fieldset>
             <fieldset id="setbacks">
                 <legend>Recuos (m)</legend>
                 <div class="input-grid">
@@ -157,5 +188,17 @@ $areas = [
             <label>Parede (cm)<input id="ed-gap" inputmode="decimal" required maxlength="5"></label>
             <button>Organizar</button>
         </form>
+    </div>
+</dialog>
+<dialog id="standard-dialog" aria-labelledby="standard-title">
+    <div class="plan-row">
+        <h2 id="standard-title">Planta padrão</h2>
+        <button type="button" aria-label="Fechar modelo" id="standard-close"><?php icon('close') ?></button>
+    </div>
+    <div id="standard-preview"></div>
+    <p class="plan-error" role="alert" id="standard-error" hidden></p>
+    <div class="form-actions">
+        <button type="button" id="standard-cancel">Cancelar</button>
+        <button type="button" id="standard-use" class="button small">Usar planta</button>
     </div>
 </dialog>

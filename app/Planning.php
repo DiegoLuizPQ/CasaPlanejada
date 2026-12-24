@@ -2,12 +2,13 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/FloorPlan.php';
+require_once __DIR__.'/RoomPlan.php';
 
 // Medidas lineares em mm, áreas em mm². Não converter entradas decimais por ponto flutuante.
 final class Planning
 {
     public const TYPES = ['Quarto','Suíte','Sala','Cozinha','Banheiro','Lavabo','Escritório','Lavanderia',
-        'Garagem','Varanda','Circulação','Despensa','Closet','Outro'];
+        'Garagem','Varanda','Corredor','Circulação','Despensa','Closet','Outro'];
 
     private static function requireValid(bool $ok, string $message='Confira os dados informados.'): void
     {
@@ -121,6 +122,14 @@ final class Planning
     public static function change(array &$doc,array $input): void
     {
         $op=$input['op'] ?? '';
+        if ($op==='standard') {
+            $i=self::index($doc['houses'],$input['house']??null);
+            $candidate=$doc;
+            RoomPlan::standard($candidate,$i,$input);
+            self::checkCapacity($candidate['houses'][($input['copy']??'0')==='1'?count($candidate['houses'])-1:$i]);
+            $doc=$candidate;
+            return;
+        }
         if ($op==='layout') {
             $i=self::index($doc['houses'],$input['house'] ?? null);
             $candidate=$doc['houses'][$i];
@@ -167,6 +176,7 @@ final class Planning
         if ($kind==='room') {
             $entry['type']=$input['type'] ?? '';
             self::requireValid(in_array($entry['type'],self::TYPES,true),'Escolha o tipo do cômodo.');
+            $entry['bath']=RoomPlan::fromForm($entry,$input,$existing);
         }
         if ($op==='edit') {
             if ($kind==='house') self::checkCapacity($entry,self::excess($existing));
@@ -196,6 +206,9 @@ final class Planning
             $entry['name']=$count===1 ? $name : "$name $i";
             self::requireValid(preg_match('/^.{1,80}$/uD',$entry['name'])===1,'Encurte o nome para incluir a numeração.');
             $items[]=$entry;
+        }
+        if ($kind==='room' && isset($input['placement'])) {
+            RoomPlan::placeNew($doc['houses'][$house],$input['placement'],$count);
         }
     }
 
