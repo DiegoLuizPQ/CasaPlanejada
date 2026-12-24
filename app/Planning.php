@@ -49,9 +49,13 @@ final class Planning
 
     public static function measures(array $input, bool $land=false): array
     {
-        $width=self::dimension($input,'width');
-        $depth=self::dimension($input,'depth');
-        $area=self::dimension($input,'area');
+        // Formulários anteriores à 1.4.1 permitiam restrições simultâneas sem indicar o modo.
+        $basis=$input['basis'] ?? null;
+        self::requireValid(in_array($basis,[null,'sides','area','both'],true),'Escolha como informar as medidas.');
+        $sides=$basis==='area' ? [] : $input;
+        $width=self::dimension($sides,'width');
+        $depth=self::dimension($sides,'depth');
+        $area=self::dimension($basis==='sides' ? [] : $input,'area');
         [$w0,$w1]=self::bounds($width,1000000);
         [$d0,$d1]=self::bounds($depth,1000000);
         [$a0,$a1]=self::bounds($area,1000000000000);
@@ -63,6 +67,7 @@ final class Planning
             }
         }
         $result=compact('width','depth','area');
+        if ($basis!==null) $result['basis']=$basis;
         if ($land) {
             foreach (['front','back','left','right'] as $side) {
                 $result['setbacks'][$side]=self::number($input[$side] ?? '',false,true);

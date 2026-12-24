@@ -387,3 +387,25 @@ select {font:inherit;color:inherit;cursor:pointer}
     #plan-dialog {padding-bottom:0;scroll-padding-bottom:92px}
     #plan-dialog .form-actions {position:sticky;bottom:0;background:var(--paper);padding:12px 0 16px;border-top:1px solid var(--border)}
 }
+
+#plan-dialog .measure-choice {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#e8ece3;border-radius:12px}
+.measure-choice label {position:relative}
+#plan-dialog .measure-choice input {position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;height:100%}
+.measure-choice span {display:grid;place-items:center;text-align:center;min-height:42px;border-radius:9px;font-weight:650}
+.measure-choice :checked+span {background:var(--green);color:white}
+.measure-choice :focus-visible+span {outline:3px solid var(--clay);outline-offset:2px}
+#plan-dialog #extra-area {display:flex;gap:9px;align-items:center;cursor:pointer;margin-top:12px;min-height:36px}
+#plan-dialog #limit-area {margin:0;width:18px;height:18px;min-height:0;accent-color:var(--green)}
+#plan-dialog #basis-hint,.change-info {font-size:.88rem;margin:9px 0 0;line-height:1.4}
+.change-info {color:#89391c}
+.measure-info {display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.measure-info strong {font-size:1.1rem}
+@media(max-width:490px){
+    #plan-dialog .dimension {margin-top:17px}
+    #plan-dialog .dimension .values {padding-top:1px}
+    #plan-dialog .measure-info {margin-top:10px;padding:9px 12px}
+    #plan-dialog .form-actions {margin-top:10px}
+}
+@media(max-height:650px){
+    #plan-dialog .form-actions {position:static}
+}

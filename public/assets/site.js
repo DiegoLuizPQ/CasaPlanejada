@@ -430,7 +430,56 @@ function initPlanning() {
         summary(item,section);
         if (section==='house') rooms(item);
     }
+    const limitArea=byId('limit-area');
+    let calculated=null, autoArea=false;
+    const filled=d=>[d.min,d.max,d.value].some(value=>value!=null);
+    function savedBasis(m) {
+        if (!m) return 'sides';
+        if (m.basis) return m.basis;
+        if (!filled(m.area)) return 'sides';
+        if (!filled(m.width) && !filled(m.depth)) return 'area';
+        // Na 1.4.0, os três valores fixos podiam repetir exatamente o produto dos lados.
+        const fixed=[m.width,m.depth,m.area].every(d=>d.mode==='fixed');
+        return fixed && rect(m)===m.area.value ? 'sides' : 'both';
+    }
+    function measurementMode() {
+        const onlyArea=field('basis').value==='area';
+        const combined=limitArea.checked && !byId('extra-area').hidden;
+        return onlyArea?'area':combined?'both':'sides';
+    }
+    function syncMeasures() {
+        const onlyArea=field('basis').value==='area';
+        const land=kind==='land';
+        const old=editing?.measures;
+        const flexible=['width','depth'].some(key=>field(key+'Mode').value==='range');
+        byId('extra-area').hidden=onlyArea || !(flexible || limitArea.checked || savedBasis(old)==='both');
+        const basis=measurementMode();
+        for (const dim of form.querySelectorAll('.dimension')) {
+            const area=dim.dataset.key==='area';
+            dim.hidden=dim.disabled=area ? basis==='sides' : onlyArea;
+            const range=field(dim.dataset.key+'Mode').value==='range';
+            const labels=dim.querySelectorAll('label');
+            labels[0].hidden=labels[1].hidden=!range;
+            labels[2].querySelector('span').hidden=!range;
+        }
+        byId('basis-hint').textContent=onlyArea ?
+            'Informe a área em m² ou uma faixa. Os lados ficam livres.' :
+            'Informe '+(land?'frente':'largura')+' e profundidade. A área é calculada automaticamente.';
+        const change=byId('basis-change');
+        change.textContent='';
+        if (old && onlyArea && (filled(old.width)||filled(old.depth))) {
+            change.textContent='Ao salvar, as medidas dos lados serão removidas.';
+        } else if (old && basis==='sides' && filled(old.area) && savedBasis(old)!=='sides') {
+            change.textContent='Ao salvar, a área informada será substituída pelo cálculo dos lados.';
+        }
+        change.hidden=!change.textContent;
+    }
     function preview() {
+        syncMeasures();
+        calculated=null;
+        const info=byId('measure-info');
+        info.hidden=true;
+        info.textContent='';
         let msg='';
         const limits={};
         const invalid = text => { throw new Error(text); };
@@ -446,10 +495,11 @@ function initPlanning() {
         try {
             for (const dim of form.querySelectorAll('.dimension')) {
                 const key=dim.dataset.key, area=key==='area';
+                if (dim.disabled) {
+                    limits[key]={min:null,max:null,value:null};
+                    continue;
+                }
                 const range=field(key+'Mode').value==='range';
-                const labels=dim.querySelectorAll('label');
-                labels[0].hidden=labels[1].hidden=!range;
-                labels[2].querySelector('span').textContent=range?'Escolhida':'Valor';
                 const value=parse(key,area);
                 const min=range?parse(key+'Min',area):value, max=range?parse(key+'Max',area):value;
                 if (min!=null && max!=null && min>max) invalid('O mínimo não pode ultrapassar o máximo.');
@@ -468,8 +518,14 @@ function initPlanning() {
                 const free=available(limits);
                 if (free) msg=' · '+asNumber(free[0]*free[1],true)+' m² após recuos';
             }
-            byId('measure-info').textContent=actual?'Área calculada · '+asNumber(actual,true)+' m²'+msg:
-                'Deixe em branco o que ainda estiver em aberto.';
+            calculated=actual;
+            if (actual) {
+                info.hidden=false;
+                info.append(element('span','','Área calculada'),element('strong','',asNumber(actual,true)+' m²'+msg));
+            } else if (kind==='land' && measurementMode()==='area') {
+                info.hidden=false;
+                info.textContent='Para calcular o espaço após os recuos, defina os lados do terreno.';
+            }
             warning.hidden=true;
             return true;
         } catch (e) {
@@ -513,8 +569,13 @@ function initPlanning() {
             field('type').value=item?.type??'Quarto';
             byId('measure-help').textContent=land?'Frente × profundidade':room?'Espaço interno livre':'Contorno externo';
             form.querySelector('[data-key=width] legend').textContent=land?'Frente (m)':'Largura (m)';
+            const basis=savedBasis(item?.measures);
+            field('basis').value=basis==='area'?'area':'sides';
+            limitArea.checked=basis==='both';
+            autoArea=basis==='sides';
             if (item) {
                 for (const k of ['width','depth','area']) {
+                    if (k==='area' && basis==='sides') continue;
                     const d=item.measures[k];
                     field(k+'Mode').value=d.mode;
                     field(k).value=asNumber(d.value,k==='area');
@@ -536,7 +597,15 @@ function initPlanning() {
     field('type').onchange=()=>{
         if(!field('label').value || [...field('type').options].some(o=>o.value===field('label').value)) field('label').value=field('type').value;
     };
-    form.addEventListener('input',()=>{if (!byId('item-fields').disabled) preview();});
+    form.addEventListener('input',event=>{
+        if (byId('item-fields').disabled) return;
+        if (event.target.closest('[data-key="area"]')) autoArea=false;
+        if (event.target.name==='basis' && autoArea) {
+            // Sugerir o produto ao mudar de modo. Uma área digitada fica intacta até fechar o diálogo.
+            field('area').value=event.target.value==='area' ? asNumber(calculated,true) : '';
+        }
+        preview();
+    });
     for(const b of form.querySelectorAll('[data-dismiss]')) b.onclick=()=>{ if(!submit.disabled) modal.close(); };
     modal.oncancel=e=>{if (submit.disabled) e.preventDefault();};
     byId('history').onclick=()=>openEditor(null,'restore');
@@ -626,6 +695,7 @@ function initPlanning() {
             if (!await flush()) return;
             const payload={...Object.fromEntries(new FormData(form)),action:'plan',op:operation,kind:kind??'',
                 house:activeHouse??'',item:editing?.id??''};
+            if (!byId('item-fields').disabled) payload.basis=measurementMode();
             if (!await write(payload)) return;
             if (operation==='restore') {submit.disabled=false; location.reload();return;}
             if (operation==='create') {

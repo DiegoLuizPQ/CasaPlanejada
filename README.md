@@ -4,6 +4,12 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Medidas · 1.4.1
+
+Em casa, cômodo e terreno, escolha **Pelos lados** para calcular a área ou **Só pela área** para deixar largura e profundidade em aberto. A área calculada é uma sugestão ao trocar de modo. Só a opção ativa é gravada. Nas faixas dos lados, **Também limitar a área** permite manter restrições combinadas.
+
+A edição de dados da 1.4.0 reconhece a área fixa que repete exatamente o produto de dois lados fixos. Nesse caso, a área acompanha mudanças dos lados. Restrições combinadas e recuos permanecem disponíveis. A publicação parte de 1ae87b5 e não modifica registros.
+
 ## Planejamento · 1.4.0
 
 Cada projeto admite até 20 alternativas de casa e 20 terrenos, em qualquer ordem. Cada casa admite até 100 cômodos, com criação de até 20 de uma vez. Cada item recebe um ID próprio. O tipo Suíte identifica um dos quartos. Para medir separadamente o banheiro privativo, adicione-o como banheiro com nome próprio. As anotações existentes seguem independentes e não são interpretadas automaticamente.

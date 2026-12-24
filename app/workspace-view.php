@@ -50,8 +50,17 @@ $areas = [
             </div>
             <label>Nome<input name="label" maxlength="80" required></label>
             <div class="dimension-heading"><h3>Medidas</h3><small id="measure-help"></small></div>
+            <fieldset class="measure-choice" aria-label="Como informar as medidas" aria-describedby="basis-hint">
+                <label><input type="radio" name="basis" value="sides" checked><span>Pelos lados</span></label>
+                <label><input type="radio" name="basis" value="area"><span>Só pela área</span></label>
+            </fieldset>
+            <p id="basis-hint" class="quiet"></p>
+            <p id="basis-change" class="change-info" hidden></p>
             <?php foreach (['width'=>'Largura','depth'=>'Profundidade','area'=>'Área'] as $key=>$title):
                 $unit=$key==='area' ? 'm²' : 'm'; ?>
+                <?php if ($key==='area'): ?>
+                    <label id="extra-area" hidden><input type="checkbox" id="limit-area">Também limitar a área</label>
+                <?php endif ?>
                 <fieldset class="dimension" data-key="<?= $key ?>">
                     <legend><?= $title ?> (<?= $unit ?>)</legend>
                     <select aria-label="Modo de <?= $title ?>" name="<?= $key ?>Mode">
@@ -60,11 +69,12 @@ $areas = [
                     </select>
                     <div class="values">
                     <?php foreach (['Min'=>'Mínima','Max'=>'Máxima',''=>'Valor'] as $suffix=>$label): ?>
-                        <label><span><?= $label ?></span><input name="<?= $key.$suffix ?>" inputmode="decimal" maxlength="14" placeholder="—" aria-label="<?= $title ?> · <?= $label ?>"></label>
+                        <label><span><?= $suffix==='' ? 'Escolhida' : $label ?></span><input name="<?= $key.$suffix ?>" inputmode="decimal" maxlength="14" placeholder="—" aria-label="<?= $title ?> · <?= $label ?>"></label>
                     <?php endforeach ?>
                     </div>
                 </fieldset>
             <?php endforeach ?>
+            <p class="measure-info" id="measure-info" aria-live="polite" hidden></p>
             <fieldset id="setbacks">
                 <legend>Recuos (m)</legend>
                 <div class="input-grid">
@@ -73,7 +83,6 @@ $areas = [
                 <?php endforeach ?>
                 </div>
             </fieldset>
-            <p class="measure-info" id="measure-info" aria-live="polite"></p>
         </fieldset>
         <p id="confirm-text"></p>
         <label id="revision-label">Revisão anterior<select name="previous"></select></label>
