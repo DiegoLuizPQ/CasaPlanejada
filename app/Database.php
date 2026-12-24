@@ -41,7 +41,7 @@ final class Database
 
     public static function check(PDO $db): void
     {
-        $db->query('SELECT seq,id,owner,name,description,revision,created_at,updated_at FROM projects LIMIT 0');
+        $db->query('SELECT seq,id,owner,key_version,wrapped_key,sealed,revision,created_at,updated_at FROM project_vault LIMIT 0');
     }
 
     public static function ready(): bool

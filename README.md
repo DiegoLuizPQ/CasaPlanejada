@@ -2,9 +2,31 @@
 
 Um espaço gratuito para quem vai construir a própria casa. A primeira versão inclui a página pública, entrada e cadastro pelo Quati, área pessoal com nome e e-mail confirmado e saída local. Não exige empresa, licença, assinatura ou integração com o Mutum.
 
-O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. Na 1.2.0 cada pessoa gerencia seus próprios projetos, com nome e descrição opcional. A edição e a exclusão conferem conta e revisão. Não há conteúdo interno nesta etapa.
+O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
-## MariaDB no Hestia · 1.2.0
+## Projetos protegidos · 1.3.0
+
+Abra o projeto pelo título ou pelo menu. Cada área (Casa, Terreno e Encaixe) tem notas independentes com salvamento explícito. A revisão é do projeto inteiro. Uma gravação concorrente impede sobrescrever a revisão mais nova. O contador não armazena histórico de versões. A estrutura reserva coleções de casas, terrenos e estudos, medidas em milímetros e eixos x, y, z para as etapas seguintes. Ainda não há desenho ou cálculo de encaixe.
+
+Cada projeto usa uma chave aleatória de 32 bytes. PHP Sodium cifra e autentica o documento em XChaCha20-Poly1305 com nonce aleatório de 24 bytes por gravação. Nome, descrição e notas só entram cifrados no MariaDB. O identificador, dono pseudônimo, revisão, datas, sequência, tamanho aproximado e versão do envelope continuam observáveis. A autenticação vincula o conteúdo ao identificador, dono, revisão e datas. Não evita a reposição integral de um estado anterior válido por um administrador.
+
+O processo casaplanejada-keys@ recebe o chaveiro via LoadCredential do systemd. O cofre entrega ao PHP apenas chaves de projeto mediante apresentação do envelope. A chave mestra fica fora do site, do Git, do banco e do diretório da conta Hestia. Não exponha o socket à rede. O usuário goootech compartilha permissões com outros sites, inclusive acesso ao socket e às credenciais do banco. Para isolar uma aplicação comprometida, separe usuário Hestia, arquivos, pool PHP-FPM e socket. A proteção atual cobre uma cópia isolada do banco. O servidor autorizado lê os dados ao abri-los.
+
+### Operação no Hestia
+
+Use o publicador conferido de `ops/casa-cofre-130` sobre a 1.2.0 verificada, com MariaDB local e serviço systemd. Não rode instaladores antigos. Antes da troca o publicador pausa gravações e renomeia a tabela de origem. A restauração em project_vault exige destino vazio e confere o conteúdo completo em transação e por nova conexão. A tabela original é retirada após validar a migração, o serviço de chaves, o site e a nova versão. Após reabrir gravações, não volte para 1.2.0 nem sobrescreva o banco atual com o arquivo da transição. Preserve as chaves, faça nova cópia e corrija para frente.
+
+- Mantenha backups regulares da tabela project_vault e das configurações privadas. O arquivo cifrado em /var/backups da transição só contém os dados existentes naquele instante.
+- Guarde uma cópia de recuperação do chaveiro de /etc/casaplanejada em cofre externo protegido e separado dos dados. A cópia provisória sob /root está na mesma VM. Verifique a recuperação fora da máquina. A perda do chaveiro inviabiliza a leitura. Exclua esses caminhos dos backups conjuntos com os dados.
+- Em ambiente isolado, disponibilize o chaveiro original ao serviço com a versão ativa da época do arquivo. Configure um clone sem var/mariadb.ready para um MariaDB casa_restore_* vazio, crie a tabela com bin/schema-130.sql e execute `php bin/cifrar-projetos.php --recover "$SHA256" < "$ARQUIVO"` usando o hash confiável registrado no dia. Confira com `php bin/projetos.php --verify-locked`. Nunca restaure sobre produção.
+- Para rotação, pause as gravações, drene as requisições, faça backup e adicione uma versão nova ao chaveiro mantendo as antigas. Após validar a versão ativa em novos processos, rode `php bin/cifrar-projetos.php --rotate` e confira com --verify-locked antes de reabrir. O processo troca os envelopes e preserva as chaves de projeto. Mantenha versões antigas durante a retenção dos backups.
+- Revise cópias legadas em private/casa-db-120.*, snapshots, backups Hestia e logs binários do MariaDB. A migração não cifra retroativamente essas mídias. Proteja-as e descarte-as conforme a retenção autorizada.
+
+### Ensaios
+
+Use duas bases MariaDB descartáveis vazias com prefixo casa_test_. Aponte CASA_TEST_DB para o JSON privado de cada ensaio. Execute `composer test` na primeira e `node tests/migration.mjs` na segunda. Os testes usam o agente por pipes. A publicação também valida o socket com CLI e PHP web.
+
+## Histórico do MariaDB no Hestia · 1.2.0
 
 A aplicação usa exclusivamente MariaDB, InnoDB e utf8mb4. O PHP da aplicação e o CLI precisam de PDO MySQL. O banco local da Goootech é `goootech_casaplanejada`. A conta `goootech_casaweb` usa o socket local e recebe apenas SELECT, INSERT, UPDATE e DELETE na tabela projects após a instalação. A identidade continua sendo o mesmo hash de emissor e identificador do Quati.
 
@@ -18,7 +40,7 @@ Antes da liberação, uma falha na troca aciona a recuperação da 1.1.1. Banco,
 
 Inclua o MariaDB nos backups do Hestia, proteja os arquivos privados e teste a restauração separadamente. Reconfira as permissões e o bloqueio de acesso remoto da conta após restauração ou mudança de usuário no painel. Para conferir o sistema em operação, rode `php bin/projetos.php` e `php bin/testar-site.php` no clone privado.
 
-### Instalações novas
+### Instalações novas com serviço de chaves já configurado
 
 Prepare um banco MariaDB local vazio e uma conta própria. Crie `var/` em modo 0700 e `var/database.json` em modo 0600 sob o proprietário do site, com os campos `database`, `user` e `password` (senha aleatória com pelo menos 24 caracteres). Nunca inclua credenciais no Git, na linha de comando, na pasta pública ou nos logs. Para a criação inicial da tabela, a conta também precisa de CREATE. O instalador executa `php bin/projetos.php --install` uma única vez. Depois, restrinja a conta aos quatro privilégios da aplicação. Não execute essa instalação sobre um SQLite existente.
 

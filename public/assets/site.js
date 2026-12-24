@@ -48,10 +48,11 @@ async function verify(activity = false) {
             options.body = new URLSearchParams({csrf:document.querySelector('[name="csrf"]').value});
         }
         const response = await fetch('/estado.php', options);
-        if (response.status === 403) return location.reload();
+        if (response.status === 403) return lockView();
         if (!response.ok) return;
         const state = await response.json();
-        if (state.version !== page.dataset.version || state.login !== page.dataset.login) return location.reload();
+        if (state.login !== page.dataset.login) return lockView();
+        if (state.version !== page.dataset.version) return location.reload();
         if (state.remaining) schedule(state.remaining);
         if (activity) lastSignal = Date.now();
     } catch {
@@ -105,6 +106,27 @@ if (accountMenu) {
   });
 }
 
+function lockView() {
+    if (notes) notes.elements.namedItem('note').value = notes.elements.namedItem('note').defaultValue;
+    document.body.replaceChildren();
+    location.replace('/');
+}
+const notes = document.querySelector('form.notes');
+if (notes) {
+    const field = notes.elements.namedItem('note');
+    const unsaved = event => {
+        if (field.value === field.defaultValue) return;
+        event.preventDefault();
+        event.returnValue = true;
+    };
+    field.addEventListener('input', () => {
+        notes.querySelector('[role=status]').textContent = field.value === field.defaultValue
+            ? 'Até 4.000 caracteres' : 'Alterações não salvas';
+    });
+    window.addEventListener('beforeunload',unsaved);
+    notes.addEventListener('submit', () => window.removeEventListener('beforeunload',unsaved));
+}
+
 const dialog = document.querySelector('#project-dialog');
 if (dialog) {
     const form = dialog.querySelector('form');
@@ -129,7 +151,7 @@ if (dialog) {
         menu.addEventListener('toggle', () => {
             if (!menu.open) return;
             closeMenus(menu);
-            menu.classList.toggle('above', innerHeight-menu.getBoundingClientRect().bottom < 130);
+            menu.classList.toggle('above', innerHeight-menu.getBoundingClientRect().bottom < 166);
         });
     }
     for (const button of document.querySelectorAll('[data-action]')) {

@@ -3,12 +3,19 @@ declare(strict_types=1);
 require dirname(__DIR__).'/app/core.php';
 sessionOpen();
 require ROOT.'/app/Projects.php';
+function projectPath(string $id, string $section='house'): string
+{
+    if (!preg_match('/^[a-f0-9]{32}$/D',$id) || !in_array($section,ProjectVault::SECTIONS,true)) return '/';
+    return '/?projeto='.$id.'&area='.$section;
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!isset($_SESSION['auth'], $_SESSION['csrf']) || !is_string($_POST['csrf'] ?? null)
         || !hash_equals($_SESSION['csrf'], $_POST['csrf'])) {
         rejectForm('Sessão inválida. Volte ao site e entre novamente.');
     }
     if (!checkLogin(true, true)) redirect('/');
+    $return = ($_POST['action'] ?? '') === 'note' && is_string($_POST['id'] ?? null) && is_string($_POST['section'] ?? null)
+        ? projectPath($_POST['id'],$_POST['section']) : '/';
     try {
         flashToast('success', (new Projects($_SESSION['auth']))->change($_POST));
     } catch (InvalidArgumentException $error) {
@@ -19,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         error_log('CasaPlanejada projetos write '.get_class($error).' '.(int)$error->getCode());
         flashToast('error', 'Não foi possível salvar. Tente novamente.');
     }
-    redirect('/');
+    redirect($return);
 }
 $navigation = ($_SERVER['HTTP_SEC_FETCH_USER'] ?? '') === '?1'
     && in_array($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '', ['same-origin', 'none'], true);
@@ -27,10 +34,18 @@ $logged = checkLogin(false, $navigation);
 $account = $_SESSION['auth'] ?? [];
 $toasts = takeToasts();
 $csrf = $_SESSION['csrf'] ?? '';
-session_write_close();
+$current = null;
+$section = $_GET['area'] ?? 'house';
 if ($logged) {
     try {
-        $projects = (new Projects($account))->list();
+        $service = new Projects($account);
+        if (isset($_GET['projeto'])) {
+            if (!is_string($_GET['projeto']) || !in_array($section,ProjectVault::SECTIONS,true)) throw new ProjectConflict();
+            $current = $service->view($_GET['projeto']);
+        } else $projects = $service->list();
+    } catch (ProjectConflict) {
+        flashToast('warning','Projeto indisponível.');
+        redirect('/');
     } catch (Throwable $error) {
         error_log('CasaPlanejada projetos read '.get_class($error).' '.(int)$error->getCode());
         http_response_code(503);
@@ -39,9 +54,12 @@ if ($logged) {
     }
 }
 
+session_write_close();
+
 function icon(string $id): void
 {
     static $paths = [
+        'layers' => 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
         'plus' => 'M5 12h14M12 5v14',
         'close' => 'm6 6 12 12M18 6 6 18',
         'edit' => 'm16 4 4 4m-2-6 4 4L8 20l-6 2 2-6Z',
@@ -75,7 +93,7 @@ $features = [
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CasaPlanejada | <?= $logged ? 'Meus projetos' : 'Planeje sua casa' ?></title>
+<title>CasaPlanejada | <?= $logged ? ($current ? 'Projeto' : 'Meus projetos') : 'Planeje sua casa' ?></title>
 <meta name="theme-color" content="#fcfaf4">
 <meta name="description" content="Um espaço gratuito para pensar a sua casa, dos cômodos ao terreno e às instalações. Acesse com a sua conta Quati.">
 <link rel="icon" href="/favicon.ico?v=<?= VERSION ?>" sizes="any">
@@ -123,7 +141,7 @@ $features = [
 </div></header>
 <main>
 <?php if ($logged): ?>
-<?php require ROOT.'/app/projects-view.php' ?>
+<?php require ROOT.($current ? '/app/workspace-view.php' : '/app/projects-view.php') ?>
 <?php else: ?>
 <section class="wrap hero">
 <div class="intro">

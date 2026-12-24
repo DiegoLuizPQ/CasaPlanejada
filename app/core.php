@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 ini_set('display_errors', '0');
+ini_set('zend.exception_ignore_args', '1');
 const ROOT = __DIR__.'/..';
 require_once __DIR__.'/toasts.php';
 $version = trim(file_get_contents(ROOT.'/VERSION.txt'));

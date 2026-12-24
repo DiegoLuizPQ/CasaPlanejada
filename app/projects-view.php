@@ -22,13 +22,14 @@
             <li data-id="<?= escape($project['id']) ?>" data-revision="<?= (int)$project['revision'] ?>">
                 <span class="symbol"><?php icon('plan') ?></span>
                 <div class="project-info">
-                    <h2><?= escape($project['name']) ?></h2>
+                    <h2><a href="<?= escape(projectPath($project['id'])) ?>"><?= escape($project['name']) ?></a></h2>
                     <?php if ($project['description'] !== ''): ?><p><?= escape($project['description']) ?></p><?php endif ?>
                 </div>
                 <time datetime="<?= $date->format('c') ?>">Atualizado em <?= $date->format('d/m/Y') ?></time>
                 <details class="project-menu">
                     <summary aria-label="Ações de <?= escape($project['name']) ?>"><span aria-hidden="true">•••</span></summary>
                     <div>
+                        <a href="<?= escape(projectPath($project['id'])) ?>"><?php icon('arrow') ?> Abrir</a>
                         <button type="button" data-action="edit"><?php icon('edit') ?> Editar</button>
                         <button type="button" data-action="delete"><?php icon('trash') ?> Excluir</button>
                     </div>

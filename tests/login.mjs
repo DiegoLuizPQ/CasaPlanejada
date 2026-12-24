@@ -103,7 +103,7 @@ try {
     await once(provider,'listening');
     const issuer = 'https://127.0.0.1:'+provider.address().port;
     server = spawn('php',['-d','curl.cainfo='+dir+'/cert','-d','session.save_path='+dir,
-        '-S','127.0.0.1:0','-t','public'],{cwd:dir,env:{...process.env,NO_PROXY:'127.0.0.1',no_proxy:'127.0.0.1'}});
+        '-S','127.0.0.1:0','-t','public'],{cwd:dir,env:{...process.env,CASA_KEYS_TEST:dir,NO_PROXY:'127.0.0.1',no_proxy:'127.0.0.1'}});
     const [message] = await once(server.stderr,'data');
     const base = String(message).match(/http:\/\/127.0.0.1:\d+/)?.[0];
     assert.ok(base,'Falha ao iniciar servidor PHP isolado');
@@ -212,10 +212,23 @@ try {
     assert.match(list,/Casa &lt;A&gt;/);
     assert.match(list,/&quot;Teste&quot; &amp; sol/);
     const id = list.match(/data-id="([a-f0-9]{32})"/)[1];
-    const edit = {id,revision:'1',csrf,action:'edit',name:'Casa do campo'};
+    const target='/?projeto='+id+'&area=house';
+    const inside=(await get(target)).text;
+    assert.match(inside,/O que você quer na casa/);
+    const note={id,csrf,action:'note',section:'house',revision:'1',note:'Casa <privada> 🏡'};
+    assert.equal((await get(target,note)).next,target);
+    assert.match((await get(target)).text,/Casa &lt;privada&gt; 🏡/);
+    assert.doesNotMatch((await get('/?projeto='+id+'&area=land')).text,/privada/);
+    assert.equal((await get(target,{...note,csrf:'bad'})).status,403);
+    await get(target,{...note,note:'invasão'});
+    toast((await get(target)).text,'warning','já foi excluído');
+    const edit = {id,revision:'2',csrf,action:'edit',name:'Casa do campo'};
     setAuth({sub:'outra'});
     mode='sub';
     assert.doesNotMatch((await get('/')).text,/Casa &lt;A&gt;/);
+    assert.equal((await get(target)).next,'/');
+    await get(target,{...note,revision:'2',note:'Outra conta'});
+    assert.equal((await get(target)).next,'/');
     for (const action of ['edit','delete']) {
         await get('/',{...edit,action});
         toast((await get('/')).text,'warning','já foi excluído');
@@ -225,10 +238,12 @@ try {
     await get('/',edit);
     const edited = (await get('/')).text;
     assert.match(edited,/Casa do campo/);
+    assert.match((await get(target)).text,/Casa &lt;privada&gt; 🏡/);
+    console.log('OK · abertura, notas por área, revisão, isolamento, CSRF e preservação das notas');
     toast(edited,'success','Projeto atualizado.');
     await get('/',{...edit,action:'delete'});
     toast((await get('/')).text,'warning','já foi excluído');
-    await get('/',{...edit,action:'delete',revision:'2'});
+    await get('/',{...edit,action:'delete',revision:'3'});
     const removed = (await get('/')).text;
     assert.match(removed,/Nenhum projeto ainda/);
     toast(removed,'success','Projeto excluído.');

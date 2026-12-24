@@ -5,6 +5,13 @@ header('Content-Type: application/json; charset=utf-8');
 require ROOT.'/app/Database.php';
 try {
     Database::check(Database::connect());
+    if (is_file(ROOT.'/var/vault.probe')) {
+        require ROOT.'/app/ProjectVault.php';
+        if (!hash_equals(trim(file_get_contents(ROOT.'/var/vault.probe')), (new ProjectVault())->fingerprint())) {
+            throw new RuntimeException();
+        }
+        header('X-Keys-Ready: 1');
+    }
     header('X-Projects-Ready: 1');
 } catch (Throwable $error) {
     http_response_code(503);

@@ -17,7 +17,7 @@ function checkPage(string $path, int $expected, bool $fresh = false, bool $asset
         CURLOPT_ENCODING => $fresh ? 'identity' : '',
         CURLOPT_HTTPHEADER => $fresh ? ['Cache-Control: no-cache, no-store', 'Pragma: no-cache'] : [],
         CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$headers): int {
-            if (preg_match('/^(X-App-Version|X-Projects-Ready|Age|X-Cache|CF-Cache-Status|Content-Type|Content-Encoding):\s*([^\r\n]*)/i', $line, $m)) {
+            if (preg_match('/^(X-App-Version|X-Projects-Ready|X-Keys-Ready|Age|X-Cache|CF-Cache-Status|Content-Type|Content-Encoding):\s*([^\r\n]*)/i', $line, $m)) {
                 $headers[strtolower($m[1])] = trim($m[2]);
             }
             return strlen($line);
@@ -91,6 +91,7 @@ function publishedVersions(string $version, bool $fresh): bool
             }
         } else {
             if (($headers['x-projects-ready'] ?? '') !== '1') $ok = false;
+            if (is_file(dirname(__DIR__).'/var/vault.probe') && ($headers['x-keys-ready'] ?? '') !== '1') $ok = false;
             $state = json_decode($body, true);
             if (($state['login'] ?? null) !== '') {
                 fwrite(STDERR, "Resposta anônima inválida em /estado.php.\n");

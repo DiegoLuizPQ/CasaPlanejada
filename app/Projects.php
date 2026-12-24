@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/Database.php';
+require_once __DIR__.'/ProjectVault.php';
 
 final class ProjectConflict extends RuntimeException {}
 
@@ -21,10 +22,30 @@ final class Projects
 
     public function list(): array
     {
-        $statement = $this->db->prepare('SELECT id,name,description,revision,updated_at FROM projects
-            WHERE owner=? ORDER BY updated_at DESC,seq DESC');
+        $statement = $this->db->prepare('SELECT * FROM project_vault WHERE owner=? ORDER BY updated_at DESC,seq DESC');
         $statement->execute([$this->owner]);
-        return $statement->fetchAll();
+        $items = [];
+        $vault = new ProjectVault();
+        while ($row = $statement->fetch()) {
+            $doc = $vault->open($row);
+            $items[] = ['id'=>$row['id'],'revision'=>$row['revision'],'updated_at'=>$row['updated_at'],
+                'name'=>$doc['name'],'description'=>$doc['description']];
+        }
+        return $items;
+    }
+
+    private function row(string $id): array
+    {
+        if (!preg_match('/^[a-f0-9]{32}$/D',$id)) throw new ProjectConflict();
+        $q = $this->db->prepare('SELECT * FROM project_vault WHERE owner=? AND id=?');
+        $q->execute([$this->owner,$id]);
+        return $q->fetch() ?: throw new ProjectConflict();
+    }
+
+    public function view(string $id): array
+    {
+        $r = $this->row($id);
+        return ['id'=>$id,'revision'=>$r['revision']] + (new ProjectVault())->open($r);
     }
 
     private static function field(mixed $value, int $limit): string
@@ -41,16 +62,18 @@ final class Projects
     {
         if (!Database::ready()) throw new RuntimeException('Gravação temporariamente indisponível.');
         $action = $input['action'] ?? '';
-        if (!in_array($action,['create','edit','delete'],true)) throw new InvalidArgumentException('Ação inválida.');
-        if ($action !== 'delete') {
+        if (!in_array($action,['create','edit','delete','note'],true)) throw new InvalidArgumentException('Ação inválida.');
+        if ($action === 'create' || $action === 'edit') {
             $name = self::field($input['name'] ?? null,100);
             $description = self::field($input['description'] ?? '',500);
             if ($name === '' || str_contains($name,"\n")) throw new InvalidArgumentException('Informe o nome do projeto.');
         }
         if ($action === 'create') {
             $now = time();
-            $this->db->prepare('INSERT INTO projects (id,owner,name,description,created_at,updated_at)
-                VALUES (?,?,?,?,?,?)')->execute([bin2hex(random_bytes(16)), $this->owner, $name, $description, $now, $now]);
+            $r = (new ProjectVault())->seal(['id'=>bin2hex(random_bytes(16)), 'owner'=>$this->owner,
+                'revision'=>1, 'created_at'=>$now, 'updated_at'=>$now], ProjectVault::document($name,$description));
+            $this->db->prepare('INSERT INTO project_vault (id,owner,revision,created_at,updated_at,key_version,wrapped_key,sealed)
+                VALUES (:id,:owner,:revision,:created_at,:updated_at,:key_version,:wrapped_key,:sealed)')->execute($r);
             return 'Projeto criado.';
         }
         $id = $input['id'] ?? null;
@@ -59,16 +82,33 @@ final class Projects
             !is_string($revision) || !preg_match('/^[1-9][0-9]{0,18}$/D',$revision) || (string)(int)$revision !== $revision) {
             throw new InvalidArgumentException('Projeto inválido.');
         }
+        $row = $this->row($id);
+        if ((string)$row['revision'] !== $revision) throw new ProjectConflict();
+        $vault = new ProjectVault();
+        $doc = $vault->open($row);
         $params = [$this->owner,$id,(int)$revision];
-        if ($action === 'edit') {
-            $statement = $this->db->prepare('UPDATE projects SET name=?,description=?,updated_at=?,revision=revision+1
-                WHERE owner=? AND id=? AND revision=CAST(? AS UNSIGNED)');
-            $statement->execute([$name,$description,time(),...$params]);
-        } else {
-            $statement = $this->db->prepare('DELETE FROM projects WHERE owner=? AND id=? AND revision=CAST(? AS UNSIGNED)');
+        if ($action === 'delete') {
+            $statement = $this->db->prepare('DELETE FROM project_vault WHERE owner=? AND id=? AND revision=CAST(? AS UNSIGNED)');
             $statement->execute($params);
+        } else {
+            if ($action === 'note') {
+                $section = $input['section'] ?? '';
+                if (!in_array($section,ProjectVault::SECTIONS,true)) throw new InvalidArgumentException('Área inválida.');
+                $doc['notes'][$section] = self::field($input['note'] ?? null,4000);
+            } else {
+                $doc['name'] = $name;
+                $doc['description'] = $description;
+            }
+            $row['updated_at'] = time();
+            ++$row['revision'];
+            $r = $vault->seal($row,$doc);
+            $statement = $this->db->prepare('UPDATE project_vault SET key_version=?,wrapped_key=?,sealed=?,updated_at=?,revision=revision+1
+                WHERE owner=? AND id=? AND revision=CAST(? AS UNSIGNED)');
+            $statement->execute([$r['key_version'],$r['wrapped_key'],$r['sealed'],$r['updated_at'],...$params]);
         }
         if ($statement->rowCount() !== 1) throw new ProjectConflict();
-        return $action === 'edit' ? 'Projeto atualizado.' : 'Projeto excluído.';
+        return match ($action) {
+            'edit'=>'Projeto atualizado.', 'delete'=>'Projeto excluído.', 'note'=>'Anotações salvas.',
+        };
     }
 }
