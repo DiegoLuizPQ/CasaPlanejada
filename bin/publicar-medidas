@@ -1,0 +1,210 @@
+#!/bin/bash
+# Serviço transitório executado como goootech. Somente código e recursos da aplicação.
+set +x
+set -Eeuo pipefail
+umask 077
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+unset CASA_KEYS_TEST PHPRC PHP_INI_SCAN_DIR GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+base=1ae87b5dc79496d6fb9bd2137fe28594c4c3e608
+main=cc1eb96c6bdf0741ade49dfd987e6250ddf2af52
+to=b8484721bc9e8ca2668bb7a2a99aa21835b06456
+tree=5f4d623f2df57bc560d500c717db0111c80560e4
+quati=0834cf679cb9de3f42c3a5b64d2be5be7aea1cb4
+stop() { echo "INTERROMPIDO | $*" >&2; exit 1; }
+trap 'echo "Falha na linha $LINENO" >&2' ERR
+[[ $(id -un) == goootech && $# == 0 && $0 =~ ^/run/casa-med\.[a-zA-Z0-9]+$ &&
+   -f $0 && ! -L $0 && $(stat -c %u:%a "$0") == 0:640 ]] || stop 'Confira usuário e arquivo do publicador.'
+export HOME=/home/goootech GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
+web=$HOME/web/casaplanejada.goootech.net
+app=$web/private/casaplanejada
+site=$web/public_html
+q=$HOME/web/quati.goootech.net/public_html
+cd "$app"
+[[ $(pwd -P) == "$app" && $(realpath "$q") == "$q" && $(realpath "$site/assets") == "$site/assets" &&
+   -d var && ! -L var && -O var && $(stat -c %a var) == 700 && ! -L $web/private/.casa-install.lock ]] ||
+    stop 'Caminhos ou permissões divergentes.'
+exec 9>>"$web/private/.casa-install.lock"
+flock -n 9 || stop 'Outro instalador ativo.'
+gitq() { git -C "$q" "$@"; }
+check_repo() {
+    local dir=$1 name=$2 op
+    [[ $(git -C "$dir" rev-parse --show-toplevel) == "$dir" && -d $dir/.git && ! -L $dir/.git ]] || stop "Clone inválido em $name."
+    case "$(git -C "$dir" remote get-url origin)" in
+        "git@github.com:DiegoLuizPQ/$name.git"|"ssh://git@ssh.github.com:443/DiegoLuizPQ/$name.git") ;;
+        *) stop "Origem SSH divergente em $name." ;;
+    esac
+    git -C "$dir" diff --quiet && git -C "$dir" diff --cached --quiet || stop "Alterações locais em $name."
+    for op in rebase-apply rebase-merge MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD sequencer index.lock; do
+        [[ ! -e $dir/.git/$op ]] || stop "Operação Git pendente em $name."
+    done
+}
+check_repo "$app" CasaPlanejada
+check_repo "$q" Quati
+[[ $(gitq rev-parse HEAD) == "$quati" && $(gitq branch --show-current) == main ]] || stop 'Revisão Quati inesperada.'
+checksum() {
+    sha256sum --strict --quiet -c <<'SHA256'
+2e1069fe6c254941533598e4787cb92ebe258828a008e8b69a7dc066a9222735  README.md
+7d072b48526b023950e4c48db01e8c273554a6401119f5691e7589ba9bc65d9d  VERSION.txt
+d896cd2e4f1e865ed7a4ca14d3d7490d2ee4fc900e73039a05d4e8e37081f622  app/Planning.php
+a62308824dc9b1cd0cb811def1c6bfc5ce1c89295c4b6b8c4c79821ee92fa4f6  app/workspace-view.php
+aa4643e61bc1d050a65a16bd39fa2685282ff7c6a9397e55e0e09436b194f8e9  public/assets/site.css
+051232d7cb153c9d36f1ca12656b73c7c455b776071005362b78f7ddc7d40dfe  public/assets/site.js
+9f9d01840ee2cf099fe6b583915377f947254cbb6676e3d5d98d2972fa396c38  tests/login.mjs
+SHA256
+}
+identity() {
+    local file
+    for file in var/database.json var/config.json var/client.json; do
+        [[ -O $file && -f $file && ! -L $file && $(stat -c %a "$file") == 600 ]] || stop 'Confira arquivos privados.'
+    done
+    for file in index.php estado.php entrar.php foto.php sair.php oidc/callback.php; do
+        [[ -f $site/$file && $(realpath "$site/$file") == "$site/$file" ]] &&
+            printf "<?php\nrequire '%s/public/%s';\n" "$app" "$file" | cmp -s - "$site/$file" || stop "Entrada Hestia divergente em $file."
+    done
+    php -r '
+        require "app/Database.php";
+        try {
+            $db=Database::connect();
+            exit($db->query("SELECT DATABASE(),CURRENT_USER()")->fetch(PDO::FETCH_NUM) === ["goootech_casaplanejada","goootech_casaweb@localhost"] ? 0 : 1);
+        } catch (Throwable $e) { exit(1); }' || stop 'Banco ou conta local divergente.'
+}
+oidc() {
+    local module runtime
+    for module in Continuity.php Controller/CancellationMfa.php; do
+        runtime=$q/oidc/vendor/simplesamlphp/simplesamlphp/modules/quati/src/$module
+        [[ -f $runtime && $(realpath "$runtime") == "$runtime" ]] &&
+            gitq cat-file blob "$quati:oidc/modules/quati/src/$module" | cmp -s - "$runtime" ||
+            stop "Módulo instalado divergente em $module."
+    done
+    (
+        cd "$q"
+        php bin/check-oidc-trust
+        php bin/oidc-continuity --check | php -r '
+            $r=json_decode(stream_get_contents(STDIN),true);
+            exit(($r["enabled"]??false)===true && ($r["schema_ready"]??false)===true ? 0 : 1);'
+        php -r '
+            require "oidc/vendor/autoload.php";
+            require "vendor/autoload.php";
+            require "config/environment.php";
+            exit(class_exists("OTPHP\\TOTP") && App\Service\OidcContinuityPolicy::idle()===3600 &&
+                App\Service\OidcEntryPolicy::allowed("/quati/cancellation-mfa","POST",[],[]) &&
+                !App\Service\OidcEntryPolicy::allowed("/quati/cancellation-mfa","GET",[],[]) ? 0 : 1);'
+    )
+    php bin/conferir-registro.php "$q" --require-session
+    php bin/verificar.php
+}
+[[ $(git rev-parse HEAD) == "$base" && -z $(git branch --show-current) && $(cat VERSION.txt) == 1.4.0 &&
+   $(git rev-parse refs/heads/main) == "$main" && $(git rev-parse "$base^") == 6cbbe1d7f08414c63d21a33eb839b2dd203cadbe &&
+   $(git rev-parse "$base^^") == "$main" &&
+   $(git rev-parse "$to^") == "$base" && $(git rev-parse "$to^{tree}") == "$tree" ]] ||
+    stop 'Esperado 1.4.0 em HEAD destacado e main local intacta.'
+[[ $(git rev-parse FETCH_HEAD^) == "$to" && $(git diff --name-status "$to" FETCH_HEAD) == $'A\tbin/publicar-medidas' ]] ||
+    stop 'Transporte não reconhecido.'
+git cat-file blob 'FETCH_HEAD:bin/publicar-medidas' | cmp -s - "$0" || stop 'Publicador diferente do transporte.'
+[[ ! -e var/vault.probe && ! -L var/vault.probe && ! -e var/projects.sqlite && ! -L var/projects.sqlite ]] ||
+    stop 'Confira vestígios de migração ou recuperação.'
+ready() {
+    [[ -f var/mariadb.ready && ! -L var/mariadb.ready && -O var/mariadb.ready &&
+       $(stat -c %a var/mariadb.ready) == 600 ]] || stop 'Ativação ausente ou permissões inválidas.'
+}
+locked() {
+    [[ ! -e var/mariadb.ready && ! -L var/mariadb.ready && -f $backup/ready && ! -L $backup/ready ]] ||
+        stop 'O bloqueio das gravações não foi confirmado.'
+}
+ready
+identity
+php bin/projetos.php
+oidc
+php bin/testar-site.php
+echo "ORIGEM_OK | $base | Quati $quati"
+backup=$(mktemp -d "$web/private/medidas-before.XXXXXXXX")
+stage=$backup/stage
+mkdir -m 700 "$stage"
+git archive "$to" | tar -xf - -C "$stage"
+(cd "$stage"; checksum; find app bin public -type f -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null)
+for ext in css js; do
+    src=$stage/public/assets/site.$ext
+    hash=$(sha256sum "$src" | cut -d' ' -f1)
+    dst=$site/assets/site.$hash.$ext
+    if [[ ! -e $dst && ! -L $dst ]]; then install -m 644 "$src" "$dst"; fi
+    [[ -f $dst && ! -L $dst ]] && cmp -s "$src" "$dst" || stop 'Recurso local divergente.'
+done
+php "$stage/bin/testar-site.php" --recursos
+echo "CHECKSUM_OK | $to"
+printf '%s\n' "$base" > "$backup/commit"
+snapshot=$backup/projetos.jsonl
+recover() {
+    local rc=$?
+    trap - EXIT ERR INT TERM HUP
+    if [[ -f var/mariadb.ready ]]; then
+        echo 'GRAVACOES_ATIVAS | manter o commit e os dados ativos. Não repetir automaticamente.' >&2
+        exit "$rc"
+    fi
+    echo 'RECUPERACAO_INICIADA'
+    locked
+    if [[ $(git rev-parse HEAD) == "$to" ]]; then
+        git switch --quiet --detach "$base"
+    fi
+    [[ $(git rev-parse HEAD) == "$base" && $(cat VERSION.txt) == 1.4.0 ]] || stop 'Confira o clone antes de liberar gravações.'
+    git diff --quiet "$base" -- || stop 'Divergência na recuperação.'
+    rm -f var/vault.probe "$stage/var/database.json"
+    php bin/projetos.php --verify-locked
+    mv "$backup/ready" var/mariadb.ready
+    sleep 3
+    php bin/testar-site.php --publicacao
+    echo 'RECUPERACAO_CONFIRMADA | 1.4.0 | banco e cofre mantidos'
+    exit "$rc"
+}
+ready
+[[ $(git rev-parse HEAD) == "$base" ]] || stop 'Origem alterada.'
+trap recover EXIT
+trap 'exit 1' INT TERM HUP
+mv var/mariadb.ready "$backup/ready"
+locked
+mkdir -m 700 "$stage/var"
+ln var/database.json "$stage/var/database.json"
+# Drenar escritas já iniciadas com o SQL da versão anterior.
+php -r '
+    require "app/Database.php";
+    $db=Database::connect();
+    $db->exec("SET SESSION innodb_lock_wait_timeout=15");
+    $db->beginTransaction();
+    $db->query("SELECT seq FROM project_vault FOR UPDATE")->fetchAll();
+    $db->commit();'
+php "$stage/bin/cifrar-projetos.php" --snapshot > "$snapshot"
+[[ -s $snapshot && $(stat -c %a "$snapshot") == 600 ]] || stop 'Resguardo inválido.'
+sha256sum "$snapshot" > "$snapshot.sha256"
+sync -f "$snapshot"
+php "$stage/bin/cifrar-projetos.php" --snapshot | cmp -s - "$snapshot" || stop 'Dados alterados durante o resguardo.'
+sha256sum -c --strict "$snapshot.sha256"
+echo "BACKUP_CIFRADO | $(cat "$snapshot.sha256")"
+php "$stage/bin/cifrar-projetos.php" --probe > "$backup/probe"
+rm "$stage/var/database.json"
+ln "$backup/probe" var/vault.probe
+git switch --quiet --detach "$to"
+checksum
+[[ $(git rev-parse HEAD) == "$to" && $(cat VERSION.txt) == 1.4.1 ]] || stop 'Versão local divergente.'
+php bin/projetos.php --verify-locked
+identity
+oidc
+sleep 3
+if ! php bin/testar-site.php --publicacao; then
+    sleep 5
+    php bin/testar-site.php --publicacao
+fi
+echo COFRE_PHP_WEB_OK
+locked
+php bin/cifrar-projetos.php --snapshot | cmp -s - "$snapshot" || stop 'Banco divergiu. Não sobrescrever o banco.'
+sha256sum -c --strict "$snapshot.sha256"
+echo DADOS_IDENTICOS
+rm var/vault.probe
+mv "$backup/ready" var/mariadb.ready
+trap - EXIT INT TERM HUP
+echo PUBLICACAO_CONFIRMADA
+ready
+php bin/projetos.php
+php bin/testar-site.php
+check_repo "$app" CasaPlanejada
+[[ $(git rev-parse HEAD) == "$to" && $(git rev-parse refs/heads/main) == "$main" ]] || stop 'Confira o commit ativo.'
+echo "CASAPLANEJADA_OK | 1.4.1 | $to"
+echo VALIDACAO_FINAL_OK
