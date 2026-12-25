@@ -147,3 +147,23 @@ console.log('OK · zoom e centro da planta ao recolher, expandir, girar e ajusta
     }
     console.log('OK · encaixe próximo, paredes, limites, vizinhos, várias pendências e retorno seguro');
 }
+
+// A seleção desenha uma única alça. Testar os quatro lados, inclusive no zoom
+// mínimo e em corredores tão estreitos que a alça precisa ficar deslocada.
+for(const gripSize of [18,24]) for(const scale of [.005,.025,.1,1]) {
+    Object.assign(viewport,{left:80,top:100,gripSize,scale});
+    for(const r of [{x:0,y:0,w:3000,h:4000},{x:300,y:200,w:800,h:1200}]) {
+        const corner={x:viewport.left+(r.x+r.w)*scale,y:viewport.top+(r.y+r.h)*scale};
+        const {x,y,size}=viewport.grip(r);
+        assert.equal(size,gripSize);
+        assert(viewport.onGrip(r,corner));
+        assert(!viewport.onGrip(r,{x:corner.x-r.w*scale/2,y:corner.y-r.h*scale/2}));
+        assert(!viewport.onGrip(undefined,corner));
+        for(const [a,b] of [[0,0],[0,size-.1],[size-.1,0],[size-.1,size-.1]])
+            assert(viewport.onGrip(r,{x:x+a,y:y+b}));
+        for(const [a,b] of [[-.1,1],[1,-.1],[size,1],[1,size]])
+            assert(!viewport.onGrip(r,{x:x+a,y:y+b}));
+    }
+}
+assert(!viewport.onGrip({x:0,y:0,w:1,h:1},{x:10,y:15}));
+console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos corredores');

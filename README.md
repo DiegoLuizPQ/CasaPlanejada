@@ -4,6 +4,10 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Redimensionamento direto · 1.6.3
+
+Ao selecionar um cômodo com lados fixos e sem restrição adicional de área, arraste o quadrado do canto inferior direito para mudar as medidas. Arraste o corpo do cômodo para movê-lo. A alça funciona com o painel recolhido. Em **Mover vista**, o arraste controla a câmera.
+
 ## Reorganização da planta · 1.6.2
 
 É possível deixar um cômodo fora do contorno ou sobre outro durante a edição. Um toque na sobreposição alterna a seleção. Arraste para mover o selecionado. O destaque tracejado mostra os conflitos. Só a planta válida entra na fila de gravação.
@@ -30,7 +34,7 @@ O PHP confere dimensões, limites e posições antes de gravar o documento cifra
 
 Em Casa, abra **Editar planta**. Arraste um cômodo ou informe X e Y em metros a partir do canto superior esquerdo. As coordenadas digitadas preservam até três casas decimais. A grade adapta as linhas visíveis ao zoom. O encaixe usa o passo selecionado e prioriza as bordas próximas. Alt suspende o encaixe durante o arraste. Com o foco no desenho, use as setas para mover pelo passo escolhido ou Shift e as setas para mover 1 mm. Use a roda, a pinça e o arraste no fundo. O percentual central recentraliza a planta.
 
-Selecione um item fora da planta e toque no local desejado ou use **Posicionar**. **Retirar** mantém o cômodo no cadastro e no saldo. **Redimensionar** libera a alça inferior direita apenas para lados fixos sem restrição de área. Para alterar faixas, use **Cadastro**. **Organizar** refaz a disposição com uma única espessura entre blocos vizinhos e no perímetro. O padrão é 0 cm. A circulação pode ser cadastrada como outro bloco. No terreno, os recuos completos delimitam a área disponível.
+Selecione um item fora da planta e toque no local desejado ou use **Posicionar**. **Retirar** mantém o cômodo no cadastro e no saldo. Para alterar faixas ou restrições de área, use **Cadastro**. **Organizar** refaz a disposição com uma única espessura entre blocos vizinhos e no perímetro. O padrão é 0 cm. A circulação pode ser cadastrada como outro bloco. No terreno, os recuos completos delimitam a área disponível.
 
 Cada casa guarda posições em milímetros, giro e espessura no documento cifrado existente. O navegador agrupa movimentos e aguarda a confirmação ao concluir. Abrir, selecionar ou ampliar preserva a revisão. O PHP recalcula os limites e confere sobreposição, vínculo, revisão e saldo. Uma alteração pelo cadastro que inviabiliza uma posição devolve o bloco à lista. A distribuição é retangular, em um pavimento. Tracejados representam estimativas. Uma tentativa automática incompleta pode ser ajustada manualmente.
 

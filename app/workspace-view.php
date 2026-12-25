@@ -187,7 +187,6 @@ $areas = [
                 <div class="ed-row">
                     <button id="ed-rotate">Girar 90°</button>
                     <button id="ed-remove">Retirar</button>
-                    <button id="ed-unlock" aria-pressed="false">Redimensionar</button>
                 </div>
             </div>
         </div>

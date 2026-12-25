@@ -39,12 +39,13 @@ function open(opt:Options) {
     const step=()=>Number(input('step').value);
     const list=(layout=state)=>rects(layout,rooms);
     const current=()=>list().find(r=>r.id===selected);
+    const canResize=()=>!enabled('pan') && !!rooms.get(selected)?.resize;
     const view=new View(host,opt,()=>{
         const rectangles=list(trial??state);
         const bad=trial || pending()?conflicts(rectangles,opt.frame,state.wall):new Set<string>();
         if(invalid) bad.add(selected);
         return {rectangles,wall:state.wall,selected,bad,
-            handle:enabled('unlock'),grid:enabled('grid')?step():0,
+            handle:canResize(),grid:enabled('grid')?step():0,
             dims:enabled('dims'),dragging:!!trial};
     },el('fit'));
 
@@ -97,8 +98,6 @@ function open(opt:Options) {
         el('actions').hidden=!room?.box;
         el('apply').textContent=r?'Aplicar':'Posicionar';
         el('rotate').hidden=el('remove').hidden=!r;
-        el('unlock').hidden=!r || !room?.resize;
-        if(el('unlock').hidden) toggle('unlock',false);
         const b=r??(room && box(room,state));
         el('measures').textContent=b?(b.free?'≈ ':'')+meters(b.w)+' × '+meters(b.h)+' m':'Sem medidas';
         input('x').value=meters(r?.x??state.wall);
@@ -108,11 +107,11 @@ function open(opt:Options) {
         btn('redo').disabled=!future.length || pending();
         adjust.hidden=!pending();
         el('status').hidden=pending();
+        host.classList.remove('ed-resizing');
         host.classList.toggle('ed-panning',enabled('pan'));
         view.redraw();
     }
     function choose(id:string) {
-        if(id!==selected) toggle('unlock',false);
         selected=id;feedback();refresh();
     }
     // A contagem só corre em repouso. Inclui os controles fora do canvas.
@@ -222,6 +221,7 @@ function open(opt:Options) {
     }
     function resize(r:Rect,point:XY) {
         const w=Math.max(0,point.x-r.x),h=Math.max(0,point.y-r.y);
+        if(w===r.w && h===r.h) return state;
         const size={id:r.id,width:r.turn?h:w,depth:r.turn?w:h,unlock:true as const};
         return {...state,sizes:[...state.sizes.filter(v=>v.id!==r.id),size]};
     }
@@ -253,11 +253,10 @@ function open(opt:Options) {
     click('in',()=>view.zoom(1.25));
     click('out',()=>view.zoom(.8));
     click('fit',()=>view.fit());
-    for(const id of ['grid','dims','pan','snap','unlock']) {
-        toggle(id,!['pan','unlock'].includes(id));
+    for(const id of ['grid','dims','pan','snap']) {
+        toggle(id,id!=='pan');
         click(id,()=>{
             toggle(id,!enabled(id));
-            if(id==='unlock' && enabled(id)) toggle('pan',false);
             refresh();
         });
     }
@@ -329,20 +328,25 @@ function open(opt:Options) {
         const anchor=view.world(start),{x,y}=anchor;
         const active=current();
         const pan=enabled('pan') || e.button===1 || start.x<26 || start.y<26;
-        const handle=!pan && !!active && enabled('unlock') &&
-            Math.hypot(x-active.x-active.w,y-active.y-active.h)*view.scale<20;
+        // O gesto fica definido no primeiro contato, antes de mudar a seleção.
+        const handle=!pan && canResize() && view.onGrip(active,start);
         // Arrastar pega o bloco visível. Um toque sem arraste alterna os sobrepostos.
         const hits=pan?[]:list().filter(o=>x>=o.x && x<o.x+o.w && y>=o.y && y<o.y+o.h);
         const index=hits.findIndex(o=>o.id===selected);
         const r=handle?active:index<0?hits.at(-1):hits[index];
         const cycle=!handle && hits.length>1 && index>=0?hits[(index+1)%hits.length].id:undefined;
         if(r) choose(r.id);
+        host.classList.toggle('ed-resizing',handle);
         const b=r?.bath;
         const bath=!!(r && b && !handle && x>=r.x+b.x && x<r.x+b.x+b.w && y>=r.y+b.y && y<r.y+b.y+b.h);
         drag={start,anchor,r,resize:handle,bath,moved:false,cycle};
     },opts);
     host.addEventListener('pointermove',e=>{
-        if(!pointers.has(e.pointerId)) return;
+        if(!pointers.has(e.pointerId)) {
+            if(!pointers.size && e.pointerType==='mouse')
+                host.classList.toggle('ed-resizing',canResize() && view.onGrip(current(),local(e)));
+            return;
+        }
         const p=local(e),prev=pointers.get(e.pointerId)!;
         const before=pointers.size===2?pinch():null;
         pointers.set(e.pointerId,p);
@@ -352,7 +356,8 @@ function open(opt:Options) {
             return;
         }
         if(!drag) return;
-        if(!drag.moved && Math.hypot(p.x-drag.start.x,p.y-drag.start.y)<3) return;
+        const threshold=drag.resize && e.pointerType==='touch'?6:3;
+        if(!drag.moved && Math.hypot(p.x-drag.start.x,p.y-drag.start.y)<threshold) return;
         drag.moved=true;
         const {r,anchor,resize:handle}=drag;
         if(!r) {view.zoom(1,prev,p);return;}
@@ -374,8 +379,12 @@ function open(opt:Options) {
         if(handle) el('measures').textContent=meters(now.w)+' × '+meters(now.h)+' m';
         view.redraw();
     },opts);
+    host.addEventListener('pointerleave',()=>{
+        if(!pointers.size) host.classList.remove('ed-resizing');
+    },opts);
     function release(e:PointerEvent) {
         if(!pointers.delete(e.pointerId)) return;
+        host.classList.remove('ed-resizing');
         const active=drag;
         drag=null;
         if(e.type==='pointerup' && active) {

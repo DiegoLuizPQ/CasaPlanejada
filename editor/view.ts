@@ -11,6 +11,7 @@ const interval=(n:number)=>{
 
 export class View {
     stage:Konva.Stage;
+    private readonly gripSize=matchMedia('(any-pointer: coarse)').matches?24:18;
     layer=new Konva.Layer({listening:false});
     left=0; top=0; scale=.05; fitted=.05;
     width=0; height=0;
@@ -53,6 +54,19 @@ export class View {
         this.left=target.x-p.x*this.scale;
         this.top=target.y-p.y*this.scale;
         this.redraw();
+    }
+    // A área de toque coincide com o quadrado visível em qualquer zoom.
+    // Em blocos estreitos, deixar o centro livre para reposicionamento.
+    private grip(r:Rect) {
+        const size=this.gripSize;
+        const edge=(start:number,length:number)=>start+length-Math.min(size/2,length/3);
+        return {x:edge(this.left+r.x*this.scale,r.w*this.scale),
+                y:edge(this.top+r.y*this.scale,r.h*this.scale),size};
+    }
+    onGrip(r:Rect|undefined,p:XY) {
+        if(!r || p.x<gutter || p.y<gutter) return false;
+        const {x,y,size}=this.grip(r);
+        return p.x>=x && p.y>=y && p.x<x+size && p.y<y+size;
     }
     private paint(c:CanvasRenderingContext2D) {
         if(!this.width) return;
@@ -155,8 +169,11 @@ export class View {
             }
             c.restore();
             if(isActive && handle) {
-                c.fillStyle=accent;c.fillRect(a+rw-8,b+rh-8,16,16);
-                outline(a+rw-8,b+rh-8,16,16,'white');
+                const {x:gx,y:gy,size}=this.grip(r);
+                c.fillStyle=accent;c.fillRect(gx,gy,size,size);
+                outline(gx+.75,gy+.75,size-1.5,size-1.5,'white');
+                for(const offset of [5,9])
+                    line(gx+offset,gy+size-5,gx+size-5,gy+offset,'white',1.5);
             }
         }
         c.fillStyle='#fcfaf4';c.fillRect(0,0,w,gutter);c.fillRect(0,0,gutter,h);
