@@ -3,7 +3,6 @@ declare(strict_types=1);
 $areas = [
     'house'=>['Construções','plan'],
     'land'=>['Terreno','land'],
-    'study'=>['Encaixe','layers'],
 ];
 ?>
 <section class="wrap projects notebook" aria-labelledby="name">
@@ -30,7 +29,7 @@ $areas = [
             <input type="hidden" name="id" value="<?= escape($current['id']) ?>">
             <input type="hidden" name="revision" value="<?= (int)$current['revision'] ?>">
             <input type="hidden" name="section" value="<?= $section ?>">
-            <select id="note-scope" name="house" aria-label="Anotações de" hidden></select>
+            <select id="note-scope" name="scope" aria-label="Anotações de" hidden></select>
             <textarea aria-label="Anotações" id="note" name="note" maxlength="4000" rows="4" autocomplete="off" spellcheck="false"><?= "\n".escape($current['notes'][$section]) ?></textarea>
             <div class="form-actions"><span role="status">Até 4.000 caracteres</span><button type="submit" class="button small">Salvar anotações</button></div>
         </form>
@@ -116,14 +115,14 @@ $areas = [
                     </div>
                 </fieldset>
             </fieldset>
-            <fieldset id="setbacks">
-                <legend>Recuos (m)</legend>
+            <details id="setbacks">
+                <summary>Recuos (m)</summary>
                 <div class="input-grid">
                 <?php foreach (['front'=>'Frente','back'=>'Fundos','left'=>'Esquerda','right'=>'Direita'] as $key=>$title): ?>
                     <label><?= $title ?><input inputmode="decimal" maxlength="10" name="<?= $key ?>" placeholder="A definir"></label>
                 <?php endforeach ?>
                 </div>
-            </fieldset>
+            </details>
         </fieldset>
         <p id="confirm-text"></p>
         <label id="revision-label">Revisão anterior<select name="previous"></select></label>
@@ -141,6 +140,86 @@ $areas = [
         <button type="button" aria-label="Fechar desenho" data-close-drawing><?php icon('close') ?></button>
     </div>
     <div id="drawing-content"></div>
+</dialog>
+
+<dialog id="lot-editor" aria-labelledby="lot-title">
+    <header>
+        <button id="lot-close" aria-label="Fechar">×</button>
+        <strong id="lot-title"></strong>
+        <button id="lot-undo" aria-label="Desfazer">↶</button>
+        <button id="lot-redo" aria-label="Refazer">↷</button>
+        <button id="lot-save" class="button small">Salvar</button>
+    </header>
+    <div class="lot-bar">
+        <button id="lot-mode" aria-pressed="false">Contorno</button>
+        <select id="lot-add" aria-label="Inserir ou selecionar construção"></select>
+        <button id="lot-options" aria-expanded="false" aria-controls="lot-panel">Opções</button>
+    </div>
+    <div class="lot-stage">
+        <svg id="lot-surface" tabindex="0" role="group" aria-label="Terreno em escala"></svg>
+        <div class="lot-zoom">
+            <button id="lot-out" aria-label="Diminuir zoom">−</button>
+            <button id="lot-fit">Ajustar</button>
+            <button id="lot-in" aria-label="Aumentar zoom">+</button>
+        </div>
+        <output id="lot-alert" role="status" hidden></output>
+        <button id="lot-finish" class="button small" hidden>Fechar contorno</button>
+    </div>
+    <aside id="lot-panel">
+        <div class="lot-row"><strong id="lot-heading"></strong><output id="lot-area"></output></div>
+        <button id="lot-reset" hidden>Descartar medidas pendentes</button>
+        <div id="lot-points" hidden>
+            <select id="lot-vertex" aria-label="Vértice e divisa"></select>
+            <form id="lot-coordinates">
+                <div class="lot-fields">
+                    <label>X (m)<input id="lot-vx" inputmode="decimal" required></label>
+                    <label>Y (m)<input id="lot-vy" inputmode="decimal" required></label>
+                </div>
+                <label id="lot-edge">Recuo da divisa (m)<input id="lot-gap" inputmode="decimal" placeholder="A definir"></label>
+                <div class="lot-row">
+                    <button id="lot-all" type="button">Usar em todas</button>
+                    <button id="lot-point" class="lot-accent">Aplicar</button>
+                </div>
+            </form>
+            <div class="lot-row">
+                <button id="lot-split">+ Vértice</button>
+                <button id="lot-drop">Remover</button>
+            </div>
+            <button id="lot-zero">Zerar recuos pendentes</button>
+            <details id="lot-shapes">
+                <summary>Formatos</summary>
+                <button id="lot-draw">Desenhar por pontos</button>
+                <button id="lot-rect">Retângulo original</button>
+                <button id="lot-l">Em L</button>
+                <button id="lot-trap">Trapézio</button>
+            </details>
+        </div>
+        <div id="lot-build" hidden>
+            <output id="lot-measures"></output>
+            <form id="lot-position">
+                <div class="lot-fields">
+                    <label>X (m)<input id="lot-x" inputmode="decimal" required></label>
+                    <label>Y (m)<input id="lot-y" inputmode="decimal" required></label>
+                </div>
+                <div class="lot-fields">
+                    <label>Giro (°)<input id="lot-angle" inputmode="numeric" required></label>
+                    <button id="lot-rotate" type="button">+ 90°</button>
+                </div>
+                <div class="lot-row">
+                    <button type="button" id="lot-remove">Retirar</button>
+                    <button class="lot-accent">Aplicar</button>
+                </div>
+            </form>
+            <button id="lot-suggest">Sugerir encaixe</button>
+            <div id="lot-alternatives"></div>
+            <button id="lot-review">Rever construção</button>
+        </div>
+        <div id="lot-list"></div>
+        <label>Grade<select id="lot-step">
+            <option value="1">Livre · 1 mm</option><option value="10">1 cm</option>
+            <option value="100" selected>10 cm</option><option value="500">50 cm</option><option value="1000">1 m</option>
+        </select></label>
+    </aside>
 </dialog>
 
 <dialog id="floor-editor" aria-labelledby="ed-name">

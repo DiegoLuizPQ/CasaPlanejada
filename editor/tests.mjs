@@ -340,3 +340,42 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
     console.log('OK · Ampliar em SVG, 19 tipos, quatro paredes, contorno, suíte girada e banheiro');
 
 }
+
+{
+    const load=async name=>{
+        const {outputFiles:[compiled]}=await build({entryPoints:[name],write:false,bundle:true,format:'esm'});
+        return import('data:text/javascript;base64,'+Buffer.from(compiled.contents).toString('base64'));
+    };
+    const {box,shapeError,valid,overlap,suggest}=await load('parcel.ts');
+    const {initial,serialize}=await load('lot-map.ts');
+    const old=[{id:'a',x:1100,y:2300,turn:true}];
+    const lot={measures:{setbacks:{back:2000,left:4000}},buildings:old};
+    const start=initial(lot);
+    assert.deepEqual(start.places,[{id:'a',angle:90,x:5100,y:4300}]);
+    assert.deepEqual(serialize(start,lot),{boundary:null,places:old});
+    const rect=(w,h,g=0)=>[[0,0,g],[w,0,g],[w,h,g],[0,h,g]];
+    const a=box({id:'a',angle:0,x:0,y:0},{w:6000,h:4000});
+    const notch=[[0,0,0],[1000,0,0],[1000,1000,0],[1500,1000,0],[1500,0,0],[8000,0,0],[8000,5000,0],[0,5000,0]];
+    assert(!shapeError(notch) && !valid(a,notch,[]));
+    assert(shapeError([[0,0,0],[80,85,0],[90,0,0],[0,90,0]]));
+    assert(valid(a,rect(6000,4000),[]));
+    assert(!valid(a,rect(6000,4000,1),[]));
+    const narrow=rect(5000,7000,500);
+    const [turn]=suggest(narrow,[],a);
+    assert.equal(turn.angle,90);
+    assert.equal(turn.w,6000);
+    assert(valid(turn,narrow,[]));
+    const guest={...a,id:'b'};
+    const [beside]=suggest(rect(12000,4000),[a],guest);
+    assert.equal(beside.x,6000);
+    assert(!overlap(a,beside));
+    assert(overlap(a,{...beside,cx:beside.cx-1}));
+    const diag=box({...guest,angle:45,x:3000},guest);
+    assert(overlap(a,diag));
+    const small=rect(4500,4000,100);
+    const suggestions=suggest(small,[],a);
+    assert(suggestions.length && suggestions.every(b=>valid(b,small,[]) && b.w<=a.w && b.h<=a.h && b.w*b.h<a.w*a.h));
+    assert.equal(a.w,6000);
+    assert.deepEqual(suggest(rect(5000,5000,null),[],a),[]);
+    console.log('OK · lote côncavo, divisas, contato, giro, vizinhos, simulação e coordenadas antigas');
+}

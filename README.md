@@ -4,6 +4,16 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Terreno e implantação · 1.8.0
+
+Em **Terreno → Editar terreno**, selecione **Contorno** para mover vértices, inserir um ponto em uma divisa ou desenhar outro perímetro em **Formatos**. Use **Implantar** e **+ Construção** para inserir ou selecionar uma construção. As opções no celular começam recolhidas. A frente da construção é indicada por um triângulo. O desenho usa milímetros inteiros, com X para a direita e Y para baixo. Cada terreno admite até 20 construções distintas, com medidas definidas e giro de 0° a 359°.
+
+- O perímetro é um polígono simples com 3 a 64 vértices, sem furos. X e Y vão de 0 a 1.000 metros. Cada divisa tem o recuo do vértice inicial até o próximo. É possível deixar recuos pendentes enquanto não houver implantação. Informe zero explicitamente quando for o caso.
+- A validação no navegador e em PHP considera a distância a cada segmento, reentrâncias e colisões entre as projeções retangulares. Contato exato é permitido. A área do polígono prevalece sobre medidas de cadastro. O editor mantém o retângulo original para restauração.
+- A busca amostra posições, alinhamentos e ângulos com prioridade para a dimensão real. Se necessário, mostra simulações de redução em azul. A busca é limitada e pode deixar de encontrar uma solução. O estudo geométrico depende dos recuos informados. Verifique as exigências locais, a planta interna e as medidas com um profissional antes de construir.
+- O documento cifrado mantém os vínculos por ID e a chave individual do projeto. As implantações retangulares antigas continuam relativas à origem após os recuos. Em polígonos, a posição é absoluta no desenho, pelo canto superior esquerdo da caixa envolvente. As anotações de Encaixe permanecem em Terreno → Anotações → Implantação. O histórico continua recuperável. Não é necessário converter o banco nem gerar novas chaves.
+- Para testar o editor, execute `npm ci`, `npm run build` e `npm test` em `editor/`. O pacote compilado está no repositório e é servido localmente.
+
 ## Ampliar · 1.7.5
 
 O desenho ampliado mostra as aberturas salvas dos cômodos, banheiros de suíte e do contorno. Os símbolos vetoriais acompanham o giro e o zoom. Cômodos sem posição mantêm seus vãos na miniatura separada. A ampliação é somente para leitura. Para mover ou alterar uma abertura, use **Editar planta → Aberturas**.

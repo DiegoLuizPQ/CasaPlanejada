@@ -106,7 +106,8 @@ final class Projects
                     if ($index===false) throw new ProjectConflict();
                     $doc['houses'][$index]['note']=$text;
                 } else {
-                    $doc['notes'][$section]=$text;
+                    $key=$section==='land' && ($input['scope']??'')==='study'?'study':$section;
+                    $doc['notes'][$key]=$text;
                 }
             } else {
                 $doc['name'] = $name;

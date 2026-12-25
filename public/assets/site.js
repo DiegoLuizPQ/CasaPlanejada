@@ -244,16 +244,18 @@ function initPlanning() {
     const types = {house:'Construção',land:'Terreno',room:'Cômodo'};
     let model = JSON.parse(panel.dataset.model);
     delete panel.dataset.model;
-    let activeHouse,activeLand=new URL(location.href).searchParams.get('terreno'),turn=false,editing,operation,kind,timer,inFlight,conflict=false;
+    const query=new URL(location.href).searchParams;
+    let activeHouse=query.get('construcao'),activeLand=query.get('terreno'),editing,operation,kind,timer,inFlight,conflict=false;
     let saved = note.value, general = saved, noteHouse = '', shownHouse;
     const scope=byId('note-scope'), notePanel=byId('note-panel');
     function loadNote(id) {
         noteHouse=id;
         scope.value=id;
-        const owner=model.houses.find(h=>h.id===id);
-        note.value=owner?(owner.note??''):general;
+        const owner=section==='house' && model.houses.find(h=>h.id===id);
+        note.value=section==='land' && id==='study'?model.studyNote:owner?(owner.note??''):general;
         saved=note.value;
-        byId('note-context').textContent=owner?.name??(shownHouse?'Gerais das construções':'');
+        byId('note-context').textContent=section==='land'?(id==='study'?'Implantação':'Terreno'):
+            owner?.name??(shownHouse?'Gerais das construções':'');
         areaStatus.textContent=note.value.length+' / 4.000';
     }
     function syncNote(house) {
@@ -278,6 +280,11 @@ function initPlanning() {
             select.disabled=false;
             note.readOnly=false;
         }
+    }
+    if(section==='land') {
+        scope.hidden=false;
+        scope.replaceChildren(new Option('Terreno',''),new Option('Implantação · antigo Encaixe','study'));
+        loadNote(query.get('area')==='study'?'study':'');
     }
     scope.onchange=()=>switchNote(scope,noteHouse,loadNote);
     const element = (tag,cls='',text='') => {
@@ -339,7 +346,7 @@ function initPlanning() {
         const select=element('select','picker');
         select.setAttribute('aria-label',types[key]);
         for(const item of items) {
-            const type=key==='house'?(item.buildingType??'Casa'):'';
+            const type=key==='house'?(item.buildingType??'Construção'):'';
             const label=type && type!=='Construção' && type!==item.name?item.name+' · '+type:item.name;
             select.add(new Option(label,item.id,false,item.id===selected.id));
         }
@@ -575,6 +582,14 @@ function initPlanning() {
     function diagram(item,land=false,enlarged=false) {
         const openings=enlarged && !land?item.layout?.openings??[]:[];
         const m=item.measures,frame=shape(m,true);
+        if(land && window.Casa2D?.terrain){
+            const map=Casa2D.terrain.thumbnail(item,model.houses,enlarged);
+            if(map) {
+                const sketch=element('div','sketch lot-preview');
+                sketch.append(map);
+                return sketch;
+            }
+        }
         const items=(item.rooms ?? []).map((room,index)=>{
             const r=shape(room.measures);
             return r && {...r,index,name:room.name};
@@ -726,27 +741,25 @@ function initPlanning() {
             cell.append(element('dt','',k),element('dd','',v));
             grid.append(cell);
         };
-        put(key==='land'?'Frente':'Largura',metric(m.width));
-        put('Profundidade',metric(m.depth));
-        put(key==='land'?'Área total':'Área externa',areaText(m));
+        if(item.boundary) {
+            put('Área total',Casa2D.terrain.area(item));
+            put('Divisas',String(item.boundary.length));
+            put('Construções',String(item.buildings?.length??0));
+        } else {
+            put(key==='land'?'Frente':'Largura',metric(m.width));
+            put('Profundidade',metric(m.depth));
+            put(key==='land'?'Área total':'Área externa',areaText(m));
+        }
         const details=element('div','house-data');
-        details.append(head,grid);
+        details.append(head);
+        if(key!=='land') details.append(grid);
         if(key==='house') {
-            const type=item.buildingType??'Casa';
+            const type=item.buildingType??'Construção';
             if(type!==item.name) head.querySelector('h2').append(element('small','building-kind',type));
             details.append(balance(item));
         }
-        if (key==='land') {
-            const s=m.setbacks;
-            const text=['Frente','Fundos','Esquerda','Direita'].map((label,i)=>{
-                const value=s[['front','back','left','right'][i]];
-                return label+' '+(value==null?'a definir':asNumber(value)+' m');
-            });
-            details.append(element('p','setback-line','Recuos · '+text.join('  /  ')));
-            const free=available(m);
-            if(free) details.append(element('p','usable','Disponível · '+asNumber(free[0])+' × '+asNumber(free[1])+' m · '+areaLabel(free[0]*free[1])));
-        }
-        details.append(button(key==='land'?'Ver terreno em 2D':'Editar planta','button small board-open',()=>startBoard(item,key)));
+        if(key==='land') details.append(button('Editar terreno','button small board-open',()=>openSite(item)));
+        else details.append(button('Editar planta','button small board-open',()=>startBoard(item,key)));
         card.append(details);
         const drawing=diagram(item,key==='land');
         if(drawing.childElementCount) {
@@ -757,6 +770,25 @@ function initPlanning() {
             visual.append(bar,drawing);
             card.classList.add('with-drawing');
             card.append(visual);
+        }
+        if(key==='land'){
+            card.classList.add('lot-card');
+            const metrics=element('details','lot-metrics');
+            metrics.append(element('summary','','Medidas e recuos'),grid);
+            const gaps=item.boundary?item.boundary.map((a,i)=>['Divisa '+(i+1),a[2]]):
+                ['front','back','left','right'].map((k,i)=>[['Frente','Fundos','Esquerda','Direita'][i],m.setbacks[k]]);
+            const list=element('div','lot-gaps');
+            for(const [label,gap] of gaps) list.append(element('span','',label+' · '+(gap==null?'A definir':asNumber(gap)+' m')));
+            metrics.append(list);
+            const free=!item.boundary && available(m);
+            if(free) metrics.append(element('p','usable','Área após recuos · '+areaLabel(free[0]*free[1])));
+            const names=(item.buildings??[]).map(p=>model.houses.find(h=>h.id===p.id)).filter(Boolean);
+            if(names.length) {
+                const legend=element('ul','lot-legend');
+                for(const h of names) legend.append(element('li','',(model.houses.indexOf(h)+1)+' · '+h.name));
+                card.append(legend);
+            }
+            card.append(metrics);
         }
         panel.append(card);
     }
@@ -793,73 +825,24 @@ function initPlanning() {
         panel.append(list);
     }
     async function openSite(land) {
-        if(!await flush() || byId('floor-editor').open) return;
-        const free=available(land.measures);
-        if(!free) return;
-        const frame={w:free[0],h:free[1],free:false};
-        const blocks=model.houses.map(({id,name,measures:m},index)=>{
-            const w=chosen(m.width),h=chosen(m.depth);
-            return {id,name,index,box:w&&h?{w,h,free:false}:null,color:palette[index%palette.length],area:0,resize:false};
-        });
-        Casa2D.open({
-            site:true,land:false,name:land.name+' · Área útil',rooms:blocks,frame,inset:null,limit:Infinity,
-            initial:{wall:0,places:land.buildings??[],sizes:[],bathMoves:[],openings:[]},
-            arrange:items=>arrange(frame,items).placed.map(({id,x,y})=>({id,x,y,turn:false})),
-            save:async layout=>{
-                if(!await write({action:'plan',op:'site',land:land.id,places:JSON.stringify(layout.places)}))
+        if(!window.Casa2D?.terrain) return failure('Editor indisponível. Recarregue a página.');
+        if(!await flush() || byId('lot-editor').open) return;
+        let changed=false;
+        Casa2D.terrain.open({land,items:model.houses,
+            save:async implant=>{
+                if(!await write({action:'plan',op:'implant',land:land.id,implant}))
                     throw new Error(error.textContent);
+                changed=true;
             },
-            close:()=>draw()
+            close:()=>{draw();if(changed) announce('Terreno salvo.');},
+            review:id=>{
+                const url=new URL(location.href);
+                url.searchParams.set('area','house');
+                url.searchParams.delete('terreno');
+                url.searchParams.set('construcao',id||'nova');
+                location.assign(url.href);
+            }
         });
-    }
-    function siteSummary(land) {
-        const free=available(land.measures);
-        const box=element('article','measure-card site-summary');
-        const bar=element('div','plan-row');
-        const places=land.buildings??[];
-        bar.append(element('h2','','Construções no terreno ('+places.length+')'));
-        const open=button('Editar encaixe','button small',()=>openSite(land));
-        open.disabled=!free || !model.houses.some(h=>rect(h.measures));
-        bar.append(open);
-        box.append(bar);
-        if(open.disabled) box.append(element('p','quiet',free?'Defina os lados de uma construção.':'Defina as medidas e os quatro recuos do terreno.'));
-        else if(places.length) {
-            const items=model.houses.filter(o=>places.some(p=>p.id===o.id));
-            const demo={name:land.name,rooms:items,measures:sides(...free),layout:{places,wall:0}};
-            box.append(diagram(demo),balance(demo));
-        }
-        panel.append(box);
-    }
-    function comparison(house,land) {
-        panel.append(element('h2','','Encaixe preliminar'));
-        if (!house || !land) {
-            panel.append(element('p','quiet',house?'Terreno pendente':land?'Construção pendente':'Construção e terreno pendentes'));
-            return;
-        }
-        const row=element('div','compare-row');
-        for(const [key,items,item] of [['house',model.houses,house],['land',model.lands,land]]) {
-            const label=element('label','',types[key]);
-            label.append(picker(key,items,item));
-            row.append(label);
-        }
-        const rotate=button(turn?'Giro de 90°':'Girar 90°','secondary',()=>{turn=!turn; draw();});
-        rotate.setAttribute('aria-pressed',String(turn));
-        row.append(rotate);
-        panel.append(row);
-        siteSummary(land);
-        const free=available(land.measures),m=house.measures;
-        let w=chosen(m.width),d=chosen(m.depth);
-        if (turn) [w,d]=[d,w];
-        if(!free || !w || !d) {
-            panel.append(element('p','quiet','Medidas ou recuos pendentes'));
-            return;
-        }
-        const shortages=[];
-        if(w>free[0]) shortages.push(asNumber(w-free[0])+' m de largura');
-        if(d>free[1]) shortages.push(asNumber(d-free[1])+' m de profundidade');
-        panel.append(element('p','quiet','Construção de '+asNumber(w)+' × '+asNumber(d)+' m · espaço disponível de '+asNumber(free[0])+' × '+asNumber(free[1])+' m'));
-        panel.append(element('p',shortages.length?'plan-error':'usable',shortages.length ?
-            'Não cabe nesta orientação. Falta '+shortages.join(' e ')+'.':'O contorno cabe nesta orientação.'));
     }
     function draw() {
         panel.replaceChildren();
@@ -867,7 +850,6 @@ function initPlanning() {
         activeHouse=house?.id;
         activeLand=land?.id;
         syncNote(house);
-        if (section==='study') return comparison(house,land);
         const item=section==='house'?house:land;
         const items=section==='house'?model.houses:model.lands;
         if (!item) {
@@ -882,12 +864,10 @@ function initPlanning() {
         summary(item,section);
         if (section==='house') rooms(item);
         else {
-            const link=element('a','expand','Encaixe de construções');
             const url=new URL(location.href);
-            url.searchParams.set('area','study');url.searchParams.set('terreno',item.id);
-            link.href=url.href;
-            link.onclick=async e=>{e.preventDefault();if(await flush()) location.assign(link.href);};
-            panel.append(link);
+            url.searchParams.set('area','land');
+            url.searchParams.set('terreno',item.id);
+            history.replaceState(null,'',url);
         }
     }
     // Prévia local. O servidor reconstrói e confere cada retângulo antes de gravar a revisão.
@@ -1082,6 +1062,10 @@ function initPlanning() {
         change.hidden=!change.textContent;
     }
     function preview() {
+        if(kind==='land' && editing?.boundary) {
+            warning.hidden=byId('suite-bath').hidden=byId('room-offer').hidden=byId('live-capacity').hidden=true;
+            return true;
+        }
         syncMeasures();
         placement=bath=null;
         byId('room-offer').hidden=true;
@@ -1192,7 +1176,10 @@ function initPlanning() {
         hide('room-options',!room);
         hide('building-options',key!=='house');
         hide('quantity-label',!room||!create);
-        hide('setbacks',!land);
+        const polygon=land && !!item?.boundary;
+        modal.classList.toggle('lot-rename',polygon);
+        hide('setbacks',!land || polygon);
+        byId('setbacks').open=land && !polygon && !matchMedia('(max-width:760px)').matches;
         hide('revision-label',!restore);
         warning.hidden=true;
         const title=restore?'Histórico do projeto':(remove?'Excluir ':create?'Adicionar ':'Editar ')+labels[key];
@@ -1206,7 +1193,7 @@ function initPlanning() {
             for (const old of model.history) field('previous').add(new Option('Rev. '+old.revision+' · '+new Date(old.time*1000).toLocaleString('pt-BR'),old.revision));
         } else if (!remove) {
             field('label').value=item?.name ?? (room?'Quarto':key==='house'?('Construção '+(model.houses.length+1)):'Terreno '+(model.lands.length+1));
-            field('buildingType').value=item?.buildingType??(item?'Casa':'');
+            field('buildingType').value=item?.buildingType??(item?'Construção':'');
             field('type').value=item?.type??'Quarto';
             resetBath(item);
             placeToggle.checked=false;
@@ -1317,7 +1304,7 @@ function initPlanning() {
         if (saved===note.value) return !conflict;
         if (inFlight) return flush();
         const text=note.value;
-        inFlight=write({action:'note',note:text,house:noteHouse});
+        inFlight=write({action:'note',note:text,...(section==='land'?{scope:noteHouse}:{house:noteHouse})});
         const ok=await inFlight;
         inFlight=null;
         if(!ok) return false;
@@ -1376,4 +1363,10 @@ function initPlanning() {
     });
     draw();
     showSaved();
+    if(section==='house' && query.has('construcao')) {
+        const id=query.get('construcao'),h=model.houses.find(item=>item.id===id);
+        if(id==='nova') openEditor('house','create');
+        else if(h) openEditor('house','edit',h);
+        const url=new URL(location.href);url.searchParams.delete('construcao');history.replaceState(null,'',url);
+    }
 }

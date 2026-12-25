@@ -123,6 +123,11 @@ final class Planning
     public static function change(array &$doc,array $input): void
     {
         $op=$input['op'] ?? '';
+        if ($op==='implant') {
+            $i=self::index($doc['lands'],$input['land']??null);
+            SitePlan::implant($doc,$i,$input['implant']??null);
+            return;
+        }
         if ($op==='site') {
             $i=self::index($doc['lands'],$input['land']??null);
             SitePlan::save($doc,$i,$input['places']??null);
@@ -178,10 +183,15 @@ final class Planning
         self::requireValid(is_string($name) && preg_match('/^[^\x00-\x1f\x7f]{1,80}$/uD',$name)===1 &&
             preg_match('/\S/u',$name)===1,'Informe um nome de até 80 caracteres.');
         $name=trim($name);
+        if ($kind==='land' && isset($existing['boundary'])) {
+            // O contorno personalizado é editado no mapa. Conservar as medidas de origem.
+            $items[$index]['name']=$name;
+            return;
+        }
         $entry=['name'=>$name,'measures'=>self::measures($input,$kind==='land')];
         if ($kind==='house') {
             $entry['rooms']=$existing['rooms'] ?? [];
-            $type=$input['buildingType'] ?? $existing['buildingType'] ?? ($existing?'Casa':'Construção');
+            $type=$input['buildingType'] ?? $existing['buildingType'] ?? 'Construção';
             self::requireValid(is_string($type) && preg_match('/^[^\x00-\x1f\x7f]{1,48}$/uD',$type)===1
                 && preg_match('/\S/u',$type)===1,'Informe um tipo de construção válido.');
             $entry['buildingType']=trim($type);
@@ -243,11 +253,14 @@ final class Planning
         foreach ($doc['history'] ?? [] as $version) {
             $history[]=['revision'=>$version['revision'],'time'=>$version['time']];
         }
-        $houses=$section==='land' ? [] : $doc['houses'];
+        $houses=$doc['houses'];
         if ($section!=='house') {
-            foreach (array_keys($houses) as $i) unset($houses[$i]['note']);
+            foreach (array_keys($houses) as $i) {
+                unset($houses[$i]['note']);
+                if ($section==='land') $houses[$i]=array_intersect_key($houses[$i],array_flip(['id','name','measures','buildingType']));
+            }
         }
-        return ['houses'=>$houses,
+        return ($section==='land'?['studyNote'=>$doc['notes']['study']]:[])+['houses'=>$houses,
             'lands'=>$section==='house' ? [] : $doc['lands'],'history'=>$history];
     }
 }

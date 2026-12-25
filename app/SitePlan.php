@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
 
-// Coordenadas relativas ao canto superior esquerdo da área útil do terreno.
+require_once __DIR__.'/Parcel.php';
+
+// Retângulos mantêm a origem histórica da área útil. Polígonos usam coordenadas do desenho.
 final class SitePlan
 {
     private static function sides(array $measures): array
@@ -20,11 +22,16 @@ final class SitePlan
     {
         if (!array_is_list($places) || count($places)>20) throw new InvalidArgumentException('Encaixe inválido.');
         if (!$places) return [];
-        [$width,$height]=self::sides($land['measures']);
-        $s=$land['measures']['setbacks'];
-        if (in_array(null,$s,true)) throw new InvalidArgumentException('Preencha os recuos do terreno, inclusive os de 0 m.');
-        $width-=$s['left']+$s['right'];
-        $height-=$s['front']+$s['back'];
+        $points=$land['boundary']??null;
+        if ($points===null) {
+            [$w,$h]=self::sides($land['measures']);
+            $s=$land['measures']['setbacks'];
+            if (in_array(null,$s,true)) throw new InvalidArgumentException('Informe os recuos, inclusive os de 0 m.');
+            $w-=$s['left']+$s['right'];
+            $h-=$s['front']+$s['back'];
+            $points=[[0,0,0],[$w,0,0],[$w,$h,0],[0,$h,0]];
+        }
+        if (in_array(null,array_column($points,2),true)) throw new InvalidArgumentException('Informe o recuo de cada divisa.');
         $available=array_column($doc['houses'],null,'id');
         $result=[];
         $bounds=[];
@@ -37,21 +44,39 @@ final class SitePlan
                 throw new InvalidArgumentException('Construção repetida ou posição inválida.');
             [$w,$h]=self::sides($available[$id]['measures']);
             unset($available[$id]);
-            if ($turn) [$w,$h]=[$h,$w];
-            if ($x<0 || $y<0 || $x+$w>$width || $y+$h>$height)
-                throw new InvalidArgumentException('Ajuste o encaixe no terreno. A construção ultrapassa a área útil.');
-            foreach ($bounds as [$a,$b,$right,$bottom]) {
-                if ($x<$right && $x+$w>$a && $y<$bottom && $y+$h>$b)
-                    throw new InvalidArgumentException('Ajuste o encaixe no terreno. Há construções sobrepostas.');
+            $angle=array_key_exists('angle',$p)?$p['angle']:($turn?90:0);
+            if (!is_int($angle) || $angle<0 || $angle>=360 || $turn!==($angle===90)
+                || $x<0 || $y<0 || $x>1000000 || $y>1000000) throw new InvalidArgumentException('Posição ou giro inválido.');
+            $r=Parcel::box($x,$y,$w,$h,$angle);
+            if (!Parcel::fits($r,$points)) throw new InvalidArgumentException('A construção ultrapassa o terreno ou um recuo.');
+            foreach ($bounds as $other) {
+                if (Parcel::overlap($r,$other)) throw new InvalidArgumentException('Há construções sobrepostas.');
             }
-            $bounds[]=[$x,$y,$x+$w,$y+$h];
-            $result[]=compact('id','x','y','turn');
+            $bounds[]=$r;
+            $entry=compact('id','x','y','turn');
+            if ($angle!==0 && $angle!==90) $entry['angle']=$angle;
+            $result[]=$entry;
         }
         return $result;
     }
 
+    public static function implant(array &$doc,int $index,mixed $raw): void
+    {
+        if (!is_string($raw) || strlen($raw)>16000) throw new InvalidArgumentException('Implantação inválida.');
+        $data=json_decode($raw,true,6);
+        if (!is_array($data) || !array_key_exists('boundary',$data) || !is_array($data['places']??null))
+            throw new InvalidArgumentException('Implantação inválida.');
+        $land=$doc['lands'][$index];
+        if ($data['boundary']===null) unset($land['boundary']);
+        else $land['boundary']=Parcel::polygon($data['boundary']);
+        $land['buildings']=self::validate($doc,$land,$data['places']);
+        $doc['lands'][$index]=$land;
+    }
+
     public static function save(array &$doc,int $index,mixed $raw): void
     {
+        if (isset($doc['lands'][$index]['boundary']) || array_column($doc['lands'][$index]['buildings']??[],'angle'))
+            throw new InvalidArgumentException('Reabra o terreno no novo editor.');
         if (!is_string($raw) || strlen($raw)>8000 || !is_array($places=json_decode($raw,true,5)) || !str_starts_with(ltrim($raw),'['))
             throw new InvalidArgumentException('Encaixe inválido.');
         $doc['lands'][$index]['buildings']=self::validate($doc,$doc['lands'][$index],$places);

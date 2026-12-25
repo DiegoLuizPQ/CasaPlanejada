@@ -45,6 +45,7 @@ if ($logged) {
         $service = new Projects($account);
         if (isset($_GET['projeto'])) {
             if (!is_string($_GET['projeto']) || !in_array($section,ProjectVault::SECTIONS,true)) throw new ProjectConflict();
+            if ($section==='study') $section='land';
             $current = $service->view($_GET['projeto']);
         } else $projects = $service->list();
     } catch (ProjectConflict) {
