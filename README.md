@@ -4,6 +4,12 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Planta dentro do terreno · 1.8.2
+
+A visualização do terreno, a ampliação e o editor desenham os cômodos na escala e no giro de cada construção. A planta vem da revisão atual do projeto. Antes de salvar a primeira planta, o desenho segue o esboço de Construções. Depois de salvar, aparecem somente os cômodos posicionados. Uma simulação de redução das dimensões externas não redimensiona a planta interna.
+
+A posição da construção no terreno continua independente dos cômodos. Não há migração do banco. Entre abas do mesmo navegador, uma alteração salva em Construções sinaliza a revisão para a aba Terreno. A atualização aguarda o fechamento de editores e protege anotações pendentes. A navegação entre as duas áreas também consulta a versão salva.
+
 ## Inserir uma construção · 1.8.1
 
 Em **Terreno → + Inserir construção**, escolha o item pelo nome e pelas medidas. Se o terreno tiver limites definidos e faltarem recuos, informe as distâncias ou escolha explicitamente 0 m para os lados em branco. O editor mantém a construção selecionada e as distâncias já informadas. Arraste a construção até a posição desejada e toque em **Salvar**. Antes de salvar, **Desfazer** reverte a inserção e o preenchimento dos recuos juntos.

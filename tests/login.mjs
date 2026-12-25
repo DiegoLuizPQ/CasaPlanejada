@@ -510,6 +510,18 @@ try {
     assert.equal(oldLot.studyNote,'Implantação anterior');
     assert.deepEqual(oldLot.lands.at(-1).buildings,[mainBlock]);
     assert(!oldLot.houses.some(h=>h.rooms || h.note || h.layout));
+    const view=oldLot.houses.find(h=>h.id===spare.id).floor;
+    assert.equal(view.saved,true);
+    assert.equal(view.parts.length,2);
+    assert.equal(view.parts[0].turn,true);
+    assert.deepEqual(view.parts[0].bath,bath);
+    assert.deepEqual(view.openings,openList);
+    assert(!view.parts.some(r=>r.measures || r.note));
+    assert.deepEqual(view.parts.map(r=>[r.name,r.x,r.y]),[['Suíte',1000,0],['Corredor',0,4000]]);
+    const renamedHall=await save({...corridor,op:'edit',item:withHall.rooms[1].id,label:'Circulação',section:'land'});
+    assert.equal(renamedHall.houses.find(h=>h.id===spare.id).floor.parts[1].name,'Circulação');
+    assert.deepEqual(renamedHall.lands,oldLot.lands);
+    console.log('OK · planta no terreno acompanha a revisão sem copiar cômodos para a implantação');
     const updated=await save({action:'note',section:'land',scope:'study',note:'Implantação revisada'});
     assert.equal(updated.studyNote,'Implantação revisada');
     const notch=[[0,0,0],[2000,0,0],[2000,5000,0],[3000,5000,0],[3000,0,0],[25000,0,0],[25000,20000,0],[0,20000,0]];

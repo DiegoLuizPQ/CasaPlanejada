@@ -579,11 +579,42 @@ function initPlanning() {
         }
         return {placed,outside};
     }
+    // Usar o mesmo esboço automático de Construções até existir uma planta salva.
+    // Uma posição ausente em uma planta salva é intencional e não deve ser inventada.
+    const projections=new WeakMap();
+    function siteItems() {
+        if(projections.has(model)) return projections.get(model);
+        const items=model.houses.map(h=>{
+            if(!h.floor) return h;
+            const {parts,saved,wall,openings}=h.floor;
+            const frame=shape(h.measures,true);
+            if(!frame) return h;
+            const placed=saved?parts:arrange(frame,parts).placed;
+            const plan=placed.map(r=>({...r,turn:!!r.turn,w:r.turn?r.h:r.w,h:r.turn?r.w:r.h,
+                bath:r.bath && Casa2D.orientBath(r.bath,r.h,!!r.turn),colors:palette[r.index%palette.length]}));
+            return {...h,plan,wall,openings};
+        });
+        projections.set(model,items);
+        return items;
+    }
+    function siteLegend(land) {
+        const list=element('ul','lot-legend');
+        for(const p of land.buildings??[]) {
+            const i=model.houses.findIndex(h=>h.id===p.id),h=model.houses[i];
+            if(!h) continue;
+            const entry=element('li','');
+            entry.append(element('span','lot-number',String(i+1)),element('strong','',h.name));
+            const w=chosen(h.measures.width),d=chosen(h.measures.depth);
+            if(w && d) entry.append(element('small','',asNumber(w)+' × '+asNumber(d)+' m'));
+            list.append(entry);
+        }
+        return list;
+    }
     function diagram(item,land=false,enlarged=false) {
         const openings=enlarged && !land?item.layout?.openings??[]:[];
         const m=item.measures,frame=shape(m,true);
         if(land && window.Casa2D?.terrain){
-            const map=Casa2D.terrain.thumbnail(item,model.houses,enlarged);
+            const map=Casa2D.terrain.thumbnail(item,siteItems(),enlarged);
             if(map) {
                 const sketch=element('div','sketch lot-preview');
                 sketch.append(map);
@@ -716,6 +747,7 @@ function initPlanning() {
             resize(0);
         }
         content.append(sketch);
+        if(land && item.buildings?.length) content.append(siteLegend(item));
         if(!land) {
             content.append(balance(item));
             const legend=element('ol','drawing-legend');
@@ -762,8 +794,17 @@ function initPlanning() {
             const actions=element('div','lot-actions');
             const ready=item.boundary || (chosen(m.width) && chosen(m.depth));
             const available=ready && model.houses.some(h=>!(item.buildings??[]).some(b=>b.id===h.id));
-            if(available) actions.append(button('+ Inserir construção','button small board-open',()=>openSite(item,true)));
-            actions.append(button('Editar terreno',available?'expand':'button small board-open',()=>openSite(item)));
+            const action=(name,icon,insert)=>{
+                const b=button('','lot-action'+(insert?' board-open':''),()=>openSite(item,insert));
+                const mark=canvas(24,24,'');
+                mark.removeAttribute('aria-label');
+                mark.setAttribute('aria-hidden','true');
+                mark.append(vector('path',{d:icon}));
+                b.append(mark,element('span','',name));
+                return b;
+            };
+            if(available) actions.append(action('Inserir construção','M12 5v14M5 12h14',true));
+            actions.append(action('Editar terreno','M15 5l4 4M4 20l4.5-1 12-12a2.9 2.9 0 0 0-4-4l-12 12z',false));
             details.append(actions);
         }
         else details.append(button('Editar planta','button small board-open',()=>startBoard(item,key)));
@@ -789,12 +830,7 @@ function initPlanning() {
             metrics.append(list);
             const free=!item.boundary && available(m);
             if(free) metrics.append(element('p','usable','Área após recuos · '+areaLabel(free[0]*free[1])));
-            const names=(item.buildings??[]).map(p=>model.houses.find(h=>h.id===p.id)).filter(Boolean);
-            if(names.length) {
-                const legend=element('ul','lot-legend');
-                for(const h of names) legend.append(element('li','',(model.houses.indexOf(h)+1)+' · '+h.name));
-                card.append(legend);
-            }
+            if(item.buildings?.length) card.append(siteLegend(item));
             card.append(metrics);
         }
         panel.append(card);
@@ -835,7 +871,7 @@ function initPlanning() {
         if(!window.Casa2D?.terrain) return failure('Editor indisponível. Recarregue a página.');
         if(!await flush() || byId('lot-editor').open) return;
         let changed=false;
-        Casa2D.terrain.open({addNow,land,items:model.houses,
+        Casa2D.terrain.open({addNow,land,items:siteItems(),
             save:async implant=>{
                 if(!await write({action:'plan',op:'implant',land:land.id,implant}))
                     throw new Error(error.textContent);
@@ -1250,6 +1286,22 @@ function initPlanning() {
     for(const b of form.querySelectorAll('[data-dismiss]')) b.onclick=()=>{ if(!submit.disabled) modal.close(); };
     modal.oncancel=e=>{if (submit.disabled) e.preventDefault();};
     byId('history').onclick=()=>openEditor(null,'restore');
+    // Entre abas do mesmo navegador só trafega o número da revisão, nunca a planta.
+    const updates=typeof BroadcastChannel==='function'?new BroadcastChannel('casaplanejada-'+notes.elements.id.value):null;
+    let newer=0,writing=0;
+    function checkRevision(){
+        if(newer<=Number(notes.elements.revision.value) || document.hidden || !page.dataset.login ||
+            conflict || writing || inFlight || note.value!==saved || document.querySelector('dialog[open]')) return;
+        location.reload();
+    }
+    if(section==='land' && updates) {
+        updates.onmessage=({data})=>{
+            if(!Number.isSafeInteger(data)) return;
+            newer=Math.max(newer,data);checkRevision();
+        };
+        document.addEventListener('visibilitychange',checkRevision);
+        document.addEventListener('close',checkRevision,true);
+    }
     function showSaved() {
         status.textContent='Salvo · rev. '+notes.elements.revision.value;
         byId('history').disabled=!model.history.length;
@@ -1268,6 +1320,7 @@ function initPlanning() {
     async function write(payload) {
         if (conflict) return false;
         status.textContent='Salvando…';
+        writing++;
         error.hidden=true;
         try {
             const body=new URLSearchParams({...payload,mode:'workspace',id:notes.elements.id.value,section,
@@ -1283,12 +1336,13 @@ function initPlanning() {
             if (!data.revision) throw new Error();
             notes.elements.revision.value=data.revision;
             model=data;
+            if(section==='house' && payload.action==='plan') updates?.postMessage(Number(data.revision));
             showSaved();
             return true;
         } catch {
             failure('Não foi possível confirmar a gravação. Confira sua conexão antes de tentar novamente.');
             return false;
-        }
+        } finally {writing--;}
     }
     function announce(text) {
         const group=element('div','toasts');

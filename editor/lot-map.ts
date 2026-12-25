@@ -1,7 +1,13 @@
+import {labelSpace,type Rect} from './geometry';
+import {labelPosition,pixels} from './labels';
+import {openingPreview} from './preview';
+import type {Area} from './suggestions';
+import type {Opening} from './openings';
 import {area,bounds,box,type Edge,type Box,type Place,type State} from './parcel';
 
 type Dimension={value:number|null,min:number|null,max:number|null};
-export type Item={id:string,name:string,buildingType?:string,measures:{width:Dimension,depth:Dimension}};
+type Part=Rect & {index:number,name:string,colors:[string,string]};
+export type Item={plan?:Part[],wall?:number,openings?:Opening[],id:string,name:string,buildingType?:string,measures:{width:Dimension,depth:Dimension}};
 export type Land=Item & {measures:{setbacks:Record<string,number|null>},boundary?:Edge[],
     buildings?:(Omit<Place,'angle'> & {turn:boolean,angle?:number})[]};
 export const num=(v:number)=>String(Math.round(v)/1000).replace('.',',');
@@ -49,6 +55,71 @@ const palette=['#b4d9c7','#f3c6a1','#c3dcef','#dbd2ed','#eee1a3'];
 let serial=0;
 type View={cam:Camera,width:number,height:number,edit?:boolean,draw?:boolean,vertex?:number,
     selected?:string,invalid?:Set<string>,ghost?:Box,step?:number};
+// Coordenadas locais em mm. A planta acompanha o mesmo giro e deslocamento da construção.
+// Manter o grupo em cache durante o arraste. Uma revisão nova troca os objetos de origem.
+const layers=new WeakMap<Item,{scale:number,flip:boolean,node:SVGElement}>();
+let pen:CanvasRenderingContext2D|null|undefined;
+function planLayer(item:Item,r:Box,s:number) {
+    const flip=r.angle>90 && r.angle<=270;
+    const cached=layers.get(item);
+    if(cached && cached.scale===s && cached.flip===flip) return cached.node.cloneNode(true);
+    const w=r.w*s,h=r.h*s,wall=(item.wall??0)*s;
+    const rooms=item.plan!;
+    const layer=el('g',{'data-floor':rooms.length,'pointer-events':'none',transform:'translate('+(-w/2)+' '+(-h/2)+')'});
+    const marks=s>=.009?openingPreview(item.openings??[],rooms,{w:r.w,h:r.h,free:false},0,0,s,wall)
+        .filter(m=>m.span>=7):[];
+    const blocked=marks.map(m=>m.blocked);
+    const stroke=Math.min(1.15,Math.max(.32,s*78));
+    const caption=(group:SVGElement,space:Area,name:string,color:string)=>{
+        if(space.h<10 || space.w<10 || name.length>80) return;
+        if(pen===undefined) pen=document.createElement('canvas').getContext('2d');
+        const words=[name];
+        if(name==='Banheiro comum'||name==='Banheiro') words.push('Banho','B');
+        if(name==='Banheiro da suíte') words.push('Banho','B');
+        for(const word of words){
+            const font=Math.min(12,space.h-3.1,Math.max(8.5,space.w/(word.length*.57+1)));
+            if(font<8) continue;
+            if(pen) pen.font='650 '+font+'px DM,Arial,sans-serif';
+            const width=(pen?.measureText(word).width??word.length*font*.68)+4;
+            const pos=labelPosition(space,width,font+3,blocked);
+            if(!pos) continue;
+            group.append(el('text',{x:pos.x,y:pos.y,stroke:'none',fill:color,'font-size':font,'font-weight':650,
+                'text-anchor':'middle','dominant-baseline':'central',transform:flip?'rotate(180 '+pos.x+' '+pos.y+')':'rotate(0)'},word));
+            return;
+        }
+    };
+    if(wall>0){
+        layer.append(el('rect',{x:wall/2,y:wall/2,width:w-wall,height:h-wall,stroke:ink,fill:'none','stroke-width':wall}));
+        for(const room of rooms) layer.append(el('rect',{x:room.x*s-wall/2,y:room.y*s-wall/2,width:room.w*s+wall,
+            height:room.h*s+wall,stroke:ink,fill:'none','stroke-width':wall}));
+    }
+    for(const room of rooms){
+        const [fill,color]=room.colors;
+        const x=room.x*s,y=room.y*s;
+        const g=el('g',{'data-room':room.index+1});
+        g.append(el('title',{},room.name+' · '+num(room.w)+' × '+num(room.h)+' m'),
+            el('rect',{x,y,width:room.w*s,height:room.h*s,stroke:color,fill,'stroke-width':stroke,
+                'stroke-dasharray':room.free?'3 2':'none'}));
+        if(room.bath){
+            const b=pixels(room.bath,s,x,y);
+            g.append(el('rect',{'data-bath':'true',x:b.x,y:b.y,width:b.w,height:b.h,
+                stroke:'#196766',fill:'#dbf4f2','stroke-width':stroke}));
+            caption(g,b,'Banheiro da suíte','#12504e');
+        }
+        caption(g,pixels(labelSpace(room.w,room.h,room.bath),s,x,y),room.name,ink);
+        layer.append(g);
+    }
+    for(const m of marks) layer.append(el('rect',{x:0,y:-m.outside,width:m.span,height:m.inside+m.outside,
+        transform:m.transform,stroke:'none',fill:'#fffefa'}));
+    for(const m of marks){
+        const g=el('g',{'data-opening':m.item.kind,transform:m.transform,stroke:m.color,'stroke-width':2*stroke,fill:'none'});
+        g.append(el('path',{d:m.path}));
+        if(m.dash) g.append(el('path',{d:m.dash,'stroke-dasharray':'4 3'}));
+        layer.append(g);
+    }
+    layers.set(item,{scale:s,flip,node:layer});
+    return layer;
+}
 export function paint(svg:SVGSVGElement,p:Edge[],buildings:Box[],items:Item[],v:View) {
     const {cam,width,height}=v,s=cam.scale;
     const X=(x:number)=>width/2+(x-cam.cx)*s,Y=(y:number)=>height/2+(y-cam.cy)*s;
@@ -101,9 +172,26 @@ export function paint(svg:SVGSVGElement,p:Edge[],buildings:Box[],items:Item[],v:
             opacity:(!ghost && v.ghost?.id===r.id)?0.25:1});
         const w=r.w*s,h=r.h*s;
         const title=item.name+' · '+num(r.w)+' × '+num(r.h)+' m';
-        g.append(el('title',{},title),el('rect',{x:-w/2,y:-h/2,width:w,height:h,stroke:color,
-            'stroke-width':active?2.6:1.5,fill:ghost?'#d8edff':bad?'#ffdbcf':palette[i%palette.length],
-            'stroke-dasharray':ghost?'6 4':'none'}));
+        // Uma redução simulada não representa a planta interna original.
+        const plan=!!item.plan?.length && r.w===dimensions(item)?.w && r.h===dimensions(item)?.h;
+        g.append(el('title',{},title));
+        const frame=el('rect',{x:-w/2,y:-h/2,width:w,height:h,stroke:color,'stroke-width':active?2.6:1.5,
+            fill:ghost?'#d8edff':bad?'#ffdbcf':plan?'#fffefa':palette[i%palette.length],
+            'stroke-dasharray':ghost?'6 4':'none','pointer-events':'all'});
+        if(plan){
+            g.append(el('rect',{x:-w/2,y:-h/2,width:w,height:h,fill:'#fffefa',stroke:'none'}),planLayer(item,r,s));
+            frame.setAttribute('fill',ghost?'#4398ed33':bad?'#f7553438':'none');
+            g.append(frame);
+            if(buildings.length>1 && w>=21 && h>=21){
+                const x=-w/2+2,y=-h/2+2;
+                const number=el('g',{transform:'translate('+x+' '+y+') rotate('+(-r.angle)+')','pointer-events':'none'});
+                number.append(el('circle',{r:7.6,fill:color,stroke:'#fffefa','stroke-width':1.1}),label(0,0,String(i+1),9,'#fff'));
+                g.append(number);
+            }
+            if(w>25 && h>25) g.append(el('path',{d:'M-4 '+(h/2+4)+'l4 -5 4 5Z',fill:color,stroke:'none'}));
+            scene.append(g);continue;
+        }
+        g.append(frame);
         if(h>25 && w>25) g.append(el('path',{d:'M-5 '+(h/2-2)+'l5 -5 5 5Z',fill:color,stroke:'none'}));
         const text=el('g',{transform:r.angle>90 && r.angle<=270?'rotate(180)':'rotate(0)'});
         const full=w>=item.name.length*7.8+12,both=h>54 && w>105;
@@ -126,9 +214,14 @@ export function paint(svg:SVGSVGElement,p:Edge[],buildings:Box[],items:Item[],v:
 export function thumbnail(land:Land,items:Item[],large=false) {
     const state=initial(land),p=state.boundary??rectangle(land);
     if(!p.length) return null;
-    const width=large?550:355,height=large?420:268;
+    const width=large?520:355;
+    const f=bounds(p);
+    const height=Math.round(Math.min(large?570:400,Math.max(large?300:220,68+(width-74)*f.h/f.w)));
     const svg=el('svg',{id:'lot-map-'+(++serial),role:'img','aria-label':land.name+' · '+sqm(area(p))+' · '+
-        state.places.map(r=>items.find(h=>h.id===r.id)?.name).join(', ')}) as SVGSVGElement;
+        state.places.map(r=>{
+            const item=items.find(h=>h.id===r.id);
+            return [item?.name,...(item?.plan??[]).map(room=>room.name)].join(', ');
+        }).join(' · ')}) as SVGSVGElement;
     paint(svg,p,boxes(state,items),items,{cam:fit(p,width,height),width,height});
     return svg;
 }

@@ -247,6 +247,32 @@ final class Planning
         self::requireValid(strlen(json_encode($doc,JSON_THROW_ON_ERROR))<=3500000,'O projeto atingiu o limite de tamanho.');
     }
 
+    // Projeção efêmera da planta. O terreno persiste apenas a referência à construção.
+    private static function siteBuilding(array $house): array
+    {
+        $item=array_intersect_key($house,array_flip(['id','name','measures','buildingType']));
+        $layout=$house['layout']??null;
+        $positions=array_column($layout['places']??[],null,'id');
+        $parts=[];
+        $exact=static fn(array $d)=>$d['value']??($d['min']===$d['max']?$d['min']:null);
+        foreach ($house['rooms'] as $index=>$room) {
+            $id=$room['id'];
+            $place=$positions[$id]??null;
+            if ($layout!==null && !$place) continue;
+            $m=$room['measures'];
+            $size=FloorPlan::shape($m,false);
+            if (!$size) continue;
+            $part=['id'=>$id,'index'=>$index,'name'=>$room['name'],'w'=>$size[0],'h'=>$size[1],
+                'free'=>!$exact($m['width']) || !$exact($m['depth']),'area'=>self::roomArea($m)];
+            if (isset($room['bath'])) $part['bath']=$room['bath'];
+            if ($place) $part+=['x'=>$place['x'],'y'=>$place['y'],'turn'=>$place['turn']];
+            $parts[]=$part;
+        }
+        if ($parts) $item['floor']=['parts'=>$parts,'saved'=>$layout!==null,'wall'=>$layout['wall']??0,
+            'openings'=>$layout['openings']??[]];
+        return $item;
+    }
+
     public static function client(array $doc, string $section): array
     {
         $history=[];
@@ -257,7 +283,7 @@ final class Planning
         if ($section!=='house') {
             foreach (array_keys($houses) as $i) {
                 unset($houses[$i]['note']);
-                if ($section==='land') $houses[$i]=array_intersect_key($houses[$i],array_flip(['id','name','measures','buildingType']));
+                if ($section==='land') $houses[$i]=self::siteBuilding($houses[$i]);
             }
         }
         return ($section==='land'?['studyNote'=>$doc['notes']['study']]:[])+['houses'=>$houses,
