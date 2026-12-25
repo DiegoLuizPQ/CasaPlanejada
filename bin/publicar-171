@@ -1,0 +1,186 @@
+#!/bin/bash
+# CasaPlanejada 1.7.1. Sem SQL, leitura de credenciais ou alterações no Quati.
+set +x
+exec 2>/dev/null
+set -Eeuo pipefail
+umask 077
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/home/goootech GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
+export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=12'
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+export LC_ALL=C
+target=53b5f65200d50d9d2ff187d86adf2d7d3c975b02
+base=8340cf045e90cd8bf9e5baf0db2b33fd0cffc918
+main=5cfcd058e1533cfd956eb5d3505d9c4023251230
+oldtree=1d336ed46d1d50c23c7340030e89f3cfa8de7a71
+tree=66891b30b947b2edce63e4db9a20563d26ded65e
+oldmanifest=569bd925b37d722a168a0cacea6beedaf9aeb46694bf37080517b964d5ec5fad
+manifest=1ffaed75d96f9227e03a5cf807a79a6b3670e755b977ba51e6bc16cd24d93796
+web=$HOME/web/casaplanejada.goootech.net
+app=$web/private/casaplanejada
+site=$web/public_html
+url=https://casaplanejada.goootech.net
+fail() { echo "INTERROMPIDO | $1"; exit 1; }
+trap 'echo "INTERROMPIDO | linha $LINENO"' ERR
+[[ $# == 0 && $(id -un) == goootech && $0 =~ ^/run/cp171\.[A-Za-z0-9]{8}$ &&
+   -f $0 && ! -L $0 && $(stat -c %u:%a "$0") == 0:640 ]] || fail 'Arquivo ou usuário inesperado.'
+cd "$app"
+[[ $(pwd -P) == "$app" && $(realpath "$site/assets") == "$site/assets" &&
+   -d .git && ! -L .git && ! -L $web/private/.casa-install.lock ]] || fail 'Caminhos divergentes.'
+exec 9>>"$web/private/.casa-install.lock"
+flock -n 9 || fail 'Outro instalador está ativo.'
+g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c maintenance.auto=false "$@"; }
+case "$(g remote get-url origin)" in
+    git@github.com:DiegoLuizPQ/CasaPlanejada.git|ssh://git@ssh.github.com:443/DiegoLuizPQ/CasaPlanejada.git) ;;
+    *) fail 'Origem SSH divergente.' ;;
+esac
+before=$(g branch --show-current)
+[[ -z $before || $before == feature/casa-160-sugestoes-suite ]] || fail 'Branch ativa inesperada.'
+[[ $(g rev-parse --show-toplevel) == "$app" && $(g rev-parse HEAD) == "$base" &&
+   $(g rev-parse refs/heads/main) == "$main" && $(g rev-parse refs/remotes/origin/main) == "$main" &&
+   $(g show -s --format=%P "$base") == 2083760018ace069a3dfcd4620ce1afc0f51dd5a &&
+   $(g show -s --format=%P "$base^") == 4fddd7b8c4dde2bf546b1f027c23e9c1be7c0839 &&
+   $(g show -s --format=%P "$base~2") == 4fe7092d9b562bf6cabfd169f4f28a7d4decfa7a &&
+   $(g show -s --format=%P "$base~3") == 756e0fe6e80a29bf637355d4d56df7c69f10e29f &&
+   $(g show -s --format=%P "$base~4") == 6efb9398c780de339fd95fa3208e433ef448e886 && $(g show -s --format=%P "$base~5") == "$main" &&
+   $(g rev-parse "$base^{tree}") == "$oldtree" && $(g rev-parse "$target^{tree}") == "$tree" &&
+   $(g show -s --format=%P "$target") == "$base" ]] || fail 'Esperada 1.7.0 e destino direto 1.7.1.'
+[[ -d var && ! -L var && -O var && $(stat -c %a var) == 700 &&
+   ! -e var/vault.probe && ! -L var/vault.probe ]] || fail 'Ambiente privado divergente.'
+ready=var/mariadb.ready
+[[ -f $ready && ! -L $ready && -O $ready && $(stat -c %a "$ready") == 600 ]] || fail 'Ativação anterior inválida.'
+[[ $(g worktree list --porcelain | grep -c '^worktree ') == 1 ]] || fail 'Existem outros diretórios de trabalho.'
+for op in MERGE_HEAD REVERT_HEAD CHERRY_PICK_HEAD sequencer rebase-apply rebase-merge index.lock BISECT_START; do
+    [[ ! -e .git/$op ]] || fail 'Operação Git pendente.'
+done
+transport=$(g rev-parse --verify 'FETCH_HEAD^{commit}')
+[[ $(g show -s --format=%P "$transport") == "$target" &&
+   $(g diff --name-status "$target" "$transport") == $'A\tbin/publicar-171' ]] || fail 'Transporte inesperado.'
+g cat-file blob "$transport:bin/publicar-171" | cmp -s - "$0" || fail 'Script divergente.'
+echo "TRANSPORTE_OK | $transport"
+echo "ORIGEM_OK | 1.7.0 | $base"
+check_code() {
+    local commit=$1 expected=$2 digest files
+    [[ $(g rev-parse HEAD) == "$commit" && $(g write-tree) == "$(g rev-parse "$commit^{tree}")" ]] ||
+        fail 'HEAD ou índice divergente.'
+    g diff --no-ext-diff --quiet -- || fail 'Alterações locais.'
+    files=$(g ls-files --others --exclude-standard)
+    [[ -z $files ]] || fail 'Há arquivos locais não rastreados.'
+    digest=$(g ls-tree -r --name-only -z "$commit" | xargs -0 sha256sum -- | sha256sum)
+    [[ $digest == "$expected  -" ]] || fail 'SHA-256 dos arquivos divergente.'
+    echo "CHECKSUM_OK | $expected"
+}
+scratch=$(mktemp -d /tmp/cp171.XXXXXXXX)
+cleanup() { rm -f "$scratch/body"; rmdir "$scratch"; }
+trap cleanup EXIT
+request() {
+    local code
+    code=$(curl -q --silent --fail --proto '=https' --compressed --connect-timeout 6 --max-time 20 \
+        --max-filesize 2097152 -H 'Cache-Control: no-cache' -o "$scratch/body" -w '%{http_code}' "$url$1") ||
+        fail 'Falha de transporte HTTPS.'
+    [[ $code == 200 ]] || fail 'Resposta HTTPS inesperada.'
+}
+check_web() {
+    local file hash asset version=$1
+    for file in index.php foto.php entrar.php sair.php estado.php oidc/callback.php; do
+        [[ -f $site/$file && $(realpath "$site/$file") == "$site/$file" ]] &&
+            printf "<?php\nrequire '%s/public/%s';\n" "$app" "$file" | cmp -s - "$site/$file" ||
+            fail 'Entrada Hestia divergente.'
+    done
+    # Somente página pública anônima e arquivos estáticos. /estado.php acessaria o banco.
+    request "/?deploy=release171-$RANDOM-$RANDOM"
+    grep -Fq "data-version=\"$version\" data-login=\"\"" "$scratch/body" || fail 'Versão pública divergente.'
+    for file in site.css site.js; do
+        hash=$(sha256sum "public/assets/$file" | cut -d' ' -f1)
+        grep -Fq "\"/assets/site.$hash.${file##*.}\"" "$scratch/body" || fail 'HTML aponta para outro recurso.'
+    done
+    for file in site.css site.js editor.js; do
+        hash=$(sha256sum "public/assets/$file" | cut -d' ' -f1)
+        asset="assets/${file%.*}.$hash.${file##*.}"
+        [[ -f $site/$asset && ! -L $site/$asset ]] &&
+            cmp -s "public/assets/$file" "$site/$asset" || fail 'Arquivo estático local divergente.'
+        request "/$asset"
+        cmp -s "public/assets/$file" "$scratch/body" || fail 'Recurso HTTPS divergente.'
+    done
+    echo "HTTPS_OK | $version | site.css site.js editor.js"
+}
+check_code "$base" "$oldmanifest"
+check_web 1.7.0
+backup=$(mktemp -d "$web/private/casa171-before.XXXXXXXX")
+stage=$backup/stage
+mkdir -m 700 "$stage"
+printf '%s\n' "$base" >"$backup/commit"
+g archive "$base" >"$backup/codigo-anterior.tar"
+g archive "$base" | cmp -s - "$backup/codigo-anterior.tar" || fail 'Resguardo divergente.'
+(cd "$backup" && sha256sum codigo-anterior.tar >SHA256SUMS && sha256sum -c --status SHA256SUMS)
+echo BACKUP_OK
+g archive "$target" | tar -xf - -C "$stage"
+digest=$(g ls-tree -r --name-only -z "$target" | (cd "$stage"; xargs -0 sha256sum --) | sha256sum)
+[[ $digest == "$manifest  -" && $(cat "$stage/VERSION.txt") == 1.7.1 ]] || fail 'Pacote divergente.'
+find "$stage/app" "$stage/bin" "$stage/public" -type f -name '*.php' -print0 | xargs -0 -n1 php -n -l >/dev/null
+for file in site.css site.js editor.js; do
+    src=$stage/public/assets/$file
+    hash=$(sha256sum "$src" | cut -d' ' -f1)
+    asset="assets/${file%.*}.$hash.${file##*.}"
+    dst=$site/$asset
+    if [[ ! -e $dst && ! -L $dst ]]; then
+        install -m 644 "$src" "$dst"
+    fi
+    [[ -f $dst && ! -L $dst ]] && cmp -s "$src" "$dst" || fail 'Recurso local divergente.'
+    request "/$asset"
+    cmp -s "$src" "$scratch/body" || fail 'Pré-validação HTTPS dos recursos falhou.'
+done
+echo RECURSOS_OK
+check_code "$base" "$oldmanifest"
+[[ $(g branch --show-current) == "$before" && $(g rev-parse refs/heads/main) == "$main" && -f $ready && ! -L $ready ]] || fail 'Origem alterada.'
+restore() {
+    local head
+    head=$(g rev-parse HEAD) || return 1
+    [[ $(g rev-parse refs/heads/main) == "$main" ]] || return 1
+    if [[ $head == "$target" && -z $(g branch --show-current) ]]; then
+        if [[ -z $before ]]; then
+            g switch --quiet --no-recurse-submodules --detach "$base" || return 1
+        else
+            [[ $(g rev-parse "refs/heads/$before") == "$base" ]] || return 1
+            g switch --quiet --no-guess --no-recurse-submodules "$before" || return 1
+        fi
+    fi
+    [[ $(g branch --show-current) == "$before" && $(g rev-parse HEAD) == "$base" ]] || return 1
+    (check_code "$base" "$oldmanifest") || return 1
+    if [[ -f $backup/ready && ! -L $backup/ready && ! -e $ready && ! -L $ready ]]; then
+        mv "$backup/ready" "$ready" || return 1
+    fi
+    [[ -f $ready && ! -L $ready && ! -e $backup/ready ]] || return 1
+    sleep 3
+    (check_web 1.7.0) || return 1
+}
+recover() {
+    trap - EXIT ERR INT TERM HUP
+    set +e
+    if [[ -f $ready && ! -e $backup/ready && $(g rev-parse HEAD) == "$target" ]]; then
+        echo 'GRAVACOES_ATIVAS | Conferir versão antes de prosseguir.'
+    else
+        echo RECUPERACAO_INICIADA
+        if restore; then echo 'RECUPERACAO_CONFIRMADA | 1.7.0'; else echo 'RECUPERACAO_NAO_CONFIRMADA | Não forçar.'; fi
+    fi
+    cleanup
+    exit 1
+}
+trap recover EXIT
+trap 'exit 1' INT TERM HUP
+# O marcador pausa somente gravações. Não abrir o banco ou o chaveiro no publicador.
+mv "$ready" "$backup/ready"
+[[ ! -e $ready && -f $backup/ready ]] || fail 'Pausa de gravações não confirmada.'
+g switch --quiet --no-recurse-submodules --detach "$target"
+check_code "$target" "$manifest"
+sleep 3
+check_web 1.7.1
+[[ $(g rev-parse HEAD) == "$target" && -z $(g branch --show-current) &&
+   $(g rev-parse refs/heads/main) == "$main" && ! -e $ready && ! -L $ready &&
+   -f $backup/ready && ! -L $backup/ready ]] || fail 'Conferência final divergente.'
+mv "$backup/ready" "$ready"
+trap - EXIT INT TERM HUP
+cleanup
+echo "CASAPLANEJADA_OK | 1.7.1 | $target"
+echo PUBLICACAO_CONFIRMADA
+echo VALIDACAO_FINAL_OK
