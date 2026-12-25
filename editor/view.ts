@@ -1,8 +1,9 @@
+import {drawOpening,orientOpening,type Opening} from './openings';
 import Konva from 'konva/lib/Core.js';
-import {bathRect,labelSpace,meters, type Options,type Rect,type XY} from './geometry';
+import {bathRect,labelSpace,meters, type Corner,type Options,type Rect,type XY} from './geometry';
 
 const gutter=26,ink='#173e33',accent='#b95431';
-type Scene={rectangles:Rect[],selected:string,bathSelected:boolean,handle:boolean,bad:Set<string>,wall:number,
+type Scene={rectangles:Rect[],openings:Opening[],selected:string,bathSelected:boolean,handle:boolean,bad:Set<string>,wall:number,
     grid:number,dims:boolean,dragging:boolean};
 const interval=(n:number)=>{
     const base=10**Math.floor(Math.log10(n));
@@ -11,6 +12,7 @@ const interval=(n:number)=>{
 
 export class View {
     stage:Konva.Stage;
+    corner:Corner|null=null;
     private readonly gripSize=matchMedia('(any-pointer: coarse)').matches?24:18;
     layer=new Konva.Layer({listening:false});
     left=0; top=0; scale=.05; fitted=.05;
@@ -57,20 +59,41 @@ export class View {
     }
     // A área de toque coincide com o quadrado visível em qualquer zoom.
     // Em blocos estreitos, deixar o centro livre para reposicionamento.
-    private grip(r:Rect) {
+    private grip(r:Rect,corner:Corner='se') {
         const size=this.gripSize;
-        const edge=(start:number,length:number)=>start+length-Math.min(size/2,length/3);
-        return {x:edge(this.left+r.x*this.scale,r.w*this.scale),
-                y:edge(this.top+r.y*this.scale,r.h*this.scale),size};
+        const edge=(start:number,length:number,far:boolean)=>{
+            const inset=Math.min(size/2,length/3);
+            return start+(far?length-inset:inset-size);
+        };
+        return {x:edge(this.left+r.x*this.scale,r.w*this.scale,corner.endsWith('e')),
+                y:edge(this.top+r.y*this.scale,r.h*this.scale,corner.startsWith('s')),size};
     }
-    onGrip(r:Rect|undefined,p:XY) {
+    onGrip(r:Rect|undefined,p:XY,corner:Corner='se') {
         if(!r || p.x<gutter || p.y<gutter) return false;
-        const {x,y,size}=this.grip(r);
+        const {x,y,size}=this.grip(r,corner);
         return p.x>=x && p.y>=y && p.x<x+size && p.y<y+size;
+    }
+    nearCorner(r:Rect|undefined,p:XY,touch:boolean):Corner|null {
+        if(!r || p.x<gutter || p.y<gutter) return null;
+        // Mesmo em uma planta reduzida, preserve o centro para mover o item.
+        const {x,y}=this.world(p);
+        if(Math.abs(x-r.x-r.w/2)<r.w/6 && Math.abs(y-r.y-r.h/2)<r.h/6) return null;
+        let best:Corner|null=null,distance=touch?26:21;
+        for(const corner of ['nw','ne','se','sw'] as const) {
+            const {x,y,size}=this.grip(r,corner);
+            const d=Math.hypot(p.x-x-size/2,p.y-y-size/2);
+            if(d<=distance) {distance=d;best=corner;}
+        }
+        return best;
+    }
+    indicate(corner:Corner|null) {
+        if(this.corner===corner) return;
+        this.corner=corner;
+        this.redraw();
     }
     private paint(c:CanvasRenderingContext2D) {
         if(!this.width) return;
-        const {rectangles,wall,selected,bathSelected,bad,handle,grid,dims,dragging}=this.scene();
+        const {rectangles,openings,wall,selected,bathSelected,bad,handle,grid,dims,dragging}=this.scene();
         const {frame,inset,rooms}=this.opt;
         const w=this.width,h=this.height,s=this.scale,x=this.left,y=this.top;
         const line=(a:number,b:number,d:number,e:number,color:string,width=1)=>{
@@ -173,13 +196,24 @@ export class View {
             if(isActive && bathSelected && focus) {
                 outline(x+focus.x*s,y+focus.y*s,focus.w*s,focus.h*s,conflict?'#ae2d20':accent,conflict,3);
             }
-            if(isActive && handle && focus) {
-                const {x:gx,y:gy,size}=this.grip(focus);
-                c.fillStyle=accent;c.fillRect(gx,gy,size,size);
-                outline(gx+.75,gy+.75,size-1.5,size-1.5,'white');
-                for(const offset of [5,9])
-                    line(gx+offset,gy+size-5,gx+size-5,gy+offset,'white',1.5);
-            }
+        }
+        for(const o of openings) {
+            const owner=rectangles.find(r=>r.id===o.id);
+            if(!owner || (o.bath && !owner.bath)) continue;
+            const area=o.bath?bathRect(owner):owner;
+            const item=owner.turn?orientOpening(o,{w:area.h,h:area.w}):o;
+            if(area.w>0 && area.h>0) drawOpening(c,item,area,x+area.x*s,y+area.y*s,s);
+        }
+        if(handle && focus && this.corner) {
+            const {x:gx,y:gy,size}=this.grip(focus,this.corner);
+            c.fillStyle=accent;c.fillRect(gx,gy,size,size);
+            outline(gx+.75,gy+.75,size-1.5,size-1.5,'white');
+            c.save();
+            c.translate(gx+size/2,gy+size/2);
+            c.scale(this.corner.endsWith('w')?-1:1,this.corner.startsWith('n')?-1:1);
+            const d=size/2-4;
+            for(const offset of [0,4]) line(-d+offset,d,d,-d+offset,'white',1.5);
+            c.restore();
         }
         c.fillStyle='#fcfaf4';c.fillRect(0,0,w,gutter);c.fillRect(0,0,gutter,h);
         line(0,gutter,w,gutter,'#b5c6bc');line(gutter,0,gutter,h,'#b5c6bc');

@@ -64,7 +64,7 @@ final class FloorPlan
 
     public static function apply(array &$house,mixed $json): void
     {
-        self::check(is_string($json) && strlen($json)<=48000);
+        self::check(is_string($json) && strlen($json)<=140000);
         $data=json_decode($json,true,8);
         self::check(is_array($data) && is_array($data['places'] ?? null) && array_is_list($data['places'])
             && count($data['places'])<=100);
@@ -78,7 +78,10 @@ final class FloorPlan
             unset($index[$id]);
         }
         RoomPlan::moveBaths($house,$data['bathMoves']??[]);
+        $openings=array_key_exists('openings',$data)?$data['openings']:($house['layout']['openings']??[]);
+        self::check(is_array($openings) && array_is_list($openings) && count($openings)<=600);
         $house['layout']=['version'=>1,'wall'=>self::mm($data['wall'] ?? null,500),'places'=>$data['places']];
+        if ($openings) $house['layout']['openings']=$openings;
         self::validate($house);
     }
 
@@ -110,7 +113,7 @@ final class FloorPlan
             $y=self::mm($p['y'] ?? null);
             $message=null;
             if ($x<$gap || $y<$gap || $x+$w+$gap>($frame[0] ?? 1000000) || $y+$h+$gap>($frame[1] ?? 1000000)) {
-                $message='O cômodo ultrapassa o contorno da casa.';
+                $message='O cômodo ultrapassa o contorno da construção.';
             }
             foreach ($rects as [$a,$b,$right,$bottom]) {
                 if ($x<$right+$gap && $x+$w+$gap>$a && $y<$bottom+$gap && $y+$h+$gap>$b) {
@@ -124,5 +127,42 @@ final class FloorPlan
             $places[]=['id'=>$id,'x'=>$x,'y'=>$y,'turn'=>$p['turn']];
         }
         $house['layout']['places']=$places;
+        if (isset($plan['openings'])) {
+            $house['layout']['openings']=self::openings($house,$plan['openings'],$reconcile);
+        }
+    }
+
+    // Coordenadas da parede antes do giro. Aberturas acompanham o cômodo.
+    private static function openings(array $house,array $items,bool $reconcile): array
+    {
+        $rooms=array_column($house['rooms'],null,'id');
+        $out=$intervals=[];
+        foreach ($items as $item) {
+            $id=$item['id']??null;
+            $bath=$item['bath']??null;
+            $kind=$item['kind']??null;
+            $side=$item['side']??null;
+            self::check(is_string($id) && is_bool($bath) && in_array($kind,['door','window'],true)
+                && in_array($side,['n','e','s','w'],true),'Porta ou janela inválida.');
+            if ($reconcile && (!isset($rooms[$id]) || ($bath && !isset($rooms[$id]['bath'])))) continue;
+            self::check(isset($rooms[$id]),'Cômodo indisponível.');
+            $room=$rooms[$id];
+            $size=self::shape($room['measures'],false);
+            if ($bath) {
+                self::check(isset($room['bath']),'Banheiro indisponível.');
+                $size=[$room['bath']['w'],$room['bath']['h']];
+            }
+            $offset=self::mm($item['offset']??null);
+            $width=self::mm($item['width']??null);
+            self::check($size && $width>0 && $offset+$width<=$size[in_array($side,['n','s'],true)?0:1],
+                'Ajuste as portas e janelas na planta antes de reduzir a parede.');
+            $key=$id.':'.(int)$bath.':'.$side;
+            foreach ($intervals[$key]??[] as [$start,$end]) {
+                self::check($offset>=$end || $offset+$width<=$start,'Há portas ou janelas sobrepostas.');
+            }
+            $intervals[$key][]=[$offset,$offset+$width];
+            $out[]=compact('id','bath','kind','side','offset','width');
+        }
+        return $out;
     }
 }

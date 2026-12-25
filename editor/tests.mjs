@@ -191,3 +191,32 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
     }
     console.log('OK · banheiro selecionável, limites da suíte, giro, área e coordenadas');
 }
+
+{
+    const {resizeAt}=await import('data:text/javascript;base64,'+Buffer.from(module.contents).toString('base64'));
+    const {outputFiles:[lib]}=await build({entryPoints:['openings.ts'],write:false,bundle:true,format:'esm'});
+    const {orientOpening,openingError}=await import('data:text/javascript;base64,'+Buffer.from(lib.contents).toString('base64'));
+    const room={x:1200,y:800,w:4000,h:3200};
+    Object.assign(viewport,{left:40,top:45,scale:.1});
+    for(const corner of ['nw','ne','sw','se']) {
+        const left=corner.endsWith('w'),top=corner.startsWith('n');
+        const moved=resizeAt(room,corner,{x:200,y:300},p=>p);
+        assert.equal(moved.x+(left?moved.w:0),room.x+(left?room.w:0));
+        assert.equal(moved.y+(top?moved.h:0),room.y+(top?room.h:0));
+        assert.equal(moved.w,left?3800:4200);assert.equal(moved.h,top?2900:3500);
+        const at={x:40+(left?120:520),y:45+(top?80:400)};
+        assert.equal(viewport.nearCorner(room,at,false),corner);
+        assert(viewport.onGrip(room,at,corner));
+        assert.equal(viewport.nearCorner(room,{x:360,y:285},true),null);
+    }
+    for(const side of ['n','s','w','e']) {
+        const o={id:'a',kind:'door',side,offset:250,width:1100,bath:false};
+        const turned=orientOpening(o,room);
+        assert.deepEqual(orientOpening(turned,{w:3200,h:4000},true),o);
+        assert.equal(openingError(o,room,[{...o,offset:1350}]),'');
+        assert.ok(openingError(o,room,[{...o,offset:1349}]));
+        assert.ok(openingError({...o,width:4001},room,[]));
+        assert.equal(openingError(o,room,[{...o,bath:true}]),'');
+    }
+    console.log('OK · quatro cantos, canto oposto fixo, vãos e rotação');
+}

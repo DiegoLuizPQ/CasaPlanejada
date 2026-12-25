@@ -425,6 +425,36 @@ try {
     assert.equal(withHall.layout.places.length,2);
     assert.deepEqual(withHall.layout.places[0],placedSuite.layout.places[0]);
     assert.deepEqual(withHall.rooms[0].bath,bath);
+    const door={id:withHall.rooms[0].id,bath:false,kind:'door',side:'n',offset:100,width:800};
+    const windowBath={...door,bath:true,kind:'window',width:1000};
+    const apertures=openings=>({op:'layout',house:spare.id,layout:JSON.stringify({...withHall.layout,openings})});
+    for(const patch of [{width:0},{width:3901},{width:900.1},{offset:-1},{side:'x'},{kind:'other'},
+        {id:'a'.repeat(32)},{id:suiteID},{bath:'false'},{bath:true,width:1500}])
+        await save(apertures([{...door,...patch}]),422);
+    await save(apertures([door,{...door,offset:899}]),422);
+    const openList=[door,windowBath,{...door,offset:900,kind:'window'}];
+    assert.deepEqual((await save(apertures(openList))).houses.at(-1).layout.openings,openList);
+    assert.deepEqual((await save(apertures(undefined))).houses.at(-1).layout.openings,openList);
+    await save(apertures(Array(601).fill(door)),422);
+    console.log('OK · portas, janelas, paredes, banheiro, dimensões e vínculo com a construção');
+    const projectLot=(await save({...lot,section:'study',width:'25',depth:'20',area:'',basis:'sides'})).lands.at(-1);
+    const annex={buildingType:'Ateliê',label:'Pintura',basis:'sides',width:'5',depth:'3',area:''};
+    await save({...annex,buildingType:'   '},422);
+    const studio=(await save(annex)).houses.at(-1);
+    assert.equal(studio.buildingType,'Ateliê');
+    const mainBlock={id:spare.id,x:0,y:0,turn:false},outbuilding={id:studio.id,x:9000,y:0,turn:true};
+    const site=places=>({op:'site',section:'study',land:projectLot.id,places:JSON.stringify(places)});
+    for(const patch of [{x:8999},{x:20001},{y:10001},{id:spare.id},{id:door.id},{x:2.3},{turn:1}])
+        await save(site([mainBlock,{...outbuilding,...patch}]),422);
+    const pairSite=[mainBlock,outbuilding];
+    const siteState=await save(site(pairSite));
+    assert.deepEqual(siteState.lands.at(-1).buildings,pairSite);
+    assert.deepEqual(siteState.houses.at(-2).layout.openings,openList);
+    await save({...annex,op:'edit',item:studio.id,depth:'15'},422);
+    await save({...lot,op:'edit',item:projectLot.id},422);
+    await save({op:'delete',item:studio.id});
+    assert.deepEqual((await save({...site([mainBlock])})).lands.at(-1).buildings,[mainBlock]);
+    console.log('OK · tipos personalizados, várias construções, giro, recuos e colisões');
     console.log('OK · planta padrão completa, cópia, banheiro interno, corredor, posicionamento e validações');
     await get('/',{...edit,action:'delete',revision});
     const removed = (await get('/')).text;

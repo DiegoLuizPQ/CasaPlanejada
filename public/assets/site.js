@@ -240,11 +240,11 @@ function initPlanning() {
     const areaStatus = notes.querySelector('[role=status]');
     const error = byId('plan-error');
     const warning = byId('dialog-error');
-    const labels = {house:'casa',land:'terreno',room:'cômodo'};
-    const types = {house:'Casa',land:'Terreno',room:'Cômodo'};
+    const labels = {house:'construção',land:'terreno',room:'cômodo'};
+    const types = {house:'Construção',land:'Terreno',room:'Cômodo'};
     let model = JSON.parse(panel.dataset.model);
     delete panel.dataset.model;
-    let activeHouse,activeLand,turn=false,editing,operation,kind,timer,inFlight,conflict=false;
+    let activeHouse,activeLand=new URL(location.href).searchParams.get('terreno'),turn=false,editing,operation,kind,timer,inFlight,conflict=false;
     let saved = note.value;
     const element = (tag,cls='',text='') => {
         const node=document.createElement(tag);
@@ -304,7 +304,11 @@ function initPlanning() {
     function picker(key,items,selected) {
         const select=element('select','picker');
         select.setAttribute('aria-label',types[key]);
-        for (const item of items) select.add(new Option(item.name,item.id,false,item.id===selected.id));
+        for(const item of items) {
+            const type=key==='house'?(item.buildingType??'Casa'):'';
+            const label=type && type!=='Construção' && type!==item.name?item.name+' · '+type:item.name;
+            select.add(new Option(label,item.id,false,item.id===selected.id));
+        }
         select.onchange=()=>{
             if(key==='house') activeHouse=select.value;
             else activeLand=select.value;
@@ -313,7 +317,7 @@ function initPlanning() {
         return select;
     }
     const current = (items,id)=>items.find(item=>item.id===id) ?? items[0];
-    const add = key=>button('+ '+({house:'Nova casa',room:'Cômodo',land:'Novo terreno'}[key]),'button small',()=>openEditor(key,'create'));
+    const add = key=>button('+ '+({house:'Nova construção',room:'Cômodo',land:'Novo terreno'}[key]),'button small',()=>openEditor(key,'create'));
     const areaLabel=n=>asNumber(n,true)+' m²';
     const exact=m=>rect(m) ?? chosen(m.area);
     const floor=d=>d.value ?? d.min ?? 0;
@@ -465,7 +469,7 @@ function initPlanning() {
         const initial=item.layout??{wall:0,places:pack(blocks.filter(b=>b.box).map(b=>({...b.box,id:b.id})),0)};
         const options={
             land,frame,inset,name:item.name,rooms:blocks,limit:capacity(m),arrange:pack,
-            initial:{wall:initial.wall,places:initial.places,sizes:[],
+            initial:{wall:initial.wall,places:initial.places,sizes:[],openings:initial.openings??[],
                 bathMoves:blocks.filter(r=>r.bath).map(r=>({id:r.id,...r.bath}))},
             save:async layout=>{
                 if(!await write({action:'plan',op:'layout',house:item.id,layout:JSON.stringify(layout)}))
@@ -598,7 +602,7 @@ function initPlanning() {
                 minus.disabled=zoom===1;
                 plus.disabled=zoom===4;
                 viewport.scrollLeft=(viewport.scrollWidth-viewport.clientWidth)/2;
-                viewport.scrollTop=(viewport.scrollHeight-viewport.clientHeight)/2;
+                content.scrollTop=zoom===1?0:Math.max(0,(drawing.clientHeight-content.clientHeight)/2);
             }
             controls.append(minus,value,plus);
             content.append(controls);
@@ -616,7 +620,7 @@ function initPlanning() {
             content.append(legend);
         }
         dialog.showModal();
-        dialog.scrollTop=0;
+        content.scrollTop=0;
     }
     byId('drawing-dialog').querySelector('button').onclick=()=>byId('drawing-dialog').close();
     function summary(item,key) {
@@ -635,7 +639,11 @@ function initPlanning() {
         put(key==='land'?'Área total':'Área externa',areaText(m));
         const details=element('div','house-data');
         details.append(head,grid);
-        if(key==='house') details.append(balance(item));
+        if(key==='house') {
+            const type=item.buildingType??'Casa';
+            if(type!==item.name) head.querySelector('h2').append(element('small','building-kind',type));
+            details.append(balance(item));
+        }
         if (key==='land') {
             const s=m.setbacks;
             const text=['Frente','Fundos','Esquerda','Direita'].map((label,i)=>{
@@ -692,10 +700,48 @@ function initPlanning() {
         }
         panel.append(list);
     }
+    async function openSite(land) {
+        if(!await flush() || byId('floor-editor').open) return;
+        const free=available(land.measures);
+        if(!free) return;
+        const frame={w:free[0],h:free[1],free:false};
+        const blocks=model.houses.map(({id,name,measures:m},index)=>{
+            const w=chosen(m.width),h=chosen(m.depth);
+            return {id,name,index,box:w&&h?{w,h,free:false}:null,color:palette[index%palette.length],area:0,resize:false};
+        });
+        Casa2D.open({
+            site:true,land:false,name:land.name+' · Área útil',rooms:blocks,frame,inset:null,limit:Infinity,
+            initial:{wall:0,places:land.buildings??[],sizes:[],bathMoves:[],openings:[]},
+            arrange:items=>arrange(frame,items).placed.map(({id,x,y})=>({id,x,y,turn:false})),
+            save:async layout=>{
+                if(!await write({action:'plan',op:'site',land:land.id,places:JSON.stringify(layout.places)}))
+                    throw new Error(error.textContent);
+            },
+            close:()=>draw()
+        });
+    }
+    function siteSummary(land) {
+        const free=available(land.measures);
+        const box=element('article','measure-card site-summary');
+        const bar=element('div','plan-row');
+        const places=land.buildings??[];
+        bar.append(element('h2','','Construções no terreno ('+places.length+')'));
+        const open=button('Editar encaixe','button small',()=>openSite(land));
+        open.disabled=!free || !model.houses.some(h=>rect(h.measures));
+        bar.append(open);
+        box.append(bar);
+        if(open.disabled) box.append(element('p','quiet',free?'Defina os lados de uma construção.':'Defina as medidas e os quatro recuos do terreno.'));
+        else if(places.length) {
+            const items=model.houses.filter(o=>places.some(p=>p.id===o.id));
+            const demo={name:land.name,rooms:items,measures:sides(...free),layout:{places,wall:0}};
+            box.append(diagram(demo),balance(demo));
+        }
+        panel.append(box);
+    }
     function comparison(house,land) {
         panel.append(element('h2','','Encaixe preliminar'));
         if (!house || !land) {
-            panel.append(element('p','quiet',house?'Terreno pendente':land?'Casa pendente':'Casa e terreno pendentes'));
+            panel.append(element('p','quiet',house?'Terreno pendente':land?'Construção pendente':'Construção e terreno pendentes'));
             return;
         }
         const row=element('div','compare-row');
@@ -708,6 +754,7 @@ function initPlanning() {
         rotate.setAttribute('aria-pressed',String(turn));
         row.append(rotate);
         panel.append(row);
+        siteSummary(land);
         const free=available(land.measures),m=house.measures;
         let w=chosen(m.width),d=chosen(m.depth);
         if (turn) [w,d]=[d,w];
@@ -718,7 +765,7 @@ function initPlanning() {
         const shortages=[];
         if(w>free[0]) shortages.push(asNumber(w-free[0])+' m de largura');
         if(d>free[1]) shortages.push(asNumber(d-free[1])+' m de profundidade');
-        panel.append(element('p','quiet','Casa de '+asNumber(w)+' × '+asNumber(d)+' m · espaço disponível de '+asNumber(free[0])+' × '+asNumber(free[1])+' m'));
+        panel.append(element('p','quiet','Construção de '+asNumber(w)+' × '+asNumber(d)+' m · espaço disponível de '+asNumber(free[0])+' × '+asNumber(free[1])+' m'));
         panel.append(element('p',shortages.length?'plan-error':'usable',shortages.length ?
             'Não cabe nesta orientação. Falta '+shortages.join(' e ')+'.':'O contorno cabe nesta orientação.'));
     }
@@ -741,6 +788,14 @@ function initPlanning() {
         panel.append(bar);
         summary(item,section);
         if (section==='house') rooms(item);
+        else {
+            const link=element('a','expand','Encaixe de construções');
+            const url=new URL(location.href);
+            url.searchParams.set('area','study');url.searchParams.set('terreno',item.id);
+            link.href=url.href;
+            link.onclick=async e=>{e.preventDefault();if(await flush()) location.assign(link.href);};
+            panel.append(link);
+        }
     }
     // Prévia local. O servidor reconstrói e confere cada retângulo antes de gravar a revisão.
     const standardDialog=byId('standard-dialog'),useStandard=byId('standard-use');
@@ -755,7 +810,7 @@ function initPlanning() {
         useStandard.hidden=!template.length;
         if(!template.length) {
             notice.hidden=false;
-            notice.textContent=frame?'Sem encaixe para este modelo nas medidas atuais.':'Defina as medidas da casa.';
+            notice.textContent=frame?'Sem encaixe para este modelo nas medidas atuais.':'Defina as medidas da construção.';
         } else {
             const rooms=template.map((r,i)=>({
                 id:String(i),type:r.type,name:i<2?'Quarto '+(i+1):i===6?'Banheiro comum':r.type,
@@ -771,7 +826,7 @@ function initPlanning() {
                 legend.append(row);
             }
             content.append(diagram(demo),legend,balance(demo));
-            useStandard.textContent=copy?'Criar outra casa':'Usar nesta casa';
+            useStandard.textContent=copy?'Criar outra construção':'Usar nesta construção';
         }
         const close=()=>{if(!useStandard.disabled) standardDialog.close();};
         byId('standard-close').onclick=byId('standard-cancel').onclick=close;
@@ -1013,7 +1068,7 @@ function initPlanning() {
                 live.append(balance(candidate,added));
                 const excess=added-remaining;
                 if(excess>0 && (operation!=='edit' || excess>=-budget(parent).remaining)) {
-                    invalid('Os cômodos excedem a área da casa em '+areaLabel(excess)+'.');
+                    invalid('Os cômodos excedem a área da construção em '+areaLabel(excess)+'.');
                 }
             }
             warning.hidden=true;
@@ -1042,6 +1097,7 @@ function initPlanning() {
         };
         hide('item-fields',remove||restore);
         hide('room-options',!room);
+        hide('building-options',key!=='house');
         hide('quantity-label',!room||!create);
         hide('setbacks',!land);
         hide('revision-label',!restore);
@@ -1051,12 +1107,13 @@ function initPlanning() {
         submit.textContent=remove?'Excluir':restore?'Restaurar revisão':create?'Adicionar '+labels[key]:'Salvar alterações';
         submit.classList.toggle('danger',remove);
         byId('confirm-text').textContent=remove?'Excluir “'+item.name+'”'+(key==='house'?' e todos os seus cômodos':'')+'?':
-            restore?'A restauração inclui nome, descrição, anotações, casas e terrenos. O estado atual ficará no histórico.':'';
+            restore?'A restauração inclui nome, descrição, anotações, construções e terrenos. O estado atual ficará no histórico.':'';
         if (restore) {
             field('previous').replaceChildren();
             for (const old of model.history) field('previous').add(new Option('Rev. '+old.revision+' · '+new Date(old.time*1000).toLocaleString('pt-BR'),old.revision));
         } else if (!remove) {
-            field('label').value=item?.name ?? (room?'Quarto':key==='house'?(model.houses.length?'Casa '+(model.houses.length+1):'Minha casa'):'Terreno '+(model.lands.length+1));
+            field('label').value=item?.name ?? (room?'Quarto':key==='house'?('Construção '+(model.houses.length+1)):'Terreno '+(model.lands.length+1));
+            field('buildingType').value=item?.buildingType??(item?'Casa':'');
             field('type').value=item?.type??'Quarto';
             resetBath(item);
             placeToggle.checked=false;
@@ -1086,6 +1143,7 @@ function initPlanning() {
         else if(room && create) field('type').focus();
         else field('label').select();
     }
+    field('buildingType').addEventListener('focus',()=>field('buildingType').select());
     field('type').onchange=()=>{
         if(field('type').value==='Suíte' && !editing?.bath) customBath=false;
         preview();
@@ -1196,6 +1254,7 @@ function initPlanning() {
             const payload={...Object.fromEntries(new FormData(form)),action:'plan',op:operation,kind:kind??'',
                 house:activeHouse??'',item:editing?.id??''};
             if (!byId('item-fields').disabled) payload.basis=measurementMode();
+            if(kind==='house' && !byId('item-fields').disabled && !payload.buildingType?.trim()) payload.buildingType='Construção';
             if(kind==='room' && !byId('item-fields').disabled) {
                 payload.bath=bath?JSON.stringify(bath):'';
                 if(placement) payload.placement=JSON.stringify(placement);

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 $areas = [
-    'house'=>['Casa','plan'],
+    'house'=>['Construções','plan'],
     'land'=>['Terreno','land'],
     'study'=>['Encaixe','layers'],
 ];
@@ -19,7 +19,7 @@ $areas = [
     <?php endforeach ?>
     </div>
     <section id="planner" aria-label="Planejamento" data-model="<?= escape(json_encode(Planning::client($current,$section), JSON_THROW_ON_ERROR)) ?>">
-        <noscript>Ative o JavaScript para cadastrar casas, cômodos e terrenos.</noscript>
+        <noscript>Ative o JavaScript para cadastrar construções, cômodos e terrenos.</noscript>
     </section>
     <p class="plan-error" role="alert" id="plan-error" hidden></p>
     <form class="notes" method="post" action="<?= escape(projectPath($current['id'],$section)) ?>">
@@ -41,6 +41,14 @@ $areas = [
             <button type="button" aria-label="Fechar" data-dismiss><?php icon('close') ?></button>
         </div>
         <fieldset id="item-fields">
+            <label id="building-options">Tipo de construção
+                <input name="buildingType" list="building-types" maxlength="48" placeholder="Escolha ou digite">
+                <datalist id="building-types">
+                    <?php foreach (['Casa','Garagem','Depósito','Galpão','Edícula','Oficina','Loja','Escritório','Área de lazer','Anexo','Prédio comercial'] as $type): ?>
+                        <option value="<?= escape($type) ?>"></option>
+                    <?php endforeach ?>
+                </datalist>
+            </label>
             <div id="room-options" class="input-grid">
                 <label>Tipo de cômodo<select name="type">
                     <?php foreach (Planning::TYPES as $type): ?><option><?= escape($type) ?></option><?php endforeach ?>
@@ -187,6 +195,7 @@ $areas = [
                 <div class="ed-row">
                     <button id="ed-rotate">Girar 90°</button>
                     <button id="ed-remove">Retirar</button>
+                    <button id="ed-openings" type="button">Portas e janelas</button>
                 </div>
             </div>
         </div>
@@ -196,6 +205,22 @@ $areas = [
         </form>
     </div>
 </dialog>
+<dialog id="openings-dialog" aria-labelledby="openings-title">
+    <form id="openings-form" autocomplete="off">
+        <div class="plan-row"><h2 id="openings-title">Portas e janelas</h2><button type="button" id="opening-close" aria-label="Fechar aberturas">×</button></div>
+        <select id="opening-list" aria-label="Abertura"></select>
+        <canvas id="opening-map" width="840" height="420" aria-label="Selecionar posição na parede"></canvas>
+        <div class="input-grid">
+            <label>Tipo<select id="opening-kind"><option value="door">Porta</option><option value="window">Janela</option></select></label>
+            <label>Parede<select id="opening-side"><option value="n">Superior</option><option value="e">Direita</option><option value="s">Inferior</option><option value="w">Esquerda</option></select></label>
+            <label>Início (m)<input id="opening-offset" required maxlength="9" inputmode="decimal"></label>
+            <label>Largura (m)<input id="opening-width" required maxlength="9" inputmode="decimal"></label>
+        </div>
+        <p id="opening-error" role="alert" hidden></p>
+        <div class="form-actions"><button type="button" id="opening-delete">Excluir</button><button type="submit" id="opening-apply" class="button small">Adicionar</button></div>
+    </form>
+</dialog>
+
 <dialog id="standard-dialog" aria-labelledby="standard-title">
     <div class="plan-row">
         <h2 id="standard-title">Planta padrão</h2>

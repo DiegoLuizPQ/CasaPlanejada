@@ -1,6 +1,7 @@
+import {editOpenings} from './openings';
 import {conflicts,settle} from './placement';
 import {suggest,standard,bathroom} from './suggestions';
-import {bathLocal,bathRect,moveBath,labelSpace,orientBath,align,box,meters,parseLength,measureProblem,problem,rects,type Layout,type Options,type Rect,type XY} from './geometry';
+import {resizeAt,type Corner,bathLocal,bathRect,moveBath,labelSpace,orientBath,align,box,meters,parseLength,measureProblem,problem,rects,type Layout,type Options,type Rect,type XY} from './geometry';
 import {View} from './view';
 
 let shutdown=()=>{};
@@ -46,7 +47,7 @@ function open(opt:Options) {
         const rectangles=list(trial??state);
         const bad=trial || pending()?conflicts(rectangles,opt.frame,state.wall):new Set<string>();
         if(invalid) bad.add(selected);
-        return {rectangles,wall:state.wall,selected,bathSelected,bad,
+        return {rectangles,wall:state.wall,selected,bathSelected,bad,openings:state.openings??[],
             handle:canResize(),grid:enabled('grid')?step():0,
             dims:enabled('dims'),dragging:!!trial};
     },el('fit'));
@@ -98,11 +99,13 @@ function open(opt:Options) {
             return entries;
         });
         const count=opt.rooms.length-state.places.length;
-        picker.replaceChildren(new Option(count?'Cômodos · '+count+' fora':'Cômodos ('+opt.rooms.length+')',''),...options);
+        const group=opt.site?'Construções':'Cômodos';
+        picker.replaceChildren(new Option(count?group+' · '+count+' fora':group+' ('+opt.rooms.length+')',''),...options);
         picker.value=bathSelected?'bath:'+selected:selected;
         picker.disabled=!options.length;
         el('selection').hidden=!room;
         el('actions').hidden=!room?.box;
+        el('openings').hidden=!r || !!opt.site || opt.land;
         el('apply').textContent=r?'Aplicar':'Posicionar';
         el('rotate').hidden=el('remove').hidden=!r || bathSelected;
         const b=active??(room && box(room,state));
@@ -114,7 +117,8 @@ function open(opt:Options) {
         btn('redo').disabled=!future.length || pending();
         adjust.hidden=!pending();
         el('status').hidden=pending();
-        host.classList.remove('ed-resizing');
+        host.classList.remove('ed-resizing','ed-reverse');
+        view.indicate(null);
         host.classList.toggle('ed-panning',enabled('pan'));
         view.redraw();
     }
@@ -235,11 +239,10 @@ function open(opt:Options) {
         const places=suite?state.places.map(v=>v.id===selected?p:v):[...state.places,p];
         return {...state,places};
     }
-    function resize(r:Rect,point:XY) {
-        const w=Math.max(0,point.x-r.x),h=Math.max(0,point.y-r.y);
+    function resize(r:Rect,{x,y,w,h}:XY & {w:number,h:number}) {
         if(w===r.w && h===r.h) return state;
         const size={id:r.id,width:r.turn?h:w,depth:r.turn?w:h,unlock:true as const};
-        return {...state,sizes:[...state.sizes.filter(v=>v.id!==r.id),size]};
+        return {...position(x,y,r.turn),sizes:[...state.sizes.filter(v=>v.id!==r.id),size]};
     }
     async function finish(edit?:string,discard=false) {
         if(leaving) return;
@@ -261,6 +264,12 @@ function open(opt:Options) {
     click('frame',()=>finish('frame'));
     click('undo',()=>back(past,future));
     click('redo',()=>back(future,past));
+    click('openings',()=>{
+        if(pending()) return feedback('Ajuste as posições antes de editar as aberturas.');
+        const r=current();
+        if(!r || opt.site || opt.land) return;
+        editOpenings(target(r)!,bathSelected,r.turn,state.openings??[],openings=>commit({...state,openings}));
+    });
     click('rotate',()=>{
         const r=current();
         if(r && !bathSelected) commit(position(r.x,r.y,!r.turn),'place');
@@ -293,14 +302,14 @@ function open(opt:Options) {
     },opts);
     el('walls').addEventListener('submit',e=>{
         e.preventDefault();
-        const wall=parseLength(input('gap').value,true);
+        const wall=opt.site?0:parseLength(input('gap').value,true);
         if(!(wall>=0 && wall<=500)) return feedback('Use de 0 a 50 cm com até uma casa decimal.');
         const items=opt.rooms.flatMap(room=>{
             const b=box(room,state);
             return b?[{...b,id:room.id,area:b.w*b.h}]:[];
         });
         const places=opt.arrange(items,wall);
-        const warning=places.length<items.length?' Ficarão de fora '+(items.length-places.length)+' cômodo(s).':'';
+        const warning=places.length<items.length?' Ficarão de fora '+(items.length-places.length)+(opt.site?' construção(ões).':' cômodo(s).'):'';
         if(state.places.length && !confirm('Reorganizar os cômodos automaticamente?'+warning)) return;
         commit({...state,wall,places});
         view.fit();
@@ -324,18 +333,34 @@ function open(opt:Options) {
     },opts);
 
     // Um ponteiro move o bloco ou a câmera. Dois ponteiros sempre controlam a câmera.
-    let drag:{start:XY,anchor:XY,r?:Rect,resize:boolean,bath:boolean,moved:boolean,cycle?:string}|null=null;
+    let drag:{start:XY,anchor:XY,r?:Rect,resize:Corner|null,bath:boolean,moved:boolean,cycle?:string,reveal?:Corner|null}|null=null;
     function local(e:MouseEvent) {
         const b=host.getBoundingClientRect();
         return {x:e.clientX-b.left,y:e.clientY-b.top};
     }
+    function cursor(corner:Corner|null) {
+        host.classList.toggle('ed-resizing',!!corner);
+        host.classList.toggle('ed-reverse',corner==='ne' || corner==='sw');
+    }
+    function hover(p:XY) {
+        const item=target();
+        const corner=canResize()?view.nearCorner(item,p,false):null;
+        view.indicate(corner);
+        cursor(corner && view.onGrip(item,p,corner)?corner:null);
+    }
+    dlg.addEventListener('pointerdown',e=>{
+        if(!host.contains(e.target as Node)) {view.indicate(null);cursor(null);}
+    },opts);
     function pinch() {
         const [a,b]=pointers.values();
         return {mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
     }
     host.addEventListener('wheel',e=>{
         e.preventDefault();
-        if(!pointers.size) view.zoom(Math.exp(Math.max(-.5,Math.min(.5,-e.deltaY*.002))),local(e));
+        if(!pointers.size) {
+            view.zoom(Math.exp(Math.max(-.5,Math.min(.5,-e.deltaY*.002))),local(e));
+            hover(local(e));
+        }
     },{...opts,passive:false});
     host.addEventListener('pointerdown',e=>{
         if(e.button!==0 && e.button!==1) return;
@@ -348,7 +373,15 @@ function open(opt:Options) {
         const active=current();
         const pan=enabled('pan') || e.button===1 || start.x<26 || start.y<26;
         // O gesto fica definido no primeiro contato, antes de mudar a seleção.
-        const handle=!pan && canResize() && view.onGrip(target(active),start);
+        const touch=e.pointerType!=='mouse',item=target(active);
+        const near=!pan && canResize()?view.nearCorner(item,start,touch):null;
+        const handle=near && (!touch || view.corner===near) && view.onGrip(item,start,near)?near:null;
+        // Um toque no centro do banheiro seleciona o banheiro mesmo com pouco zoom.
+        const inner=active?.bath;
+        const inBath=active && inner && !bathSelected &&
+            Math.abs(x-active.x-inner.x-inner.w/2)<inner.w/4 &&
+            Math.abs(y-active.y-inner.y-inner.h/2)<inner.h/4;
+        const reveal=touch && near && !handle && !inBath?near:null;
         // Arrastar pega o bloco visível. Um toque sem arraste alterna os sobrepostos.
         const hits=pan?[]:list().filter(o=>x>=o.x && x<o.x+o.w && y>=o.y && y<o.y+o.h);
         const index=hits.findIndex(o=>o.id===selected);
@@ -356,14 +389,15 @@ function open(opt:Options) {
         const cycle=!handle && hits.length>1 && index>=0?hits[(index+1)%hits.length].id:undefined;
         const b=r?.bath;
         const bath=handle?bathSelected:!!(r && b && x>=r.x+b.x && x<r.x+b.x+b.w && y>=r.y+b.y && y<r.y+b.y+b.h);
-        if(r) choose(r.id,bath);
-        host.classList.toggle('ed-resizing',handle);
-        drag={start,anchor,r,resize:handle,bath,moved:false,cycle};
+        if(r && !reveal) choose(r.id,bath);
+        view.indicate(handle);
+        cursor(handle);
+        drag={start,anchor,r,resize:handle,bath,moved:false,cycle,reveal};
     },opts);
     host.addEventListener('pointermove',e=>{
         if(!pointers.has(e.pointerId)) {
             if(!pointers.size && e.pointerType==='mouse')
-                host.classList.toggle('ed-resizing',canResize() && view.onGrip(target(),local(e)));
+                hover(local(e));
             return;
         }
         const p=local(e),prev=pointers.get(e.pointerId)!;
@@ -377,6 +411,9 @@ function open(opt:Options) {
         if(!drag) return;
         const threshold=drag.resize && e.pointerType==='touch'?6:3;
         if(!drag.moved && Math.hypot(p.x-drag.start.x,p.y-drag.start.y)<threshold) return;
+        // A proximidade só revela a alça em um toque. Arrastar continua movendo
+        // o bloco sob o dedo, mesmo perto do canto de outro bloco.
+        if(!drag.moved && drag.reveal && drag.r) choose(drag.r.id,drag.bath);
         drag.moved=true;
         const {r,anchor,resize:handle}=drag;
         if(!r) {view.zoom(1,prev,p);return;}
@@ -386,10 +423,9 @@ function open(opt:Options) {
             const snap=enabled('snap')&&!e.altKey?step():0;
             const b=r.bath!;
             if(handle) {
-                const edge=align(r,{x:b.x+b.w+dx,y:b.y+b.h+dy},true,snap,view.scale,r,[],0);
-                const w=Math.max(0,edge.x-b.x),h=Math.max(0,edge.y-b.y);
-                trial=bathLayout(bathLocal(r,{x:b.x,y:b.y,w,h}));
-                el('measures').textContent=meters(w)+' × '+meters(h)+' m';
+                const area=resizeAt(b,handle,{x:dx,y:dy},edge=>align(r,edge,true,snap,view.scale,r,[],0));
+                trial=bathLayout(bathLocal(r,area));
+                el('measures').textContent=meters(area.w)+' × '+meters(area.h)+' m';
             } else {
                 trial=bathLayout(moveBath(r,{x:dx,y:dy},snap));
                 const now=bathRect(list(trial).find(v=>v.id===r.id)!);
@@ -399,25 +435,31 @@ function open(opt:Options) {
             view.redraw();
             return;
         }
-        const point={x:r.x+pos.x-anchor.x+(handle?r.w:0),y:r.y+pos.y-anchor.y+(handle?r.h:0)};
-        const dest=align(r,point,handle,enabled('snap')&&!e.altKey?step():0,view.scale,opt.frame,list(),state.wall);
-        trial=handle?resize(r,dest):position(dest.x,dest.y,r.turn);
+        const delta={x:pos.x-anchor.x,y:pos.y-anchor.y};
+        const snap=(p:XY)=>align(r,p,!!handle,enabled('snap')&&!e.altKey?step():0,view.scale,opt.frame,list(),state.wall);
+        if(handle) trial=resize(r,resizeAt(r,handle,delta,snap));
+        else {
+            const dest=snap({x:r.x+delta.x,y:r.y+delta.y});
+            trial=position(dest.x,dest.y,r.turn);
+        }
         invalid=measureProblem(trial,opt,rooms);
         const now=list(trial).find(v=>v.id===r.id)!;
         input('x').value=meters(now.x);input('y').value=meters(now.y);
         if(handle) el('measures').textContent=meters(now.w)+' × '+meters(now.h)+' m';
         view.redraw();
     },opts);
-    host.addEventListener('pointerleave',()=>{
-        if(!pointers.size) host.classList.remove('ed-resizing');
+    host.addEventListener('pointerleave',e=>{
+        if(e.pointerType==='mouse' && !pointers.size) {view.indicate(null);cursor(null);}
     },opts);
     function release(e:PointerEvent) {
         if(!pointers.delete(e.pointerId)) return;
-        host.classList.remove('ed-resizing');
+        host.classList.remove('ed-resizing','ed-reverse');
+        view.indicate(null);
         const active=drag;
         drag=null;
         if(e.type==='pointerup' && active) {
             if(trial) commit(trial,active.resize?'resize':active.bath?'other':'place');
+            else if(!active.moved && (active.reveal || active.resize)) view.indicate(active.reveal??active.resize);
             else if(!active.moved && active.cycle) choose(active.cycle);
             else if(!active.moved && !active.r && !enabled('pan') && !current()) {
                 const b=rooms.get(selected);
@@ -430,6 +472,7 @@ function open(opt:Options) {
                 }
             }
         } else refresh();
+        if(e.type==='pointerup' && e.pointerType==='mouse' && !pointers.size) hover(local(e));
         if(pending() && !pointers.size) restart();
     }
     for(const event of ['pointerup','pointercancel','lostpointercapture'] as const)
@@ -438,10 +481,12 @@ function open(opt:Options) {
     el('name').textContent=opt.name;
     el('status').textContent='';
     el('fail').hidden=el('msg').hidden=true;
-    el('frame').textContent=opt.land?'Terreno':'Casa';
-    el('frame').title=opt.land?'Editar terreno':'Editar casa';
+    el('frame').textContent=opt.land?'Terreno':'Construção';
+    el('frame').title=opt.land?'Editar terreno':'Editar construção';
     el('frame').setAttribute('aria-label',el('frame').title);
     dlg.classList.toggle('ed-land',opt.land);
+    dlg.classList.toggle('ed-site',!!opt.site);
+    picker.setAttribute('aria-label',opt.site?'Construção':'Cômodo');
     const compact=matchMedia('(max-width:760px), (max-width:1024px) and (max-height:530px)');
     const control=btn('options');
     control.setAttribute('aria-controls',opt.land?'ed-tools':'ed-tools ed-panel');
@@ -468,6 +513,7 @@ function open(opt:Options) {
     observer.observe(host);
     shutdown=()=>{
         clearTimeout(countdown);clearTimeout(timer);clearTimeout(messageTimer);
+        document.querySelector<HTMLDialogElement>('#openings-dialog')?.close();
         observer.disconnect();events.abort();view.stage.destroy();dlg.close();
         shutdown=()=>{};
     };

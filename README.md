@@ -4,9 +4,17 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Construções e aberturas · 1.7.0
+
+Em **Construções**, escolha um tipo sugerido ou escreva outro. Os registros anteriores conservam seus nomes e assumem o tipo Casa. Em **Encaixe → Editar encaixe**, posicione e gire várias construções no mesmo terreno. Informe os dois lados de cada construção e do terreno com medidas definidas e os quatro recuos, inclusive quando forem zero. Cada terreno guarda sua própria distribuição. As coordenadas partem do canto superior esquerdo da área útil. O encaixe é geométrico e não avalia regras urbanísticas.
+
+Em **Editar planta**, selecione um cômodo ou o banheiro da suíte. Aproxime o mouse de um canto ou toque perto dele, depois arraste o quadrado para redimensionar mantendo o canto oposto fixo. Arraste pelo centro para mover. Em **Portas e janelas**, escolha a parede na miniatura ou na lista. A posição é medida da esquerda ou do topo até o início da abertura. No celular, abra **Opções**. As aberturas acompanham o giro do cômodo.
+
+Os dados continuam no documento criptografado do projeto, sem migração de tabelas. O botão **Ampliar** abre a prévia com cabeçalho separado e rolagem própria.
+
 ## Banheiro da suíte · 1.6.4
 
-Toque no banheiro para selecioná-lo. Arraste seu interior para movê-lo ou o quadrado inferior direito para redimensioná-lo. Para selecionar a suíte, toque na área do quarto. Também é possível escolher **Banho** na lista da planta. O arraste para nas bordas internas e medidas inválidas voltam ao valor anterior ao soltar. O banheiro acompanha o deslocamento e o giro da suíte. Sua área já está incluída na área da suíte.
+Toque no banheiro para selecioná-lo. Arraste seu interior para movê-lo ou o quadrado de um dos cantos para redimensioná-lo. Para selecionar a suíte, toque na área do quarto. Também é possível escolher **Banho** na lista da planta. O arraste para nas bordas internas e medidas inválidas voltam ao valor anterior ao soltar. O banheiro acompanha o deslocamento e o giro da suíte. Sua área já está incluída na área da suíte.
 
 Na planta, X e Y são medidos a partir do canto superior esquerdo da casa. O cadastro da suíte continua usando coordenadas locais antes da rotação. O servidor valida os dois lados e a posição no documento cifrado do projeto. Versões anteriores que enviam apenas X e Y preservam as medidas gravadas.
 

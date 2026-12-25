@@ -442,13 +442,17 @@ select {font:inherit;color:inherit;cursor:pointer}
 #live-capacity .capacity {margin-top:12px;padding-top:0;border:0;font-size:.88rem}
 #plan-dialog [aria-disabled=true] {background:#67776f;cursor:not-allowed}
 #plan-dialog .dimension-heading {margin-top:14px}
-#drawing-dialog {width:min(92vw,850px);max-height:92dvh;overflow-wrap:anywhere}
+#drawing-dialog {width:min(92vw,850px);max-height:92dvh;overflow-wrap:anywhere;overflow:hidden}
 #drawing-dialog h2 {font-size:1.36rem}
-#drawing-dialog .plan-row {position:sticky;top:0;background:var(--paper);z-index:1}
+#drawing-dialog[open] {display:flex;flex-direction:column;padding:16px 20px}
+#drawing-dialog>.plan-row {flex:none;padding-bottom:8px}
+#drawing-title {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#drawing-content {min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+html:has(#drawing-dialog[open]) {overflow:hidden}
 #drawing-dialog .plan-row button {display:grid;place-items:center;min-width:44px;height:44px}
 #drawing-dialog .sketch {padding:6px;background:#eff3e9;border-radius:14px}
-#drawing-dialog .drawing-scroll {max-height:60dvh;overflow:auto;overscroll-behavior:contain}
-.drawing-scroll[data-zoom="1"] svg {max-height:59dvh}
+#drawing-dialog .drawing-scroll {overflow-x:auto;overscroll-behavior-x:contain}
+.drawing-scroll[data-zoom="1"] svg {max-height:min(59dvh,max(112px,calc(92dvh - 168px)))}
 .drawing-scroll[data-zoom="2"] svg {width:200%}
 .drawing-scroll[data-zoom="3"] svg {width:300%}
 .drawing-scroll[data-zoom="4"] svg {width:400%}
@@ -555,6 +559,8 @@ html:has(#floor-editor[open]) {overflow:hidden}
     .ed-top,.ed-tools {padding:6px;gap:4px}
     #floor-editor .ed-tools svg {display:block;margin:auto}
     #floor-editor .ed-tools span {display:none}
+    #floor-editor #ed-frame {font-size:0}
+    #floor-editor #ed-frame::after {content:"✎";font-size:18px}
     #floor-editor :is(#ed-grid,#ed-pan) {min-width:38px}
     #floor-editor #ed-step {padding-inline:3px}
     #ed-name {font-size:15px}
@@ -626,4 +632,32 @@ html:has(#floor-editor[open]) {overflow:hidden}
     #plan-dialog #offer-check,#plan-dialog #accept-offer {grid-column:2;margin:0!important;justify-self:start}
     #plan-dialog #bath-fields input {font-size:16px}
     .model-list li {padding-block:2px}
+}
+
+.building-kind {display:block;color:var(--muted);font-size:.9rem;font-weight:500}
+#building-options {margin-bottom:12px!important}
+#building-options input {width:100%}
+.site-summary .plan-row,.picker-bar {flex-wrap:wrap}
+.site-summary h2 {font-size:1.15rem}
+.site-summary .sketch {margin-top:12px}
+.site-summary button:disabled {opacity:.6}
+#floor-editor.ed-site :is(#ed-frame,#ed-add,#ed-edit,#ed-gap,#ed-walls label) {display:none}
+#ed-surface.ed-reverse {cursor:nesw-resize}
+#openings-dialog {max-height:94dvh;width:min(94vw,460px);overflow:auto;padding:18px}
+#openings-dialog h2 {font-size:1.2rem}
+#opening-close {font-size:24px;width:42px;height:42px}
+#opening-map {display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;background:#edf4ef;border-radius:12px;margin:10px 0}
+#openings-dialog .input-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#openings-dialog label {font-size:.9rem;margin:0;min-width:0}
+#openings-dialog select,#openings-dialog input {width:100%;font-size:16px;padding:9px 8px;border:1px solid #afbaaf;border-radius:9px;background:#fffefa;min-height:42px}
+#openings-dialog label select {margin-top:6px}
+#opening-error,#opening-delete {color:#963321}
+#openings-dialog .form-actions {margin-top:10px}
+@media(max-width:480px) {
+    .areas a {font-size:.86rem}
+    .areas a svg {display:none}
+    .picker-bar .picker {width:100%}
+    #drawing-dialog[open] {padding:10px}
+    #drawing-content {scrollbar-gutter:auto}
+    #openings-dialog {padding:12px}
 }

@@ -87,7 +87,7 @@ final class RoomPlan
             self::check(is_array($p));
             $seed[]=['id'=>$house['rooms'][$start+$i]['id'],'x'=>$p['x']??null,'y'=>$p['y']??null,'turn'=>$p['turn']??null];
         }
-        $house['layout']=['version'=>1,'wall'=>$house['layout']['wall']??0,'places'=>$seed];
+        $house['layout']=array_replace($house['layout']??[],['version'=>1,'wall'=>$house['layout']['wall']??0,'places'=>$seed]);
         FloorPlan::validate($house);
     }
 
@@ -96,14 +96,14 @@ final class RoomPlan
     {
         $house=$doc['houses'][$index];
         $copy=($input['copy']??'0')==='1';
-        self::check(!$house['rooms'] || $copy,'A casa já possui cômodos. Crie uma alternativa.');
+        self::check(!$house['rooms'] || $copy,'A construção já possui cômodos. Crie uma alternativa.');
         if ($copy) {
-            self::check(count($doc['houses'])<20,'Limite de 20 casas atingido.');
+            self::check(count($doc['houses'])<20,'Limite de 20 construções atingido.');
             $house['id']=bin2hex(random_bytes(16));
             $house['name']='Planta padrão · '.(count($doc['houses'])+1);
             $house['rooms']=[];
         }
-        self::check(FloorPlan::shape($house['measures'],true)!==null,'Defina as medidas da casa.');
+        self::check(FloorPlan::shape($house['measures'],true)!==null,'Defina as medidas da construção.');
         $list=self::decode($input['template']??null);
         $types=['Quarto','Quarto','Suíte','Corredor','Cozinha','Sala','Banheiro'];
         self::check(array_is_list($list) && count($list)===count($types));

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/FloorPlan.php';
+require_once __DIR__.'/SitePlan.php';
 require_once __DIR__.'/RoomPlan.php';
 
 // Medidas lineares em mm, áreas em mm². Não converter entradas decimais por ponto flutuante.
@@ -109,7 +110,7 @@ final class Planning
         // Também permitir a correção gradual de projetos anteriores à 1.4.2.
         if (!$excess || $excess<$previous) return;
         $value=rtrim(rtrim(number_format($excess/1000000,6,',','.'),'0'),',');
-        throw new InvalidArgumentException("Os cômodos excedem a área da casa em $value m².");
+        throw new InvalidArgumentException("Os cômodos excedem a área da construção em $value m².");
     }
 
     private static function index(array $items,mixed $id): int
@@ -122,6 +123,11 @@ final class Planning
     public static function change(array &$doc,array $input): void
     {
         $op=$input['op'] ?? '';
+        if ($op==='site') {
+            $i=self::index($doc['lands'],$input['land']??null);
+            SitePlan::save($doc,$i,$input['places']??null);
+            return;
+        }
         if ($op==='standard') {
             $i=self::index($doc['houses'],$input['house']??null);
             $candidate=$doc;
@@ -162,6 +168,7 @@ final class Planning
             $existing=$items[$index];
             if ($op==='delete') {
                 self::requireValid(empty($doc['studies']),'Confira os estudos vinculados antes de excluir.');
+                if ($kind==='house') SitePlan::remove($doc,$existing['id']);
                 array_splice($items,$index,1);
                 if ($kind==='room') FloorPlan::validate($doc['houses'][$house],true);
                 return;
@@ -172,7 +179,13 @@ final class Planning
             preg_match('/\S/u',$name)===1,'Informe um nome de até 80 caracteres.');
         $name=trim($name);
         $entry=['name'=>$name,'measures'=>self::measures($input,$kind==='land')];
-        if ($kind==='house') $entry['rooms']=$existing['rooms'] ?? [];
+        if ($kind==='house') {
+            $entry['rooms']=$existing['rooms'] ?? [];
+            $type=$input['buildingType'] ?? $existing['buildingType'] ?? ($existing?'Casa':'Construção');
+            self::requireValid(is_string($type) && preg_match('/^[^\x00-\x1f\x7f]{1,48}$/uD',$type)===1
+                && preg_match('/\S/u',$type)===1,'Informe um tipo de construção válido.');
+            $entry['buildingType']=trim($type);
+        }
         if ($kind==='room') {
             $entry['type']=$input['type'] ?? '';
             self::requireValid(in_array($entry['type'],self::TYPES,true),'Escolha o tipo do cômodo.');
@@ -187,6 +200,7 @@ final class Planning
                 self::checkCapacity(['measures'=>$candidate['measures'],'rooms'=>$next],self::excess($candidate));
             }
             $items[$index]=$entry+$existing;
+            if ($kind!=='room') SitePlan::verify($doc);
             if ($kind==='house') FloorPlan::validate($items[$index],true);
             if ($kind==='room') FloorPlan::validate($doc['houses'][$house],true,$existing['id']);
             return;
@@ -196,7 +210,7 @@ final class Planning
             'Adicione de 1 a 20 cômodos de cada vez.');
         $count=(int)$count;
         self::requireValid(count($items)+$count<=($kind==='room' ? 100 : 20),
-            'Limite de 20 casas, 20 terrenos ou 100 cômodos por casa atingido.');
+            'Limite de 20 construções, 20 terrenos ou 100 cômodos por construção atingido.');
         if ($kind==='room') {
             self::checkCapacity(['measures'=>$doc['houses'][$house]['measures'],
                 'rooms'=>array_merge($items,array_fill(0,$count,$entry))]);

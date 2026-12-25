@@ -1,16 +1,17 @@
+import {openingError,type Opening} from './openings';
 import type {Area} from './suggestions';
 export type XY = {x:number,y:number};
 export type Box = {w:number,h:number,free:boolean};
 export type Place = XY & {id:string,turn:boolean};
 export type Rect = Place & Box & {bath?:Area};
 export type Size = {id:string,width:number,depth:number,unlock:true};
-export type Layout = {wall:number,places:Place[],sizes:Size[],bathMoves:(Area & {id:string})[]};
+export type Layout = {openings?:Opening[],wall:number,places:Place[],sizes:Size[],bathMoves:(Area & {id:string})[]};
 export type Room = {
     id:string,name:string,box:Box|null,color:string[],index:number,
     area:number,resize:boolean,bath?:Area
 };
 export type Options = {
-    land:boolean,name:string,frame:Box|null,inset:(XY & Box)|null,rooms:Room[],
+    site?:boolean,land:boolean,name:string,frame:Box|null,inset:(XY & Box)|null,rooms:Room[],
     limit:number,initial:Layout,save:(layout:Layout)=>Promise<void>,
     arrange:(items:(Box & {id:string})[],wall:number)=>Place[],
     close:(edit?:string)=>void
@@ -87,11 +88,17 @@ export function measureProblem(plan:Layout,opt:Options,rooms:Map<string,Room>) {
         if(b && r && (b.x+b.w>r.w || b.y+b.h>r.h || b.w*b.h>=r.w*r.h))
             return 'O banheiro precisa caber na suíte e deixar espaço para o quarto.';
     }
+    for(const o of plan.openings??[]) {
+        const owner=rooms.get(o.id);
+        const size=owner && (o.bath?localBath(owner,plan):box(owner,plan));
+        const issue=openingError(o,size??undefined,plan.openings!);
+        if(issue) return issue;
+    }
     const total=opt.rooms.reduce((sum,room)=>{
         const size=plan.sizes.find(s=>s.id===room.id);
         return sum+(size?size.width*size.depth:room.area);
     },0);
-    if(total>opt.limit) return 'A soma dos cômodos ultrapassa a área da casa.';
+    if(total>opt.limit) return 'A soma dos cômodos ultrapassa a área da construção.';
     return '';
 }
 
@@ -102,7 +109,7 @@ export function problem(plan:Layout,opt:Options,rooms:Map<string,Room>) {
     const list=rects(plan,rooms);
     for(const [i,r] of list.entries()) {
         if(r.x<t || r.y<t || r.x+r.w+t>(frame?.w??1000000) || r.y+r.h+t>(frame?.h??1000000))
-            return 'Fora dos limites da casa.';
+            return opt.site?'Fora da área útil do terreno.':'Fora dos limites da construção.';
         for(let j=0;j<i;j++) {
             const b=list[j];
             if(r.x<b.x+b.w+t && r.x+r.w+t>b.x && r.y<b.y+b.h+t && r.y+r.h+t>b.y)
@@ -135,4 +142,12 @@ export function align(r:Rect,point:XY,resize:boolean,step:number,scale:number,
         return best;
     }
     return {x:axis(point.x,'x','w'),y:axis(point.y,'y','h')};
+}
+
+export type Corner='nw'|'ne'|'se'|'sw';
+export function resizeAt(r:Area,corner:Corner,delta:XY,snap:(p:XY)=>XY):Area {
+    const west=corner.endsWith('w'),north=corner.startsWith('n');
+    const edge=snap({x:r.x+(west?0:r.w)+delta.x,y:r.y+(north?0:r.h)+delta.y});
+    const x=west?edge.x:r.x,y=north?edge.y:r.y;
+    return {x,y,w:Math.max(0,(west?r.x+r.w:edge.x)-x),h:Math.max(0,(north?r.y+r.h:edge.y)-y)};
 }
