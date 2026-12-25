@@ -1,6 +1,6 @@
 import {conflicts,settle} from './placement';
 import {suggest,standard,bathroom} from './suggestions';
-import {moveBath,labelSpace,orientBath,align,box,meters,parseLength,measureProblem,problem,rects,type Layout,type Options,type Rect,type XY} from './geometry';
+import {bathLocal,bathRect,moveBath,labelSpace,orientBath,align,box,meters,parseLength,measureProblem,problem,rects,type Layout,type Options,type Rect,type XY} from './geometry';
 import {View} from './view';
 
 let shutdown=()=>{};
@@ -31,6 +31,7 @@ function open(opt:Options) {
     const seconds=adjust.querySelector('span')!;
     const waiting=opt.rooms.find(o=>!state.places.some(p=>p.id===o.id));
     let selected=waiting?.id??opt.rooms[0]?.id??'';
+    let bathSelected=false;
     const past:Layout[]=[],future:Layout[]=[];
     const resized=new Set<string>();
     let sent=JSON.stringify(state),task:Promise<boolean>|null=null;
@@ -39,12 +40,13 @@ function open(opt:Options) {
     const step=()=>Number(input('step').value);
     const list=(layout=state)=>rects(layout,rooms);
     const current=()=>list().find(r=>r.id===selected);
-    const canResize=()=>!enabled('pan') && !!rooms.get(selected)?.resize;
+    const target=(r=current())=>bathSelected && r?.bath?bathRect(r):r;
+    const canResize=()=>!enabled('pan') && (bathSelected || !!rooms.get(selected)?.resize);
     const view=new View(host,opt,()=>{
         const rectangles=list(trial??state);
         const bad=trial || pending()?conflicts(rectangles,opt.frame,state.wall):new Set<string>();
         if(invalid) bad.add(selected);
-        return {rectangles,wall:state.wall,selected,bad,
+        return {rectangles,wall:state.wall,selected,bathSelected,bad,
             handle:canResize(),grid:enabled('grid')?step():0,
             dims:enabled('dims'),dragging:!!trial};
     },el('fit'));
@@ -86,22 +88,27 @@ function open(opt:Options) {
     function refresh() {
         trial=null;invalid='';
         const r=current(),room=rooms.get(selected);
-        const options=opt.rooms.map(o=>{
+        if(!r?.bath) bathSelected=false;
+        const active=target(r);
+        const options=opt.rooms.flatMap(o=>{
             const placed=state.places.some(p=>p.id===o.id);
-            return new Option((o.index+1)+'. '+o.name+(placed?'':o.box?' · Fora':' · Sem medidas'),o.id);
+            const label=(o.index+1)+'. '+o.name;
+            const entries=[new Option(label+(placed?'':o.box?' · Fora':' · Sem medidas'),o.id)];
+            if(placed && o.bath) entries.push(new Option('Banho · '+label,'bath:'+o.id));
+            return entries;
         });
-        const count=options.length-state.places.length;
-        picker.replaceChildren(new Option(count?'Cômodos · '+count+' fora':'Cômodos ('+options.length+')',''),...options);
-        picker.value=selected;
+        const count=opt.rooms.length-state.places.length;
+        picker.replaceChildren(new Option(count?'Cômodos · '+count+' fora':'Cômodos ('+opt.rooms.length+')',''),...options);
+        picker.value=bathSelected?'bath:'+selected:selected;
         picker.disabled=!options.length;
         el('selection').hidden=!room;
         el('actions').hidden=!room?.box;
         el('apply').textContent=r?'Aplicar':'Posicionar';
-        el('rotate').hidden=el('remove').hidden=!r;
-        const b=r??(room && box(room,state));
+        el('rotate').hidden=el('remove').hidden=!r || bathSelected;
+        const b=active??(room && box(room,state));
         el('measures').textContent=b?(b.free?'≈ ':'')+meters(b.w)+' × '+meters(b.h)+' m':'Sem medidas';
-        input('x').value=meters(r?.x??state.wall);
-        input('y').value=meters(r?.y??state.wall);
+        input('x').value=meters(active?.x??state.wall);
+        input('y').value=meters(active?.y??state.wall);
         input('gap').value=String(state.wall/10).replace('.',',');
         btn('undo').disabled=!past.length && !pending();
         btn('redo').disabled=!future.length || pending();
@@ -111,8 +118,8 @@ function open(opt:Options) {
         host.classList.toggle('ed-panning',enabled('pan'));
         view.redraw();
     }
-    function choose(id:string) {
-        selected=id;feedback();refresh();
+    function choose(id:string,bath=false) {
+        selected=id;bathSelected=bath;feedback();refresh();
     }
     // A contagem só corre em repouso. Inclui os controles fora do canvas.
     const held=new Set<number>(),keys=new Set<string>();
@@ -214,9 +221,18 @@ function open(opt:Options) {
         if(!from.length) return;
         to.push(valid);update(from.pop()!);
     }
+    function bathLayout(change:Layout['bathMoves'][number]) {
+        const before=state.bathMoves.find(b=>b.id===change.id);
+        if(!before || (before.x===change.x && before.y===change.y && before.w===change.w && before.h===change.h))
+            return state;
+        return {...state,bathMoves:state.bathMoves.map(b=>b===before?change:b)};
+    }
     function position(x:number,y:number,turn=current()?.turn??false) {
+        const suite=current();
+        if(bathSelected && suite?.bath)
+            return bathLayout(bathLocal(suite,{...suite.bath,x:x-suite.x,y:y-suite.y}));
         const p={id:selected,x,y,turn};
-        const places=current()?state.places.map(v=>v.id===selected?p:v):[...state.places,p];
+        const places=suite?state.places.map(v=>v.id===selected?p:v):[...state.places,p];
         return {...state,places};
     }
     function resize(r:Rect,point:XY) {
@@ -247,9 +263,9 @@ function open(opt:Options) {
     click('redo',()=>back(future,past));
     click('rotate',()=>{
         const r=current();
-        if(r) commit(position(r.x,r.y,!r.turn),'place');
+        if(r && !bathSelected) commit(position(r.x,r.y,!r.turn),'place');
     });
-    click('remove',()=>commit({...state,places:state.places.filter(p=>p.id!==selected)}));
+    click('remove',()=>!bathSelected && commit({...state,places:state.places.filter(p=>p.id!==selected)}));
     click('in',()=>view.zoom(1.25));
     click('out',()=>view.zoom(.8));
     click('fit',()=>view.fit());
@@ -260,7 +276,10 @@ function open(opt:Options) {
             refresh();
         });
     }
-    picker.addEventListener('change',()=>{toggle('pan',false);choose(picker.value);},opts);
+    picker.addEventListener('change',()=>{
+        toggle('pan',false);
+        choose(picker.value.replace(/^bath:/,''),picker.value.startsWith('bath:'));
+    },opts);
     el('step').addEventListener('change',()=>view.redraw(),opts);
     el('coords').addEventListener('submit',e=>{
         e.preventDefault();
@@ -295,7 +314,7 @@ function open(opt:Options) {
         if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z') {
             e.preventDefault();btn(e.shiftKey?'redo':'undo').click();return;
         }
-        const r=current();
+        const r=target();
         if(!r || !e.key.startsWith('Arrow')) return;
         e.preventDefault();
         const n=e.shiftKey?1:step();
@@ -329,22 +348,22 @@ function open(opt:Options) {
         const active=current();
         const pan=enabled('pan') || e.button===1 || start.x<26 || start.y<26;
         // O gesto fica definido no primeiro contato, antes de mudar a seleção.
-        const handle=!pan && canResize() && view.onGrip(active,start);
+        const handle=!pan && canResize() && view.onGrip(target(active),start);
         // Arrastar pega o bloco visível. Um toque sem arraste alterna os sobrepostos.
         const hits=pan?[]:list().filter(o=>x>=o.x && x<o.x+o.w && y>=o.y && y<o.y+o.h);
         const index=hits.findIndex(o=>o.id===selected);
         const r=handle?active:index<0?hits.at(-1):hits[index];
         const cycle=!handle && hits.length>1 && index>=0?hits[(index+1)%hits.length].id:undefined;
-        if(r) choose(r.id);
-        host.classList.toggle('ed-resizing',handle);
         const b=r?.bath;
-        const bath=!!(r && b && !handle && x>=r.x+b.x && x<r.x+b.x+b.w && y>=r.y+b.y && y<r.y+b.y+b.h);
+        const bath=handle?bathSelected:!!(r && b && x>=r.x+b.x && x<r.x+b.x+b.w && y>=r.y+b.y && y<r.y+b.y+b.h);
+        if(r) choose(r.id,bath);
+        host.classList.toggle('ed-resizing',handle);
         drag={start,anchor,r,resize:handle,bath,moved:false,cycle};
     },opts);
     host.addEventListener('pointermove',e=>{
         if(!pointers.has(e.pointerId)) {
             if(!pointers.size && e.pointerType==='mouse')
-                host.classList.toggle('ed-resizing',canResize() && view.onGrip(current(),local(e)));
+                host.classList.toggle('ed-resizing',canResize() && view.onGrip(target(),local(e)));
             return;
         }
         const p=local(e),prev=pointers.get(e.pointerId)!;
@@ -363,10 +382,20 @@ function open(opt:Options) {
         if(!r) {view.zoom(1,prev,p);return;}
         const pos=view.world(p);
         if(drag.bath) {
-            const move=moveBath(r,{x:pos.x-anchor.x,y:pos.y-anchor.y},enabled('snap')&&!e.altKey?step():0);
-            trial={...state,bathMoves:state.bathMoves.map(v=>v.id===r.id?move:v)};
+            const dx=pos.x-anchor.x,dy=pos.y-anchor.y;
+            const snap=enabled('snap')&&!e.altKey?step():0;
+            const b=r.bath!;
+            if(handle) {
+                const edge=align(r,{x:b.x+b.w+dx,y:b.y+b.h+dy},true,snap,view.scale,r,[],0);
+                const w=Math.max(0,edge.x-b.x),h=Math.max(0,edge.y-b.y);
+                trial=bathLayout(bathLocal(r,{x:b.x,y:b.y,w,h}));
+                el('measures').textContent=meters(w)+' × '+meters(h)+' m';
+            } else {
+                trial=bathLayout(moveBath(r,{x:dx,y:dy},snap));
+                const now=bathRect(list(trial).find(v=>v.id===r.id)!);
+                input('x').value=meters(now.x);input('y').value=meters(now.y);
+            }
             invalid=measureProblem(trial,opt,rooms);
-            el('measures').textContent='Banho · '+meters(move.x)+' / '+meters(move.y)+' m';
             view.redraw();
             return;
         }

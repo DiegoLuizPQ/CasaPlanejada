@@ -59,6 +59,11 @@ final class RoomPlan
             unset($ids[$id]);
             $bath=$house['rooms'][$i]['bath']??null;
             self::check(isset($bath),'Banheiro indisponível.');
+            // Clientes 1.6.0–1.6.3 enviavam apenas a posição.
+            if (array_key_exists('w',$move) || array_key_exists('h',$move)) {
+                $bath['w']=$move['w']??null;
+                $bath['h']=$move['h']??null;
+            }
             $bath['x']=$move['x']??null;
             $bath['y']=$move['y']??null;
             $house['rooms'][$i]['bath']=self::bath($house['rooms'][$i],$bath);

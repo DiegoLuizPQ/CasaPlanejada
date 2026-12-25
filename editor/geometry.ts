@@ -4,7 +4,7 @@ export type Box = {w:number,h:number,free:boolean};
 export type Place = XY & {id:string,turn:boolean};
 export type Rect = Place & Box & {bath?:Area};
 export type Size = {id:string,width:number,depth:number,unlock:true};
-export type Layout = {wall:number,places:Place[],sizes:Size[],bathMoves:(XY & {id:string})[]};
+export type Layout = {wall:number,places:Place[],sizes:Size[],bathMoves:(Area & {id:string})[]};
 export type Room = {
     id:string,name:string,box:Box|null,color:string[],index:number,
     area:number,resize:boolean,bath?:Area
@@ -34,7 +34,7 @@ export function orientBath(b:Area,depth:number,turn:boolean):Area {
 
 function localBath(room:Room,layout:Layout) {
     const move=layout.bathMoves?.find(p=>p.id===room.id);
-    return room.bath && (move?{...room.bath,x:move.x,y:move.y}:room.bath);
+    return room.bath && (move??room.bath);
 }
 
 // A legenda ocupa o maior retângulo livre ao lado do banheiro.
@@ -45,6 +45,18 @@ export function labelSpace(w:number,h:number,b?:Area) {
         .sort((a,b)=>Math.min(b.w,2*b.h)-Math.min(a.w,2*a.h))[0];
 }
 
+// Converter a caixa orientada da tela em medidas locais, mesmo depois de
+// redimensionar. A origem na suíte girada depende da nova largura visível.
+export function bathLocal(r:Rect,b:Area) {
+    return r.turn?{id:r.id,x:b.y,y:r.w-b.x-b.w,w:b.h,h:b.w}:
+                  {id:r.id,x:b.x,y:b.y,w:b.w,h:b.h};
+}
+
+export function bathRect(r:Rect):Rect {
+    const b=r.bath!;
+    return {id:r.id,x:r.x+b.x,y:r.y+b.y,w:b.w,h:b.h,free:false,turn:false};
+}
+
 export function moveBath(r:Rect,delta:XY,step:number) {
     const b=r.bath!;
     const limit=(n:number,max:number)=>{
@@ -52,7 +64,7 @@ export function moveBath(r:Rect,delta:XY,step:number) {
         return Math.max(0,Math.min(max,n>=max-step/2?max:rounded));
     };
     const x=limit(b.x+delta.x,r.w-b.w),y=limit(b.y+delta.y,r.h-b.h);
-    return {id:r.id,x:r.turn?y:x,y:r.turn?r.w-x-b.w:y};
+    return bathLocal(r,{x,y,w:b.w,h:b.h});
 }
 
 export function rects(plan:Layout,rooms:Map<string,Room>):Rect[] {
@@ -70,8 +82,10 @@ export function measureProblem(plan:Layout,opt:Options,rooms:Map<string,Room>) {
     if(frame && Math.min(frame.w,frame.h)<=2*t) return 'As paredes ocupam todo o contorno.';
     for(const room of rooms.values()) {
         const b=localBath(room,plan),r=box(room,plan);
+        if(b && (b.x<0 || b.y<0 || b.w<1 || b.h<1 || b.w>1000000 || b.h>1000000))
+            return 'Medidas ou posição do banheiro inválidas.';
         if(b && r && (b.x+b.w>r.w || b.y+b.h>r.h || b.w*b.h>=r.w*r.h))
-            return 'Ajuste o banheiro antes de reduzir a suíte.';
+            return 'O banheiro precisa caber na suíte e deixar espaço para o quarto.';
     }
     const total=opt.rooms.reduce((sum,room)=>{
         const size=plan.sizes.find(s=>s.id===room.id);

@@ -466,7 +466,7 @@ function initPlanning() {
         const options={
             land,frame,inset,name:item.name,rooms:blocks,limit:capacity(m),arrange:pack,
             initial:{wall:initial.wall,places:initial.places,sizes:[],
-                bathMoves:blocks.filter(r=>r.bath).map(r=>({id:r.id,x:r.bath.x,y:r.bath.y}))},
+                bathMoves:blocks.filter(r=>r.bath).map(r=>({id:r.id,...r.bath}))},
             save:async layout=>{
                 if(!await write({action:'plan',op:'layout',house:item.id,layout:JSON.stringify(layout)}))
                     throw new Error(error.textContent);

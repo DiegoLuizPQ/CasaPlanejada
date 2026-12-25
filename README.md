@@ -4,6 +4,12 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Banheiro da suíte · 1.6.4
+
+Toque no banheiro para selecioná-lo. Arraste seu interior para movê-lo ou o quadrado inferior direito para redimensioná-lo. Para selecionar a suíte, toque na área do quarto. Também é possível escolher **Banho** na lista da planta. O arraste para nas bordas internas e medidas inválidas voltam ao valor anterior ao soltar. O banheiro acompanha o deslocamento e o giro da suíte. Sua área já está incluída na área da suíte.
+
+Na planta, X e Y são medidos a partir do canto superior esquerdo da casa. O cadastro da suíte continua usando coordenadas locais antes da rotação. O servidor valida os dois lados e a posição no documento cifrado do projeto. Versões anteriores que enviam apenas X e Y preservam as medidas gravadas.
+
 ## Redimensionamento direto · 1.6.3
 
 Ao selecionar um cômodo com lados fixos e sem restrição adicional de área, arraste o quadrado do canto inferior direito para mudar as medidas. Arraste o corpo do cômodo para movê-lo. A alça funciona com o painel recolhido. Em **Mover vista**, o arraste controla a câmera.

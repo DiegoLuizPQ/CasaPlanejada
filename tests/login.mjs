@@ -398,6 +398,17 @@ try {
     const movedBath=(await save(layoutBath([moveBath]))).houses.at(-2);
     assert.equal(movedBath.rooms[2].bath.y,1200);
     assert.deepEqual(movedBath.layout,standard.layout);
+    const newBath={id:suiteID,x:250,y:100,w:1750,h:1800};
+    for(const patch of [{w:0},{h:-2},{x:-1},{w:1.5},{h:'1800'},{w:undefined},{h:null},
+        {x:0,y:0,w:4000,h:3500},{x:2251},{y:1701},{id:standard.rooms[1].id}])
+        await save(layoutBath([{...newBath,...patch}]),422);
+    const resizedBath=(await save(layoutBath([newBath]))).houses.at(-2);
+    assert.deepEqual(resizedBath.rooms[2].bath,{x:250,y:100,w:1750,h:1800});
+    assert.deepEqual(resizedBath.rooms[2].measures,standard.rooms[2].measures);
+    assert.deepEqual(resizedBath.layout,standard.layout);
+    assert.equal(resizedBath.rooms.length,7);
+    const legacy=(await save(layoutBath([moveBath]))).houses.at(-2);
+    assert.deepEqual(legacy.rooms[2].bath,{x:50,y:1200,w:1750,h:1800});
     const spare=(await save({basis:'sides',width:'9',depth:'9',area:''})).houses.at(-1);
     const addBath={...create2d,house:spare.id,type:'Suíte',quantity:'1',width:'4',depth:'4',
         label:'Suíte',bath:JSON.stringify(bath),placement:JSON.stringify({new:[{x:1000,y:0,turn:true}]})};

@@ -1,8 +1,8 @@
 import Konva from 'konva/lib/Core.js';
-import {labelSpace,meters, type Options,type Rect,type XY} from './geometry';
+import {bathRect,labelSpace,meters, type Options,type Rect,type XY} from './geometry';
 
 const gutter=26,ink='#173e33',accent='#b95431';
-type Scene={rectangles:Rect[],selected:string,handle:boolean,bad:Set<string>,wall:number,
+type Scene={rectangles:Rect[],selected:string,bathSelected:boolean,handle:boolean,bad:Set<string>,wall:number,
     grid:number,dims:boolean,dragging:boolean};
 const interval=(n:number)=>{
     const base=10**Math.floor(Math.log10(n));
@@ -70,7 +70,7 @@ export class View {
     }
     private paint(c:CanvasRenderingContext2D) {
         if(!this.width) return;
-        const {rectangles,wall,selected,bad,handle,grid,dims,dragging}=this.scene();
+        const {rectangles,wall,selected,bathSelected,bad,handle,grid,dims,dragging}=this.scene();
         const {frame,inset,rooms}=this.opt;
         const w=this.width,h=this.height,s=this.scale,x=this.left,y=this.top;
         const line=(a:number,b:number,d:number,e:number,color:string,width=1)=>{
@@ -127,9 +127,10 @@ export class View {
             }
         }
         const active=rectangles.find(r=>r.id===selected);
-        if(active && dragging) {
-            for(const a of [active.x,active.x+active.w]) line(x+a*s,gutter,x+a*s,h,accent);
-            for(const b of [active.y,active.y+active.h]) line(gutter,y+b*s,w,y+b*s,accent);
+        const focus=bathSelected && active?.bath?bathRect(active):active;
+        if(focus && dragging) {
+            for(const a of [focus.x,focus.x+focus.w]) line(x+a*s,gutter,x+a*s,h,accent);
+            for(const b of [focus.y,focus.y+focus.h]) line(gutter,y+b*s,w,y+b*s,accent);
         }
         for(const r of rectangles) {
             if(t) outline(x+r.x*s-t/2,y+r.y*s-t/2,r.w*s+t,r.h*s+t,'#596f64',false,t);
@@ -140,7 +141,8 @@ export class View {
             const [fill,stroke]=room.color;
             const isActive=r===active,conflict=bad.has(r.id);
             c.fillStyle=conflict?'#f7c6c4':fill;c.globalAlpha=conflict ? .64 : .88;c.fillRect(a,b,rw,rh);c.globalAlpha=1;
-            outline(a,b,rw,rh,conflict?'#ae2d20':isActive?accent:stroke,r.free||conflict,isActive?3:1.4);
+            const parentActive=isActive && !bathSelected;
+            outline(a,b,rw,rh,conflict?'#ae2d20':parentActive?accent:stroke,r.free||conflict,parentActive?3:1.4);
             const area=labelSpace(r.w,r.h,r.bath);
             const tw=area.w*s,th=area.h*s;
             c.save();c.beginPath();c.rect(a+1,b+1,Math.max(0,rw-2),Math.max(0,rh-2));c.clip();
@@ -168,8 +170,11 @@ export class View {
                 if(both) text(label,ax+bw/2,ay+bh/2+8,10);
             }
             c.restore();
-            if(isActive && handle) {
-                const {x:gx,y:gy,size}=this.grip(r);
+            if(isActive && bathSelected && focus) {
+                outline(x+focus.x*s,y+focus.y*s,focus.w*s,focus.h*s,conflict?'#ae2d20':accent,conflict,3);
+            }
+            if(isActive && handle && focus) {
+                const {x:gx,y:gy,size}=this.grip(focus);
                 c.fillStyle=accent;c.fillRect(gx,gy,size,size);
                 outline(gx+.75,gy+.75,size-1.5,size-1.5,'white');
                 for(const offset of [5,9])

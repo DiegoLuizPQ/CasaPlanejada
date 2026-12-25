@@ -52,7 +52,7 @@ for(const w of [5000,6400,7000,8000,9000,12000,17000]) for(const h of [5000,8000
         assert(bath.w+bath.x<=suite.w && bath.h+bath.y<=suite.h);
         const rotated=orientBath(bath,suite.h,true);
         const p=moveBath({id:'s',turn:true,w:suite.h,h:suite.w,bath:rotated},{x:0,y:0},0);
-        assert.deepEqual(p,{id:'s',x:bath.x,y:bath.y});
+        assert.deepEqual(p,{id:'s',...bath});
     }
 for(const [w,h] of [[7000,12000],[5000,15000],[10000,8000],[8000,8000]])
     assert.equal(standard({w,h},100).length,7);
@@ -167,3 +167,27 @@ for(const gripSize of [18,24]) for(const scale of [.005,.025,.1,1]) {
 }
 assert(!viewport.onGrip({x:0,y:0,w:1,h:1},{x:10,y:15}));
 console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos corredores');
+
+{
+    const {bathLocal,bathRect}=await import('data:text/javascript;base64,'+Buffer.from(module.contents).toString('base64'));
+    const suite={...room('s'),bath:{x:0,y:500,w:1500,h:2000}};
+    const map=new Map([['s',suite]]);
+    const house={rooms:[suite],limit:suite.area,frame};
+    for(const turn of [false,true]) {
+        const layout={places:[{id:'s',x:400,y:250,turn}],sizes:[],wall:0,bathMoves:[{id:'s',...suite.bath}]};
+        const [r]=rects(layout,map);
+        const update=b=>({...layout,bathMoves:[bathLocal(r,b)]});
+        const visible={x:300,y:150,w:1600,h:1000};
+        const changed=update(visible);
+        assert.equal(problem(changed,house,map),'');
+        const [after]=rects(changed,map);
+        assert.deepEqual(bathRect(after),{id:'s',turn:false,free:false,x:700,y:400,w:1600,h:1000});
+        assert.deepEqual(layout.bathMoves[0],{id:'s',...suite.bath});
+        for(const patch of [{w:0},{h:0},{x:-1},{y:-1},{w:r.w},{h:r.h},{x:0,y:0,w:r.w,h:r.h}])
+            assert.ok(problem(update({...visible,...patch}),house,map));
+        const edge=moveBath(after,{x:100000,y:100000},100);
+        assert.deepEqual(orientBath(edge,suite.box.h,turn).x,r.w-visible.w);
+        assert.deepEqual(orientBath(edge,suite.box.h,turn).y,r.h-visible.h);
+    }
+    console.log('OK · banheiro selecionável, limites da suíte, giro, área e coordenadas');
+}
