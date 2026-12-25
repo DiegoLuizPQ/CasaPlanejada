@@ -645,14 +645,36 @@ html:has(#floor-editor[open]) {overflow:hidden}
 #ed-surface.ed-reverse {cursor:nesw-resize}
 #openings-dialog {max-height:94dvh;width:min(94vw,460px);overflow:auto;padding:18px}
 #openings-dialog h2 {font-size:1.2rem}
+#openings-dialog [hidden] {display:none!important}
+.opening-add,#opening-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.opening-add button,#opening-list button {min-height:42px;border:1px solid #bdc9bf;border-radius:10px;font-weight:650;background:#fffefa}
+.opening-add button {color:var(--green);background:#e6eee4}
+#opening-list {max-height:112px;overflow:auto;overscroll-behavior:contain;margin:0 0 10px}
+#opening-count {font-size:.9rem;font-weight:500;color:var(--muted)}
+#opening-list button {line-height:1.3;padding:6px 8px;text-align:left;font-size:.9rem}
+#opening-list button:focus-visible {outline-offset:-3px}
+#opening-list small {display:block;font-weight:400;font-size:.79rem}
+#opening-list button[aria-pressed=true] {border-color:#ac4c29;background:#fae9df;color:#8d381b;box-shadow:inset 0 0 0 1px #ac4c29}
+#opening-delete {margin-right:auto;min-height:44px}
+#opening-cancel {min-height:44px;padding:0 5px}
+#opening-apply:disabled {opacity:.5;cursor:default;transform:none}
 #opening-close {font-size:24px;width:42px;height:42px}
-#opening-map {display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;background:#edf4ef;border-radius:12px;margin:10px 0}
+#opening-map {display:block;width:100%;height:auto;touch-action:none;cursor:pointer;background:#edf4ef;border-radius:12px;margin:10px 0}
 #openings-dialog .input-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #openings-dialog label {font-size:.9rem;margin:0;min-width:0}
 #openings-dialog select,#openings-dialog input {width:100%;font-size:16px;padding:9px 8px;border:1px solid #afbaaf;border-radius:9px;background:#fffefa;min-height:42px}
 #openings-dialog label select {margin-top:6px}
 #opening-error,#opening-delete {color:#963321}
-#openings-dialog .form-actions {margin-top:10px}
+#openings-dialog .form-actions {margin-top:10px;position:sticky;bottom:-1px;background:var(--paper);padding-block:4px;gap:8px}
+@media(max-height:680px) {
+    #opening-list {display:flex;max-height:none;scroll-snap-type:x proximity}
+    #opening-list button {flex:1 0 max(114px,44%);padding-inline:6px;scroll-snap-align:start}
+    #opening-list small {font-size:.75rem}
+    #opening-list:has(:nth-child(3)) button {flex-grow:0}
+    #opening-map {width:min(100%,46dvh);margin:6px auto}
+    #openings-dialog .input-grid {gap:4px 8px;margin-bottom:4px}
+    #openings-dialog .form-actions {margin-top:4px}
+}
 @media(max-width:480px) {
     .areas a {font-size:.86rem}
     .areas a svg {display:none}

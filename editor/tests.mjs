@@ -195,7 +195,7 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
 {
     const {resizeAt}=await import('data:text/javascript;base64,'+Buffer.from(module.contents).toString('base64'));
     const {outputFiles:[lib]}=await build({entryPoints:['openings.ts'],write:false,bundle:true,format:'esm'});
-    const {orientOpening,openingError}=await import('data:text/javascript;base64,'+Buffer.from(lib.contents).toString('base64'));
+    const {orientOpening,openingError,freeOpening,hitOpening}=await import('data:text/javascript;base64,'+Buffer.from(lib.contents).toString('base64'));
     const room={x:1200,y:800,w:4000,h:3200};
     Object.assign(viewport,{left:40,top:45,scale:.1});
     for(const corner of ['nw','ne','sw','se']) {
@@ -219,4 +219,20 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
         assert.equal(openingError(o,room,[{...o,bath:true}]),'');
     }
     console.log('OK · quatro cantos, canto oposto fixo, vãos e rotação');
+
+    const first={id:'a',bath:false,kind:'door',...freeOpening(room,[],800)};
+    assert.deepEqual([first.side,first.offset,first.width],['n',1600,800]);
+    const second={...first,kind:'window',...freeOpening(room,[first],1200)};
+    assert.equal(openingError(second,room,[first]),'');
+    assert.equal(hitOpening(room,[first,second],{x:1600,y:500},50),0); // Folha
+    assert.equal(hitOpening(room,[first,second],{x:2166,y:566},50),0); // Arco
+    assert.equal(hitOpening(room,[first,second],{x:800,y:-40},50),1);
+    assert.equal(hitOpening(room,[first,second],{x:2000,y:1600},50),-1);
+    const full=['n','s','w','e'].map(side=>({...first,side,offset:0,width:'ns'.includes(side)?room.w:room.h}));
+    assert.equal(freeOpening(room,full,800),undefined);
+    full[2].width-=750;
+    assert.deepEqual(freeOpening(room,full,800),{side:'w',offset:2450,width:750});
+    for(const [i,p] of [{x:2000,y:0},{x:2000,y:3200},{x:0,y:1000},{x:4000,y:1000}].entries())
+        assert.equal(hitOpening(room,full,p,80),i);
+    console.log('OK · seleção em quatro paredes, folha e arco, inserção em espaços livres');
 }

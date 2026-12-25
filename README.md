@@ -4,6 +4,10 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Editor de portas e janelas · 1.7.1
+
+Em **Editar planta → Portas e janelas**, selecione uma abertura no desenho ou na lista. Arraste para outra posição ou parede, edite as medidas ou use **Excluir**. Os botões **+ Porta** e **+ Janela** inserem uma abertura em um trecho livre. **Salvar** aplica todas as alterações da janela de uma vez e **Cancelar** descarta o lote. A planta permite desfazer o lote salvo.
+
 ## Construções e aberturas · 1.7.0
 
 Em **Construções**, escolha um tipo sugerido ou escreva outro. Os registros anteriores conservam seus nomes e assumem o tipo Casa. Em **Encaixe → Editar encaixe**, posicione e gire várias construções no mesmo terreno. Informe os dois lados de cada construção e do terreno com medidas definidas e os quatro recuos, inclusive quando forem zero. Cada terreno guarda sua própria distribuição. As coordenadas partem do canto superior esquerdo da área útil. O encaixe é geométrico e não avalia regras urbanísticas.

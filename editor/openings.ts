@@ -46,103 +46,245 @@ export function drawOpening(c:CanvasRenderingContext2D,o:Opening,b:Box,x:number,
     c.restore();
 }
 
+// As coordenadas do painel já incluem o giro do cômodo.
+export function freeOpening(b:Box,items:Opening[],width:number) {
+    let best:{side:Side,offset:number,width:number}|undefined;
+    for(const side of sides) {
+        const end=length(b,side);
+        const wall=items.filter(o=>o.side===side).sort((a,b)=>a.offset-b.offset);
+        let start=0;
+        for(const o of [...wall,{offset:end,width:0}]) {
+            const room=o.offset-start;
+            if(room>=width) return {side,offset:start+Math.round((room-width)/2),width};
+            if(room>(best?.width??0)) best={side,offset:start,width:room};
+            start=o.offset+o.width;
+        }
+    }
+    return best;
+}
+
+type Point={x:number,y:number};
+const along=(p:Point,s:Side)=>horizontal(s)?p.x:p.y;
+const inward=(p:Point,s:Side,b:Box)=>s==='n'?p.y:s==='s'?b.h-p.y:s==='w'?p.x:b.w-p.x;
+
+// Distância ao vão na parede. A folha e o arco também são alvos de seleção.
+export function hitOpening(b:Box,items:Opening[],p:Point,radius:number) {
+    let hit=-1,closest=radius,wallDistance=Infinity;
+    items.forEach((o,i)=>{
+        const t=along(p,o.side)-o.offset,d=inward(p,o.side,b);
+        const wall=Math.hypot(Math.max(0,-t,t-o.width),d);
+        let distance=wall;
+        if(o.kind==='door') {
+            const h=Math.min(o.width,horizontal(o.side)?b.h:b.w);
+            distance=Math.min(distance,Math.hypot(t,Math.max(0,-d,d-h)));
+            if(t>=0 && d>=0) {
+                const a=Math.atan2(d/h,t/o.width);
+                distance=Math.min(distance,Math.hypot(t-o.width*Math.cos(a),d-h*Math.sin(a)));
+            }
+        }
+        if(distance<closest || (distance===closest && wall<wallDistance)) {
+            closest=distance;wallDistance=wall;hit=i;
+        }
+    });
+    return hit;
+}
+
 export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save:(next:Opening[])=>void) {
     const modal=document.querySelector<HTMLDialogElement>('#openings-dialog')!;
     const form=modal.querySelector('form')!;
-    const by=(name:string)=>modal.querySelector<HTMLInputElement>('#opening-'+name)!;
-    const list=modal.querySelector<HTMLSelectElement>('#opening-list')!;
-    const canvas=modal.querySelector('canvas')!,c=canvas.getContext('2d')!;
+    const by=<T extends HTMLElement=HTMLElement>(name:string)=>modal.querySelector<T>('#opening-'+name)!;
+    const fields=by<HTMLFieldSetElement>('fields'),list=by<HTMLDivElement>('list');
+    const field=(name:string)=>by<HTMLInputElement|HTMLSelectElement>(name);
+    const canvas=by<HTMLCanvasElement>('map'),c=canvas.getContext('2d')!;
     const scale=Math.min(732/r.w,312/r.h),x=(840-r.w*scale)/2,y=(420-r.h*scale)/2;
     const unturned=turn?{w:r.h,h:r.w}:r;
-    const local=all.filter(o=>o.id===r.id && o.bath===bath).map(o=>turn?orientOpening(o,unturned):o);
-    const remaining=all.filter(o=>o.id!==r.id || o.bath!==bath);
+    const belongs=(o:Opening)=>o.id===r.id && o.bath===bath;
+    const items=all.filter(belongs).map(o=>turn?orientOpening(o,unturned):{...o});
+    const initial=items.slice(),limit=600-all.length+items.length;
+    let current=-1;
     const value=(n:number)=>String(n/1000).replace('.',',');
     const mm=(key:string)=>{
-        const raw=by(key).value.trim().replace(',','.');
+        const raw=field(key).value.trim().replace(',','.');
         return /^\d{1,4}(\.\d{1,3})?$/.test(raw)?Math.round(Number(raw)*1000):NaN;
     };
-    const side=()=>by('side').value as Side;
-    const read=():Opening=>({id:r.id,bath,side:side(),kind:by('kind').value as Opening['kind'],width:mm('width'),offset:mm('offset')});
-    const index=()=>Number(list.value);
-    const others=()=>local.filter((_,i)=>i!==index());
-    const show=(message:string)=>{
+    const side=()=>field('side').value as Side;
+    const read=():Opening=>({id:r.id,bath,side:side(),kind:field('kind').value as Opening['kind'],width:mm('width'),offset:mm('offset')});
+    const show=(message='')=>{
         by('error').textContent=message;
         by('error').hidden=!message;
     };
-    const paint=()=>{
-        const o=read(),rest=others();
-        if(index()>=0) list.selectedOptions[0].textContent=(o.kind==='door'?'Porta':'Janela')+' '+(index()+1)+' · '+names[o.side];
-        const error=openingError(o,r,rest);
-        show(error);
+    const label=(i:number,o:Opening)=>{
+        const button=list.children[i] as HTMLButtonElement;
+        const name=(o.kind==='door'?'Porta':'Janela')+' '+(i+1);
+        button.textContent=name;
+        const detail=document.createElement('small');
+        detail.textContent=names[o.side]+' · '+value(o.offset)+'\u202fm';
+        button.append(detail);
+        button.setAttribute('aria-pressed',String(current===i));
+    };
+    const paint=(selected=items[current])=>{
         c.clearRect(0,0,840,420);
         c.fillStyle='#fffcf5';c.strokeStyle='#2a554b';c.lineWidth=4;
         c.fillRect(x,y,r.w*scale,r.h*scale);c.strokeRect(x,y,r.w*scale,r.h*scale);
-        c.fillStyle='#23483c';c.textAlign='center';c.font='26px sans-serif';
-        c.fillText(value(length(r,o.side))+' m',420,28);
+        c.fillStyle='#23483c';c.textAlign='center';c.font='30px sans-serif';
+        c.fillText(value(length(r,selected?.side??'n'))+' m',420,34);
         c.save();c.scale(2,2);
-        for(const p of rest) drawOpening(c,p,r,x/2,y/2,scale/2);
-        if(!openingError(o,r,[])) drawOpening(c,o,r,x/2,y/2,scale/2,true);
+        items.forEach((o,i)=>{if(i!==current) drawOpening(c,o,r,x/2,y/2,scale/2);});
+        if(selected) {
+            const o=selected,s=o.side;
+            drawOpening(c,o,r,x/2,y/2,scale/2,true);
+            const mid=o.offset+o.width/2;
+            c.beginPath();
+            c.arc((x+(horizontal(s)?mid:s==='e'?r.w:0)*scale)/2,
+                  (y+(!horizontal(s)?mid:s==='s'?r.h:0)*scale)/2,7,0,Math.PI*2);
+            c.fillStyle='#b44c2b';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();
+        }
         c.restore();
+    };
+    const dirty=()=>items.length!==initial.length || items.some((o,i)=>{
+        const old=initial[i];
+        return old.kind!==o.kind || old.side!==o.side || old.offset!==o.offset || old.width!==o.width;
+    });
+    // Só o botão Salvar altera a planta. O último valor válido fica disponível
+    // para corrigir uma medida parcial ou cancelar um arraste interrompido.
+    const update=()=>{
+        let error='';
+        if(current>=0) {
+            const o=read();
+            error=openingError(o,r,items.filter((_,i)=>i!==current));
+            if(!error) {items[current]=o;label(current,o);}
+            paint(openingError(o,r,[])?items[current]:o);
+        } else paint();
+        show(error);
+        by<HTMLButtonElement>('apply').disabled=!!error || !dirty();
         return !error;
     };
-    const center=()=>{
-        const len=length(r,side());
-        by('offset').value=value(Math.max(0,Math.round((len-(mm('width')||0))/2)));
-        paint();
-    };
-    const load=()=>{
-        local.forEach((p,i)=>list.options[i+1].textContent=(p.kind==='door'?'Porta':'Janela')+' '+(i+1)+' · '+names[p.side]+' · '+value(p.offset)+' m');
-        const o=local[index()];
-        by('kind').value=o?.kind??'door';
-        by('side').value=o?.side??'n';
-        by('width').value=value(o?.width??Math.min(r.w,800));
-        by('delete').hidden=!o;
-        by('apply').textContent=o?'Salvar':'Adicionar';
-        if(o) {by('offset').value=value(o.offset);paint();} else center();
-    };
-    const submit=(next:Opening[])=>{
-        if(remaining.length+next.length>600) {show('Limite de 600 aberturas por construção.');return;}
-        modal.close();
-        save([...remaining,...next.map(o=>turn?orientOpening(o,r,true):o)]);
+    const load=(i:number)=>{
+        current=i;
+        by('count').textContent=items.length?'('+items.length+')':'';
+        const o=items[i];
+        fields.hidden=fields.disabled=by('delete').hidden=list.hidden=!o;
+        if(o) {
+            field('kind').value=o.kind;field('side').value=o.side;
+            field('offset').value=value(o.offset);field('width').value=value(o.width);
+        }
+        for(let k=0;k<items.length;k++) {
+            if(!list.children[k]) {
+                const button=document.createElement('button');
+                button.type='button';
+                list.append(button);
+            }
+            label(k,items[k]);
+        }
+        while(list.children.length>items.length) list.lastElementChild!.remove();
+        update();
+        const active=list.children[i] as HTMLElement|undefined;
+        if(active) {
+            const box=active.getBoundingClientRect(),area=list.getBoundingClientRect();
+            const top=box.top-area.top,left=box.left-area.left;
+            if(left<0) list.scrollLeft+=left;
+            else if(left+active.offsetWidth>list.clientWidth) list.scrollLeft+=left+active.offsetWidth-list.clientWidth;
+            if(top<0) list.scrollTop+=top;
+            else if(top+active.offsetHeight>list.clientHeight) list.scrollTop+=top+active.offsetHeight-list.clientHeight;
+        }
     };
     const controller=new AbortController(),opts={signal:controller.signal};
     modal.addEventListener('close',()=>controller.abort(),{once:true});
-    list.replaceChildren(new Option('+ Nova abertura','-1'),...local.map((o,i)=>new Option(
-        (o.kind==='door'?'Porta':'Janela')+' '+(i+1)+' · '+names[o.side]+' · '+value(o.offset)+' m',String(i))));
-    list.addEventListener('change',load,opts);
-    by('close').addEventListener('click',()=>modal.close(),opts);
-    by('delete').addEventListener('click',()=>submit(others()),opts);
-    by('side').addEventListener('change',center,opts);
-    by('kind').addEventListener('change',()=>{
-        if(index()<0) {
-            by('width').value=value(Math.min(length(r,side()),by('kind').value==='door'?800:1200));
-            center();
-        } else paint();
+    const cancel=()=>modal.close();
+    by('close').addEventListener('click',cancel,opts);
+    by('cancel').addEventListener('click',cancel,opts);
+    list.addEventListener('click',e=>{
+        const button=(e.target as Element).closest('button');
+        if(button && update()) load([...list.children].indexOf(button));
     },opts);
-    for(const key of ['offset','width']) by(key).addEventListener('input',paint,opts);
+    for(const kind of ['door','window'] as const) by(kind).addEventListener('click',()=>{
+        if(!update()) return;
+        if(items.length>=limit) return show('Limite de 600 aberturas por construção.');
+        const gap=freeOpening(r,items,kind==='door'?800:1200);
+        if(!gap) return show('Não há espaço livre nas paredes.');
+        items.push({id:r.id,bath,kind,...gap});
+        load(items.length-1);
+    },opts);
+    by('delete').addEventListener('click',()=>{
+        if(current<0) return;
+        items.splice(current,1);
+        load(Math.min(current,items.length-1));
+    },opts);
+    field('side').addEventListener('change',()=>{
+        const start=mm('offset'),max=length(r,side())-mm('width');
+        if(start>max) field('offset').value=value(Math.max(0,max));
+        update();
+    },opts);
+    field('kind').addEventListener('change',update,opts);
+    for(const key of ['offset','width']) field(key).addEventListener('input',update,opts);
     form.addEventListener('submit',e=>{
         e.preventDefault();
-        if(!paint()) return;
-        const next=local.slice();
-        if(index()<0) next.push(read()); else next[index()]=read();
-        submit(next);
+        if(!update() || !dirty()) return;
+        const next=items.map(o=>turn?orientOpening(o,r,true):o);
+        modal.close();
+        save([...all.filter(o=>!belongs(o)),...next]);
     },opts);
-    const locate=(e:PointerEvent)=>{
+
+    const point=(e:PointerEvent)=>{
         const rect=canvas.getBoundingClientRect();
-        const a=((e.clientX-rect.left)*840/rect.width-x)/scale;
-        const b=((e.clientY-rect.top)*420/rect.height-y)/scale;
-        const distances=[Math.abs(b),Math.abs(r.w-a),Math.abs(r.h-b),Math.abs(a)];
-        const nearest=sides[distances.indexOf(Math.min(...distances))];
-        by('side').value=nearest;
-        const size=mm('width')||0;
-        const pos=Math.round(((horizontal(nearest)?a:b)-size/2)/10)*10;
-        by('offset').value=value(Math.max(0,Math.min(length(r,nearest)-size,pos)));
-        paint();
+        return {x:((e.clientX-rect.left)*840/rect.width-x)/scale,
+                y:((e.clientY-rect.top)*420/rect.height-y)/scale,
+                pixel:840/rect.width/scale};
     };
+    const nearest=(p:Point)=>sides.reduce((a,b)=>Math.abs(inward(p,a,r))<=Math.abs(inward(p,b,r))?a:b);
+    let drag:{id:number,start:Point,before:Opening,grab:number,hit:boolean,moved:boolean}|undefined;
     canvas.addEventListener('pointerdown',e=>{
-        if(e.button!==0 || !e.isPrimary) return;
-        canvas.setPointerCapture(e.pointerId);locate(e);
+        if(e.button!==0 || !e.isPrimary || drag || current<0 || !Number.isFinite(mm('width'))) return;
+        const p=point(e),radius=(e.pointerType==='mouse'?9:15)*p.pixel;
+        const i=hitOpening(r,items,p,radius);
+        if(i>=0 && i!==current) {
+            if(!update()) return;
+            load(i);
+        }
+        if(i<0 && (Math.abs(inward(p,nearest(p),r))>radius*1.5 || p.x < -radius || p.x>r.w+radius ||
+            p.y < -radius || p.y>r.h+radius)) return;
+        const before=items[current];
+        const grab=i<0?before.width/2:Math.min(before.width,Math.max(0,along(p,before.side)-before.offset));
+        canvas.setPointerCapture(e.pointerId);
+        drag={id:e.pointerId,start:p,before,grab,hit:i>=0,moved:false};
     },opts);
-    canvas.addEventListener('pointermove',e=>{if(canvas.hasPointerCapture(e.pointerId) && e.isPrimary) locate(e);},opts);
-    load();modal.showModal();modal.scrollTop=0;
+    const locate=(e:PointerEvent,release=false)=>{
+        if(!drag || e.pointerId!==drag.id) return;
+        const p=point(e);
+        if(Math.hypot(p.x-drag.start.x,p.y-drag.start.y)>4*p.pixel) drag.moved=true;
+        if(!drag.moved && (drag.hit || !release)) return;
+        const s=nearest(p);
+        field('side').value=s;
+        const pos=Math.round((along(p,s)-drag.grab)/10)*10;
+        field('offset').value=value(Math.max(0,Math.min(length(r,s)-mm('width'),pos)));
+        update();
+    };
+    canvas.addEventListener('pointermove',e=>locate(e),opts);
+    canvas.addEventListener('pointerup',e=>{
+        if(drag?.id!==e.pointerId) return;
+        locate(e,true);
+        if((drag.moved || !drag.hit) && !by('error').hidden) {
+            const message=by('error').textContent;
+            items[current]=drag.before;
+            load(current);
+            show(message??'');
+        }
+        drag=undefined;
+    },opts);
+    // Outra ação durante um arraste não deve mudar o índice sob o dedo.
+    form.addEventListener('click',e=>{
+        if(drag) {e.preventDefault();e.stopPropagation();}
+    },{...opts,capture:true});
+    const interrupt=(e:PointerEvent)=>{
+        if(drag?.id!==e.pointerId) return;
+        items[current]=drag.before;
+        drag=undefined;
+        load(current);
+    };
+    canvas.addEventListener('pointercancel',interrupt,opts);
+    canvas.addEventListener('lostpointercapture',interrupt,opts);
+    list.replaceChildren();
+    list.scrollTop=list.scrollLeft=0;
+    load(items.length?0:-1);
+    modal.showModal();modal.scrollTop=0;
 }
