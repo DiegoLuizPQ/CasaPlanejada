@@ -647,6 +647,7 @@ html:has(#floor-editor[open]) {overflow:hidden}
 #openings-dialog h2 {font-size:1.2rem}
 #openings-dialog [hidden] {display:none!important}
 .opening-add,#opening-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.opening-add {grid-template-columns:1fr 1.08fr 1.55fr}
 .opening-add button,#opening-list button {min-height:42px;border:1px solid #bdc9bf;border-radius:10px;font-weight:650;background:#fffefa}
 .opening-add button {color:var(--green);background:#e6eee4}
 #opening-list {max-height:112px;overflow:auto;overscroll-behavior:contain;margin:0 0 10px}
@@ -682,4 +683,5 @@ html:has(#floor-editor[open]) {overflow:hidden}
     #drawing-dialog[open] {padding:10px}
     #drawing-content {scrollbar-gutter:auto}
     #openings-dialog {padding:12px}
+    .opening-add {gap:4px;font-size:clamp(13px,4.2vw,16px)}
 }

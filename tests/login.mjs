@@ -432,11 +432,14 @@ try {
         {id:'a'.repeat(32)},{id:suiteID},{bath:'false'},{bath:true,width:1500}])
         await save(apertures([{...door,...patch}]),422);
     await save(apertures([door,{...door,offset:899}]),422);
-    const openList=[door,windowBath,{...door,offset:900,kind:'window'}];
+    const passage={...door,kind:'passage',offset:1700,width:1000};
+    await save(apertures([door,{...passage,offset:899}]),422);
+    await save(apertures([{...passage,offset:3999}]),422);
+    const openList=[door,windowBath,{...door,offset:900,kind:'window'},passage];
     assert.deepEqual((await save(apertures(openList))).houses.at(-1).layout.openings,openList);
     assert.deepEqual((await save(apertures(undefined))).houses.at(-1).layout.openings,openList);
     await save(apertures(Array(601).fill(door)),422);
-    console.log('OK · portas, janelas, paredes, banheiro, dimensões e vínculo com a construção');
+    console.log('OK · portas, janelas, passagens, paredes, banheiro, dimensões e vínculo com a construção');
     const projectLot=(await save({...lot,section:'study',width:'25',depth:'20',area:'',basis:'sides'})).lands.at(-1);
     const annex={buildingType:'Ateliê',label:'Pintura',basis:'sides',width:'5',depth:'3',area:''};
     await save({...annex,buildingType:'   '},422);

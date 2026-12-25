@@ -4,6 +4,12 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Passagens e suíte · 1.7.2
+
+Em **Editar planta → Portas, janelas e passagens**, a área azul mostra o banheiro dentro da suíte, inclusive após um giro. Para editar as aberturas do banheiro, selecione o próprio banheiro na planta. Os nomes e as medidas se ajustam ao espaço livre. Em espaços muito pequenos, aumente o zoom para ver o texto completo.
+
+Use **+ Passagem** para desenhar um vão livre entre dois batentes. A largura sugerida é de 1 m quando há espaço. Como a porta, a passagem pertence à parede do cômodo selecionado. As medidas são editáveis e o sistema verifica sobreposições na mesma parede.
+
 ## Editor de portas e janelas · 1.7.1
 
 Em **Editar planta → Portas e janelas**, selecione uma abertura no desenho ou na lista. Arraste para outra posição ou parede, edite as medidas ou use **Excluir**. Os botões **+ Porta** e **+ Janela** inserem uma abertura em um trecho livre. **Salvar** aplica todas as alterações da janela de uma vez e **Cancelar** descarta o lote. A planta permite desfazer o lote salvo.

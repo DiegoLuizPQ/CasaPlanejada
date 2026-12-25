@@ -1,3 +1,5 @@
+import {labelPosition,openingBounds,pixels} from './labels';
+import type {Area} from './suggestions';
 import {drawOpening,orientOpening,type Opening} from './openings';
 import Konva from 'konva/lib/Core.js';
 import {bathRect,labelSpace,meters, type Corner,type Options,type Rect,type XY} from './geometry';
@@ -158,6 +160,44 @@ export class View {
         for(const r of rectangles) {
             if(t) outline(x+r.x*s-t/2,y+r.y*s-t/2,r.w*s+t,r.h*s+t,'#596f64',false,t);
         }
+        // Usar os mesmos vãos orientados para posicionar os textos e desenhar.
+        const symbols:{item:Opening,area:Area}[]=[];
+        const obstacles=new Map<string,Area[]>();
+        for(const o of openings) {
+            const owner=rectangles.find(r=>r.id===o.id);
+            if(!owner || (o.bath && !owner.bath)) continue;
+            const area=o.bath?bathRect(owner):owner;
+            if(area.w<=0 || area.h<=0) continue;
+            const item=owner.turn?orientOpening(o,{w:area.h,h:area.w}):o;
+            const box=pixels(area,s,x,y);
+            symbols.push({item,area});
+            const blocked=obstacles.get(o.id)??[];
+            blocked.push(openingBounds(item,box,s,item.kind==='door'?3:5));
+            obstacles.set(o.id,blocked);
+        }
+        const caption=(box:Area,preferred:Area,blocked:Area[],name:string,short:string,dimensions:string,bath=false)=>{
+            const size=bath?11:13,small=size-1,color=bath?'#12504e':ink;
+            const width=(str:string,px:number,bold=false)=>{
+                c.font=(bold?'bold ':'')+px+'px DM, Arial, sans-serif';
+                return c.measureText(str).width+6;
+            };
+            const first=width(name,size,true);
+            const line=bath?8:9;
+            if(dims && box.h>=(bath?38:42)) {
+                const pos=labelPosition(box,Math.max(first,width(dimensions,small)),line*2+20,blocked,preferred);
+                if(pos) {
+                    text(name,pos.x,pos.y-line,size,color,true);
+                    text(dimensions,pos.x,pos.y+line,small,color);
+                    return;
+                }
+            }
+            for(const str of [name,short]) {
+                for(const px of [size,bath?9:11]) {
+                    const pos=labelPosition(box,width(str,px,true)-(px===size?0:3),px+(px===size?4:2),blocked,preferred);
+                    if(pos) {text(str,pos.x,pos.y,px,color,true);return;}
+                }
+            }
+        };
         for(const r of [...rectangles.filter(r=>r!==active),...(active?[active]:[])]) {
             const a=x+r.x*s,b=y+r.y*s,rw=r.w*s,rh=r.h*s;
             const room=rooms.find(o=>o.id===r.id)!;
@@ -166,8 +206,12 @@ export class View {
             c.fillStyle=conflict?'#f7c6c4':fill;c.globalAlpha=conflict ? .64 : .88;c.fillRect(a,b,rw,rh);c.globalAlpha=1;
             const parentActive=isActive && !bathSelected;
             outline(a,b,rw,rh,conflict?'#ae2d20':parentActive?accent:stroke,r.free||conflict,parentActive?3:1.4);
-            const area=labelSpace(r.w,r.h,r.bath);
-            const tw=area.w*s,th=area.h*s;
+            const area=pixels(labelSpace(r.w,r.h,r.bath),s,a,b);
+            const blocked=obstacles.get(r.id)??[];
+            if(handle && isActive && focus && this.corner) {
+                const grip=this.grip(focus,this.corner);
+                blocked.push({x:grip.x,y:grip.y,w:grip.size,h:grip.size});
+            }
             c.save();c.beginPath();c.rect(a+1,b+1,Math.max(0,rw-2),Math.max(0,rh-2));c.clip();
             if(conflict && active && !isActive && bad.has(active.id)) {
                 // Não misturar os nomes de dois cômodos empilhados.
@@ -175,34 +219,22 @@ export class View {
                 c.rect(x+active.x*s,y+active.y*s,active.w*s,active.h*s);
                 c.clip('evenodd');
             }
-            if(tw>=16 && th>=14) {
-                const label=meters(r.w)+' × '+meters(r.h)+' m';
-                const both=dims && th>42 && tw>label.length*6.6+8;
-                const name=room.name.length*8+10<tw?room.name:room.name==='Banheiro comum' && tw>42?'Banho':String(room.index+1);
-                const cx=a+area.x*s+tw/2,cy=b+area.y*s+th/2;
-                text(name,cx,cy-(both?9:0),13,ink,true);
-                if(both) text(label,cx,cy+10);
-            }
-            if(r.bath) {
-                const bath=r.bath,ax=a+bath.x*s,ay=b+bath.y*s,bw=bath.w*s,bh=bath.h*s;
-                c.fillStyle='#dbf4f2';c.fillRect(ax,ay,bw,bh);
-                outline(ax,ay,bw,bh,'#196766',false,1.6);
-                const label=meters(bath.w)+' × '+meters(bath.h);
-                const both=dims && bh>38 && bw>label.length*6+8;
-                if(bw>14 && bh>14) text(bw>46?'Banho':'B',ax+bw/2,ay+bh/2-(both?8:0),11,'#12504e',true);
-                if(both) text(label,ax+bw/2,ay+bh/2+8,10);
+            const bath=r.bath && pixels(r.bath,s,a,b);
+            const short=room.name==='Banheiro comum' && area.w>42?'Banho':String(room.index+1);
+            caption({x:a,y:b,w:rw,h:rh},area,bath?[...blocked,bath]:blocked,room.name,short,
+                meters(r.w)+' × '+meters(r.h)+' m');
+            if(r.bath && bath) {
+                c.fillStyle='#dbf4f2';c.fillRect(bath.x,bath.y,bath.w,bath.h);
+                outline(bath.x,bath.y,bath.w,bath.h,'#196766',false,1.6);
+                caption(bath,bath,blocked,'Banho','B',meters(r.bath.w)+' × '+meters(r.bath.h),true);
             }
             c.restore();
             if(isActive && bathSelected && focus) {
                 outline(x+focus.x*s,y+focus.y*s,focus.w*s,focus.h*s,conflict?'#ae2d20':accent,conflict,3);
             }
         }
-        for(const o of openings) {
-            const owner=rectangles.find(r=>r.id===o.id);
-            if(!owner || (o.bath && !owner.bath)) continue;
-            const area=o.bath?bathRect(owner):owner;
-            const item=owner.turn?orientOpening(o,{w:area.h,h:area.w}):o;
-            if(area.w>0 && area.h>0) drawOpening(c,item,area,x+area.x*s,y+area.y*s,s);
+        for(const {item,area} of symbols) {
+            drawOpening(c,item,area,x+area.x*s,y+area.y*s,s,false,item.bath?0:t);
         }
         if(handle && focus && this.corner) {
             const {x:gx,y:gy,size}=this.grip(focus,this.corner);

@@ -1,8 +1,11 @@
+import {labelPosition,openingBounds,pixels} from './labels';
 import type {Rect} from './geometry';
 type Side='n'|'e'|'s'|'w';
 type Box={w:number,h:number};
-export type Opening={id:string,bath:boolean,kind:'door'|'window',side:Side,offset:number,width:number};
+export type Opening={id:string,bath:boolean,kind:'door'|'window'|'passage',side:Side,offset:number,width:number};
 const sides:Side[]=['n','e','s','w'];
+const kinds={door:'Porta',window:'Janela',passage:'Passagem'};
+const widths={door:800,window:1200,passage:1000};
 const names={n:'Superior',e:'Direita',s:'Inferior',w:'Esquerda'};
 const horizontal=(side:Side)=>side==='n'||side==='s';
 const length=(b:Box,side:Side)=>horizontal(side)?b.w:b.h;
@@ -11,7 +14,7 @@ export function openingError(o:Opening,b:Box|undefined,others:Opening[]) {
     if(!b || !Number.isInteger(o.offset) || !Number.isInteger(o.width) || o.width<1 || o.offset<0 ||
         o.offset+o.width>length(b,o.side)) return 'A abertura precisa caber na parede.';
     if(others.some(p=>p!==o && p.id===o.id && p.bath===o.bath && p.side===o.side &&
-        o.offset<p.offset+p.width && p.offset<o.offset+o.width)) return 'Há portas ou janelas sobrepostas.';
+        o.offset<p.offset+p.width && p.offset<o.offset+o.width)) return 'Há aberturas sobrepostas.';
     return '';
 }
 
@@ -22,19 +25,28 @@ export function orientOpening(o:Opening,box:Box,reverse=false):Opening {
     return {...o,side,offset:flip?length(box,o.side)-o.offset-o.width:o.offset};
 }
 
-export function drawOpening(c:CanvasRenderingContext2D,o:Opening,b:Box,x:number,y:number,s:number,selected=false) {
+export function drawOpening(c:CanvasRenderingContext2D,o:Opening,b:Box,x:number,y:number,s:number,selected=false,wall=0) {
     const vertical=!horizontal(o.side),side=o.side;
     const span=o.width*s;
     const sign=side==='s'||side==='e'?-1:1;
     c.save();
     c.translate(x+(vertical?(side==='e'?b.w:0):o.offset)*s,y+(vertical?o.offset:(side==='s'?b.h:0))*s);
     if(vertical) c.transform(0,1,sign,0,0,0);else c.scale(1,sign);
-    c.strokeStyle=selected?'#b44c2b':o.kind==='door'?'#76402b':'#116e89';
+    c.strokeStyle=selected?'#b44c2b':o.kind==='door'?'#76402b':o.kind==='passage'?'#205f51':'#116e89';
     c.fillStyle='#fffefa';
     const weight=Math.min(7,Math.max(3,span*.16));
     c.fillRect(0,-weight/2,span,weight);
     c.lineWidth=selected?2.5:1.6;
-    if(o.kind==='window') {
+    if(o.kind==='passage') {
+        // Interromper a parede entre os dois batentes, sem folha, arco ou vidro.
+        const end=Math.max(3,weight/2),outer=Math.max(end,wall+1);
+        c.fillRect(0,-outer,span,outer+end);
+        c.beginPath();
+        for(const edge of [0,span]) {
+            c.moveTo(edge,-outer);c.lineTo(edge,end);
+        }
+        c.stroke();
+    } else if(o.kind==='window') {
         c.strokeRect(0,-weight/2,span,weight);
         c.beginPath();c.moveTo(0,0);c.lineTo(span,0);c.stroke();
     } else {
@@ -115,7 +127,7 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
     };
     const label=(i:number,o:Opening)=>{
         const button=list.children[i] as HTMLButtonElement;
-        const name=(o.kind==='door'?'Porta':'Janela')+' '+(i+1);
+        const name=kinds[o.kind]+' '+(i+1);
         button.textContent=name;
         const detail=document.createElement('small');
         detail.textContent=names[o.side]+' · '+value(o.offset)+'\u202fm';
@@ -125,7 +137,24 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
     const paint=(selected=items[current])=>{
         c.clearRect(0,0,840,420);
         c.fillStyle='#fffcf5';c.strokeStyle='#2a554b';c.lineWidth=4;
-        c.fillRect(x,y,r.w*scale,r.h*scale);c.strokeRect(x,y,r.w*scale,r.h*scale);
+        c.fillRect(x,y,r.w*scale,r.h*scale);
+        if(!bath && r.bath) {
+            // O retângulo já acompanha o giro e as alterações da suíte.
+            const box=pixels(r.bath,scale,x,y);
+            c.fillStyle='#d6efee';c.strokeStyle='#247571';
+            c.fillRect(box.x,box.y,box.w,box.h);
+            c.strokeRect(box.x,box.y,box.w,box.h);
+            const room={x,y,w:r.w*scale,h:r.h*scale};
+            const blocked=items.map((o,i)=>openingBounds(i===current && selected?selected:o,room,scale,i===current?18:10));
+            c.fillStyle='#12504e';c.font='bold 29px DM, sans-serif';c.textAlign='center';c.textBaseline='middle';
+            for(const name of ['Banho','B']) {
+                const pos=labelPosition(box,c.measureText(name).width+12,40,blocked);
+                if(pos) {c.fillText(name,pos.x,pos.y);break;}
+            }
+            c.textBaseline='alphabetic';
+        }
+        c.strokeStyle='#2a554b';
+        c.strokeRect(x,y,r.w*scale,r.h*scale);
         c.fillStyle='#23483c';c.textAlign='center';c.font='30px sans-serif';
         c.fillText(value(length(r,selected?.side??'n'))+' m',420,34);
         c.save();c.scale(2,2);
@@ -197,10 +226,10 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
         const button=(e.target as Element).closest('button');
         if(button && update()) load([...list.children].indexOf(button));
     },opts);
-    for(const kind of ['door','window'] as const) by(kind).addEventListener('click',()=>{
+    for(const kind of ['door','window','passage'] as const) by(kind).addEventListener('click',()=>{
         if(!update()) return;
         if(items.length>=limit) return show('Limite de 600 aberturas por construção.');
-        const gap=freeOpening(r,items,kind==='door'?800:1200);
+        const gap=freeOpening(r,items,widths[kind]);
         if(!gap) return show('Não há espaço livre nas paredes.');
         items.push({id:r.id,bath,kind,...gap});
         load(items.length-1);

@@ -142,8 +142,8 @@ final class FloorPlan
             $bath=$item['bath']??null;
             $kind=$item['kind']??null;
             $side=$item['side']??null;
-            self::check(is_string($id) && is_bool($bath) && in_array($kind,['door','window'],true)
-                && in_array($side,['n','e','s','w'],true),'Porta ou janela inválida.');
+            self::check(is_string($id) && is_bool($bath) && in_array($kind,['door','window','passage'],true)
+                && in_array($side,['n','e','s','w'],true),'Abertura inválida.');
             if ($reconcile && (!isset($rooms[$id]) || ($bath && !isset($rooms[$id]['bath'])))) continue;
             self::check(isset($rooms[$id]),'Cômodo indisponível.');
             $room=$rooms[$id];
@@ -155,10 +155,10 @@ final class FloorPlan
             $offset=self::mm($item['offset']??null);
             $width=self::mm($item['width']??null);
             self::check($size && $width>0 && $offset+$width<=$size[in_array($side,['n','s'],true)?0:1],
-                'Ajuste as portas e janelas na planta antes de reduzir a parede.');
+                'Ajuste as aberturas na planta antes de reduzir a parede.');
             $key=$id.':'.(int)$bath.':'.$side;
             foreach ($intervals[$key]??[] as [$start,$end]) {
-                self::check($offset>=$end || $offset+$width<=$start,'Há portas ou janelas sobrepostas.');
+                self::check($offset>=$end || $offset+$width<=$start,'Há aberturas sobrepostas.');
             }
             $intervals[$key][]=[$offset,$offset+$width];
             $out[]=compact('id','bath','kind','side','offset','width');

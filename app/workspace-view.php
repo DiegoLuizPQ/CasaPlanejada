@@ -195,7 +195,7 @@ $areas = [
                 <div class="ed-row">
                     <button id="ed-rotate">Girar 90°</button>
                     <button id="ed-remove">Retirar</button>
-                    <button id="ed-openings" type="button">Portas e janelas</button>
+                    <button id="ed-openings" type="button">Portas, janelas e passagens</button>
                 </div>
             </div>
         </div>
@@ -207,15 +207,16 @@ $areas = [
 </dialog>
 <dialog id="openings-dialog" aria-labelledby="openings-title">
     <form id="openings-form" autocomplete="off">
-        <div class="plan-row"><h2 id="openings-title">Portas e janelas <span id="opening-count"></span></h2><button type="button" id="opening-close" aria-label="Fechar aberturas">×</button></div>
+        <div class="plan-row"><h2 id="openings-title">Aberturas <span id="opening-count"></span></h2><button type="button" id="opening-close" aria-label="Fechar aberturas">×</button></div>
         <div class="opening-add">
             <button type="button" id="opening-door">+ Porta</button>
             <button type="button" id="opening-window">+ Janela</button>
+            <button type="button" id="opening-passage">+ Passagem</button>
         </div>
-        <canvas id="opening-map" width="840" height="420" aria-label="Selecionar e mover portas e janelas"></canvas>
+        <canvas id="opening-map" width="840" height="420" aria-label="Selecionar e mover portas, janelas e passagens"></canvas>
         <div id="opening-list" role="group" aria-label="Aberturas do cômodo"></div>
         <fieldset class="input-grid" id="opening-fields" hidden disabled>
-            <label>Tipo<select id="opening-kind"><option value="door">Porta</option><option value="window">Janela</option></select></label>
+            <label>Tipo<select id="opening-kind"><option value="door">Porta</option><option value="window">Janela</option><option value="passage">Passagem</option></select></label>
             <label>Parede<select id="opening-side"><option value="n">Superior</option><option value="e">Direita</option><option value="s">Inferior</option><option value="w">Esquerda</option></select></label>
             <label>Início (m)<input id="opening-offset" required maxlength="9" inputmode="decimal"></label>
             <label>Largura (m)<input id="opening-width" required maxlength="9" inputmode="decimal"></label>

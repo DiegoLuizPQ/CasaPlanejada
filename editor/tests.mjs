@@ -236,3 +236,38 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
         assert.equal(hitOpening(room,full,p,80),i);
     console.log('OK · seleção em quatro paredes, folha e arco, inserção em espaços livres');
 }
+
+{
+    const lib=async file=>{
+        const {outputFiles:[out]}=await build({entryPoints:[file],write:false,bundle:true,format:'esm'});
+        return import('data:text/javascript;base64,'+Buffer.from(out.contents).toString('base64'));
+    };
+    const {openingBounds,labelPosition}=await lib('labels.ts');
+    const {orientOpening,hitOpening,openingError,drawOpening}=await lib('openings.ts');
+    const bath={x:60,y:120,w:44,h:33};
+    const door={id:'suite',kind:'door',side:'s',offset:575,width:850,bath:true};
+    const arc=openingBounds(door,bath,.022,3);
+    const shifted=labelPosition(bath,32,11,[arc]);
+    assert.ok(shifted && shifted.y+5.5<=arc.y && shifted.y>=bath.y+5.5);
+    assert.equal(labelPosition(bath,32,11,[bath]),null);
+    const box={x:0,y:0,w:100,h:100};
+    assert.deepEqual(labelPosition(box,40,14,[]),{x:50,y:50});
+    for(const side of ['n','e','s','w']) {
+        const blocked=openingBounds({...door,side,offset:25,width:50},box,1);
+        const pos=labelPosition(box,40,14,[blocked]);
+        assert.ok(pos && (pos.x+20<=blocked.x || pos.x-20>=blocked.x+blocked.w ||
+            pos.y+7<=blocked.y || pos.y-7>=blocked.y+blocked.h));
+    }
+    const passage={...door,kind:'passage'},room={w:2000,h:1500};
+    assert.equal(openingError(passage,room,[door]).length>0,true);
+    assert.equal(hitOpening(room,[passage],{x:1000,y:1500},30),0);
+    assert.equal(hitOpening(room,[passage],{x:575,y:1100},30),-1);
+    const turned=orientOpening(passage,room);
+    assert.deepEqual(orientOpening(turned,{w:1500,h:2000},true),passage);
+    const calls=[];
+    const ctx=new Proxy({},{get:(_,key)=>()=>calls.push(key)});
+    drawOpening(ctx,passage,room,0,0,.1);
+    assert.ok(!calls.includes('ellipse') && !calls.includes('strokeRect'));
+    assert.equal(calls.filter(x=>x==='lineTo').length,2);
+    console.log('OK · desvio de textos, banheiro pequeno e passagem sem folha ou vidro');
+}
