@@ -1,0 +1,164 @@
+#!/bin/bash
+# CasaPlanejada 1.7.1. Trocar somente referências locais, sem checkout de arquivos.
+set +x
+exec 2>/dev/null
+set -Eeuo pipefail
+umask 077
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/home/goootech GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
+export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=12'
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+export LC_ALL=C
+target=53b5f65200d50d9d2ff187d86adf2d7d3c975b02
+base=5cfcd058e1533cfd956eb5d3505d9c4023251230
+tree=66891b30b947b2edce63e4db9a20563d26ded65e
+manifest=1ffaed75d96f9227e03a5cf807a79a6b3670e755b977ba51e6bc16cd24d93796
+feature=feature/casa-160-sugestoes-suite
+web=$HOME/web/casaplanejada.goootech.net
+app=$web/private/casaplanejada
+site=$web/public_html
+url=https://casaplanejada.goootech.net
+fail() { echo "INTERROMPIDO | $1"; exit 1; }
+trap 'echo "INTERROMPIDO | linha $LINENO"' ERR
+[[ $# == 0 && $(id -un) == goootech && $0 =~ ^/run/cpm171\.[A-Za-z0-9]{8}$ &&
+   -f $0 && ! -L $0 && $(stat -c %u:%a "$0") == 0:640 ]] || fail 'Arquivo ou usuário inesperado.'
+cd "$app"
+[[ $(pwd -P) == "$app" && $(realpath "$site/assets") == "$site/assets" &&
+   -d .git && ! -L .git && ! -L $web/private/.casa-install.lock ]] || fail 'Caminhos divergentes.'
+exec 9>>"$web/private/.casa-install.lock"
+flock -n 9 || fail 'Outro instalador está ativo.'
+g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c maintenance.auto=false "$@"; }
+case "$(g remote get-url origin)" in
+    git@github.com:DiegoLuizPQ/CasaPlanejada.git|ssh://git@ssh.github.com:443/DiegoLuizPQ/CasaPlanejada.git) ;;
+    *) fail 'Origem SSH divergente.' ;;
+esac
+[[ $(g rev-parse --show-toplevel) == "$app" && $(g rev-parse HEAD) == "$target" &&
+   $(g rev-parse "$target^{tree}") == "$tree" && $(g rev-parse "$target~7") == "$base" ]] ||
+    fail 'Esperada a 1.7.1 aprovada e sua cadeia original.'
+before=$(g branch --show-current)
+prior=$(g rev-parse --verify refs/heads/main)
+[[ -z $before || $before == "$feature" || $before == main ]] || fail 'Branch ativa inesperada.'
+[[ $prior == "$base" || $prior == "$target" ]] || fail 'main local inesperada.'
+if g symbolic-ref -q refs/heads/main >/dev/null; then fail 'main indireta.'; fi
+[[ $(g worktree list --porcelain | grep -c '^worktree ') == 1 ]] || fail 'Existem outros diretórios de trabalho.'
+for op in MERGE_HEAD REVERT_HEAD CHERRY_PICK_HEAD sequencer rebase-apply rebase-merge index.lock BISECT_START; do
+    [[ ! -e .git/$op ]] || fail 'Operação Git pendente.'
+done
+transport=$(g rev-parse --verify 'FETCH_HEAD^{commit}')
+[[ $(g show -s --format=%P "$transport") == "$target" &&
+   $(g diff --name-status "$target" "$transport") == $'A\tbin/ativar-main-171' ]] || fail 'Transporte inesperado.'
+g cat-file blob "$transport:bin/ativar-main-171" | cmp -s - "$0" || fail 'Script divergente.'
+echo "TRANSPORTE_OK | $transport"
+echo "ORIGEM_OK | ${before:-HEAD destacado} | $target | main anterior $prior"
+
+check_code() {
+    local digest files
+    [[ $(g rev-parse HEAD) == "$target" && $(g write-tree) == "$tree" ]] || fail 'HEAD ou índice divergente.'
+    g diff --no-ext-diff --quiet -- || fail 'Alterações locais.'
+    files=$(g ls-files --others --exclude-standard)
+    [[ -z $files ]] || fail 'Há arquivos locais não rastreados.'
+    digest=$(g ls-tree -r --name-only -z "$target" | xargs -0 sha256sum -- | sha256sum)
+    [[ $digest == "$manifest  -" && $(cat VERSION.txt) == 1.7.1 ]] || fail 'SHA-256 dos arquivos divergente.'
+    echo "CHECKSUM_OK | $manifest"
+}
+scratch=$(mktemp -d /tmp/cpm171.XXXXXXXX)
+cleanup() { rm -f "$scratch/body"; rmdir "$scratch"; }
+trap cleanup EXIT
+request() {
+    local code
+    code=$(curl -q --silent --fail --proto '=https' --compressed --connect-timeout 6 --max-time 20 \
+        --max-filesize 2097152 -H 'Cache-Control: no-cache' -o "$scratch/body" -w '%{http_code}' "$url$1") ||
+        fail 'Falha de transporte HTTPS.'
+    [[ $code == 200 ]] || fail 'Resposta HTTPS inesperada.'
+}
+check_web() {
+    local file hash asset
+    for file in index.php foto.php entrar.php sair.php estado.php oidc/callback.php; do
+        [[ -f $site/$file && $(realpath "$site/$file") == "$site/$file" ]] &&
+            printf "<?php\nrequire '%s/public/%s';\n" "$app" "$file" | cmp -s - "$site/$file" ||
+            fail 'Entrada Hestia divergente.'
+    done
+    # Somente página pública anônima e arquivos estáticos. /estado.php acessaria o banco.
+    request "/?deploy=main171-$RANDOM-$RANDOM"
+    grep -Fq 'data-version="1.7.1" data-login=""' "$scratch/body" || fail 'Versão pública divergente.'
+    for file in site.css site.js; do
+        hash=$(sha256sum "public/assets/$file" | cut -d' ' -f1)
+        grep -Fq "\"/assets/site.$hash.${file##*.}\"" "$scratch/body" || fail 'HTML aponta para outro recurso.'
+    done
+    for file in site.css site.js editor.js; do
+        hash=$(sha256sum "public/assets/$file" | cut -d' ' -f1)
+        asset="assets/${file%.*}.$hash.${file##*.}"
+        [[ -f $site/$asset && ! -L $site/$asset ]] &&
+            cmp -s "public/assets/$file" "$site/$asset" || fail 'Arquivo estático local divergente.'
+        request "/$asset"
+        cmp -s "public/assets/$file" "$scratch/body" || fail 'Recurso HTTPS divergente.'
+    done
+    echo 'HTTPS_OK | 1.7.1 | site.css site.js editor.js'
+}
+check_code
+check_web
+remote=$(g ls-remote --exit-code --refs origin refs/heads/main) || fail 'Não foi possível consultar a main.'
+[[ $remote == "$target"$'\trefs/heads/main' ]] || fail 'main remota diferente do commit aprovado.'
+backup=$(mktemp -d "$web/private/main171-before.XXXXXXXX")
+printf 'HEAD=%s\nbranch=%s\nmain=%s\n' "$target" "${before:-detached}" "$prior" >"$backup/referencias"
+g archive "$target" >"$backup/codigo.tar"
+g archive "$target" | cmp -s - "$backup/codigo.tar" || fail 'Resguardo divergente.'
+(cd "$backup" && sha256sum codigo.tar referencias >SHA256SUMS && sha256sum -c --status SHA256SUMS)
+echo BACKUP_OK
+g fetch --quiet --no-tags --no-prune --no-write-fetch-head --no-recurse-submodules origin refs/heads/main:refs/remotes/origin/main >/dev/null ||
+    fail 'Falha ao baixar a main pelo SSH.'
+[[ $(g rev-parse refs/remotes/origin/main) == "$target" ]] || fail 'main remota diferente do commit aprovado.'
+echo "MAIN_REMOTA_OK | $target"
+check_code
+[[ $(g branch --show-current) == "$before" && $(g rev-parse HEAD) == "$target" &&
+   $(g rev-parse refs/heads/main) == "$prior" ]] || fail 'O estado Git mudou.'
+
+restore() {
+    local current active
+    active=$(g branch --show-current) || return 1
+    current=$(g rev-parse refs/heads/main) || return 1
+    [[ $(g rev-parse HEAD) == "$target" && ( $current == "$target" || $current == "$prior" ) ]] || return 1
+    [[ $active == main || $active == "$before" ]] || return 1
+    if [[ $active == main && $before != main ]]; then
+        if [[ -z $before ]]; then
+            g update-ref --no-deref -m 'Restaurar HEAD destacado' HEAD "$target" "$target" || return 1
+        else
+            [[ $(g rev-parse "refs/heads/$before") == "$target" ]] || return 1
+            g symbolic-ref -m 'Restaurar origem 1.7.1' HEAD "refs/heads/$before" || return 1
+        fi
+    fi
+    [[ $(g branch --show-current) == "$before" && $(g rev-parse HEAD) == "$target" ]] || return 1
+    if [[ $current != "$prior" ]]; then
+        g update-ref -m 'Restaurar main local' refs/heads/main "$prior" "$target" || return 1
+    fi
+    [[ $(g rev-parse refs/heads/main) == "$prior" && $(g rev-parse HEAD) == "$target" ]]
+}
+recover() {
+    trap - EXIT ERR INT TERM HUP
+    set +e
+    echo RECUPERACAO_INICIADA
+    if restore; then echo 'RECUPERACAO_CONFIRMADA | 1.7.1'; else echo 'RECUPERACAO_BLOQUEADA | Conferir Git. Não forçar.'; fi
+    cleanup
+    exit 1
+}
+trap recover EXIT
+trap 'exit 1' INT TERM HUP
+if [[ $prior != "$target" ]]; then
+    g merge-base --is-ancestor "$prior" "$target"
+    g update-ref -m 'CasaPlanejada 1.7.1 fast-forward' refs/heads/main "$target" "$prior"
+fi
+# As duas referências devem apontar para o mesmo commit antes de vincular HEAD.
+[[ $(g rev-parse HEAD) == "$target" && $(g rev-parse refs/heads/main) == "$target" &&
+   $(g branch --show-current) == "$before" ]] || fail 'Referências alteradas durante a ativação.'
+if [[ $before != main ]]; then
+    g symbolic-ref -m 'Ativar main 1.7.1 sem alterar a árvore' HEAD refs/heads/main
+fi
+check_web
+check_code
+[[ $(g symbolic-ref HEAD) == refs/heads/main && $(g rev-parse refs/remotes/origin/main) == "$target" &&
+   $(g rev-parse HEAD) == "$target" ]] || fail 'Vínculo final divergente.'
+trap - EXIT INT TERM HUP
+cleanup
+echo "CASAPLANEJADA_OK | main | 1.7.1 | $target"
+echo PUBLICACAO_CONFIRMADA
+echo VALIDACAO_FINAL_OK
