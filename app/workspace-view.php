@@ -22,16 +22,19 @@ $areas = [
         <noscript>Ative o JavaScript para cadastrar construções, cômodos e terrenos.</noscript>
     </section>
     <p class="plan-error" role="alert" id="plan-error" hidden></p>
-    <form class="notes" method="post" action="<?= escape(projectPath($current['id'],$section)) ?>">
-        <input type="hidden" name="csrf" value="<?= escape($csrf) ?>">
-        <input type="hidden" name="action" value="note">
-        <input type="hidden" name="id" value="<?= escape($current['id']) ?>">
-        <input type="hidden" name="revision" value="<?= (int)$current['revision'] ?>">
-        <input type="hidden" name="section" value="<?= $section ?>">
-        <label for="note">Anotações</label>
-        <textarea id="note" name="note" maxlength="4000" rows="4" autocomplete="off" spellcheck="false"><?= "\n".escape($current['notes'][$section]) ?></textarea>
-        <div class="form-actions"><span role="status">Até 4.000 caracteres</span><button type="submit" class="button small">Salvar anotações</button></div>
-    </form>
+    <details id="note-panel">
+        <summary>Anotações <span id="note-context"></span></summary>
+        <form class="notes" method="post" action="<?= escape(projectPath($current['id'],$section)) ?>">
+            <input type="hidden" name="csrf" value="<?= escape($csrf) ?>">
+            <input type="hidden" name="action" value="note">
+            <input type="hidden" name="id" value="<?= escape($current['id']) ?>">
+            <input type="hidden" name="revision" value="<?= (int)$current['revision'] ?>">
+            <input type="hidden" name="section" value="<?= $section ?>">
+            <select id="note-scope" name="house" aria-label="Anotações de" hidden></select>
+            <textarea aria-label="Anotações" id="note" name="note" maxlength="4000" rows="4" autocomplete="off" spellcheck="false"><?= "\n".escape($current['notes'][$section]) ?></textarea>
+            <div class="form-actions"><span role="status">Até 4.000 caracteres</span><button type="submit" class="button small">Salvar anotações</button></div>
+        </form>
+    </details>
 </section>
 
 <dialog id="plan-dialog" aria-labelledby="plan-title">
@@ -195,10 +198,10 @@ $areas = [
                 <div class="ed-row">
                     <button id="ed-rotate">Girar 90°</button>
                     <button id="ed-remove">Retirar</button>
-                    <button id="ed-openings" type="button">Portas, janelas e passagens</button>
                 </div>
             </div>
         </div>
+        <button id="ed-openings" type="button">Aberturas</button>
         <form id="ed-walls">
             <label>Parede (cm)<input id="ed-gap" inputmode="decimal" required maxlength="5"></label>
             <button>Organizar</button>
@@ -212,15 +215,11 @@ $areas = [
             <button type="button" id="opening-options" aria-expanded="false" aria-controls="opening-list opening-fields opening-delete" hidden>Opções</button>
             <button type="button" id="opening-close" aria-label="Fechar aberturas">×</button>
         </div>
-        <div class="opening-add">
-            <button type="button" id="opening-door">+ Porta</button>
-            <button type="button" id="opening-window">+ Janela</button>
-            <button type="button" id="opening-passage">+ Passagem</button>
-        </div>
-        <canvas id="opening-map" width="840" height="420" aria-label="Selecionar e mover portas, janelas e passagens"></canvas>
-        <div id="opening-list" role="group" aria-label="Aberturas do cômodo"></div>
+        <select id="opening-add" aria-label="Adicionar abertura"></select>
+        <canvas id="opening-map" width="840" height="420" aria-label="Selecionar e mover aberturas"></canvas>
+        <div id="opening-list" role="group" aria-label="Aberturas existentes"></div>
         <fieldset class="input-grid" id="opening-fields" hidden disabled>
-            <label>Tipo<select id="opening-kind"><option value="door">Porta</option><option value="window">Janela</option><option value="passage">Passagem</option></select></label>
+            <label>Tipo<select id="opening-kind"></select></label>
             <label>Parede<select id="opening-side"><option value="n">Superior</option><option value="e">Direita</option><option value="s">Inferior</option><option value="w">Esquerda</option></select></label>
             <label>Início (m)<input id="opening-offset" required maxlength="9" inputmode="decimal"></label>
             <label>Largura (m)<input id="opening-width" required maxlength="9" inputmode="decimal"></label>

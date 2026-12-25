@@ -1,3 +1,4 @@
+import {projection} from './symbols';
 import type {Opening} from './openings';
 import type {Area} from './suggestions';
 
@@ -9,7 +10,7 @@ export function pixels(b:Area,s:number,x=0,y=0):Area {
 // Reservar também a área varrida pela folha, não apenas a linha da parede.
 export function openingBounds(o:Opening,b:Area,s:number,margin=5):Area {
     const vertical=o.side==='e'||o.side==='w',offset=o.offset*s,span=o.width*s;
-    const depth=o.kind==='door'?Math.min(span,vertical?b.w:b.h):0;
+    const depth=projection(o.kind,span,vertical?b.w:b.h);
     const x=b.x+(vertical?(o.side==='e'?b.w-depth:0):offset);
     const y=b.y+(vertical?offset:(o.side==='s'?b.h-depth:0));
     return {x:x-margin,y:y-margin,w:(vertical?depth:span)+2*margin,h:(vertical?span:depth)+2*margin};

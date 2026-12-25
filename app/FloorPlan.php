@@ -136,21 +136,27 @@ final class FloorPlan
     private static function openings(array $house,array $items,bool $reconcile): array
     {
         $rooms=array_column($house['rooms'],null,'id');
+        $catalog=json_decode(file_get_contents(__DIR__.'/openings.json'),true,4,JSON_THROW_ON_ERROR);
         $out=$intervals=[];
         foreach ($items as $item) {
             $id=$item['id']??null;
             $bath=$item['bath']??null;
             $kind=$item['kind']??null;
             $side=$item['side']??null;
-            self::check(is_string($id) && is_bool($bath) && in_array($kind,['door','window','passage'],true)
+            self::check(is_string($id) && is_bool($bath) && is_string($kind) && isset($catalog[$kind])
                 && in_array($side,['n','e','s','w'],true),'Abertura inválida.');
-            if ($reconcile && (!isset($rooms[$id]) || ($bath && !isset($rooms[$id]['bath'])))) continue;
-            self::check(isset($rooms[$id]),'Cômodo indisponível.');
-            $room=$rooms[$id];
-            $size=self::shape($room['measures'],false);
-            if ($bath) {
-                self::check(isset($room['bath']),'Banheiro indisponível.');
-                $size=[$room['bath']['w'],$room['bath']['h']];
+            if ($id==='frame') {
+                self::check(!$bath,'Abertura inválida.');
+                $size=self::shape($house['measures'],true);
+            } else {
+                if ($reconcile && (!isset($rooms[$id]) || ($bath && !isset($rooms[$id]['bath'])))) continue;
+                self::check(isset($rooms[$id]),'Cômodo indisponível.');
+                $room=$rooms[$id];
+                $size=self::shape($room['measures'],false);
+                if ($bath) {
+                    self::check(isset($room['bath']),'Banheiro indisponível.');
+                    $size=[$room['bath']['w'],$room['bath']['h']];
+                }
             }
             $offset=self::mm($item['offset']??null);
             $width=self::mm($item['width']??null);

@@ -243,7 +243,11 @@ final class Planning
         foreach ($doc['history'] ?? [] as $version) {
             $history[]=['revision'=>$version['revision'],'time'=>$version['time']];
         }
-        return ['houses'=>$section==='land' ? [] : $doc['houses'],
+        $houses=$section==='land' ? [] : $doc['houses'];
+        if ($section!=='house') {
+            foreach (array_keys($houses) as $i) unset($houses[$i]['note']);
+        }
+        return ['houses'=>$houses,
             'lands'=>$section==='house' ? [] : $doc['lands'],'history'=>$history];
     }
 }

@@ -215,6 +215,7 @@ try {
     const target='/?projeto='+id+'&area=house';
     const inside=(await get(target)).text;
     assert.match(inside,/Anotações/);
+    assert.match(inside,/<details id="note-panel">/);
     const note={id,csrf,action:'note',section:'house',revision:'1',note:'Casa <privada> 🏡'};
     assert.equal((await get(target,note)).next,target);
     assert.match((await get(target)).text,/Casa &lt;privada&gt; 🏡/);
@@ -377,7 +378,9 @@ try {
     await save({...template,template:'{}'},422);
     await save({...template,template:template.template.replace('"x":2500','"x":2501')},422);
     await save({...template,template:template.template.replace('"y":3500','"y":3499')},422);
+    await save({action:'note',house:demoHouse.id,note:'Original'});
     const standard=(await save(template)).houses.at(-1);
+    assert.equal(standard.note,'Original');
     assert.equal(standard.rooms.length,7);
     assert.equal(standard.layout.places.length,7);
     assert.deepEqual(standard.rooms[2].bath,bath);
@@ -386,6 +389,7 @@ try {
     const copied=(await save({...template,copy:'1'})).houses;
     assert.deepEqual(copied.at(-2),standard);
     assert.notEqual(copied.at(-1).id,standard.id);
+    assert.equal(copied.at(-1).note,undefined);
     const suiteID=standard.rooms[2].id;
     const layoutBath=(bathMoves,sizes=[])=>({op:'layout',house:standard.id,
         layout:JSON.stringify({...standard.layout,bathMoves,sizes})});
@@ -445,6 +449,48 @@ try {
     await save({...annex,buildingType:'   '},422);
     const studio=(await save(annex)).houses.at(-1);
     assert.equal(studio.buildingType,'Ateliê');
+    const localNote={action:'note',house:studio.id,note:'Só do ateliê <texto>'};
+    const noteState=await save(localNote);
+    assert.equal(noteState.houses.at(-1).note,localNote.note);
+    assert.equal(noteState.houses.at(-2).note,undefined);
+    await save({...localNote,house:'f'.repeat(32)},409);
+    await save({...localNote,house:spare.id,section:'land'},422);
+    await save({...localNote,note:'x'.repeat(4001)},422);
+    await save({...localNote,house:spare.id,note:'Outro prédio'});
+    const editedStudio=await save({...annex,op:'edit',item:studio.id,label:'Garagem'});
+    assert.equal(editedStudio.houses.at(-2).note,'Outro prédio');
+    assert.equal(editedStudio.houses.at(-1).note,localNote.note);
+    const legacyNotes=(await get(target)).text;
+    assert.match(legacyNotes,/Lista protegida/);
+    assert(!legacyNotes.includes('Só do ateliê <texto>'));
+    for(const section of ['land','study']) {
+        const otherArea=(await get('/?projeto='+id+'&area='+section)).text;
+        assert(!otherArea.includes('Outro prédio') && !otherArea.includes('Outro pr\\u00e9dio'));
+    }
+    await save({...localNote,note:''});
+    const rolled=await save({op:'restore',previous:editedStudio.revision});
+    assert.equal(rolled.houses.at(-1).note,localNote.note);
+    assert.equal(rolled.houses.at(-2).note,'Outro prédio');
+    console.log('OK · notas antigas, por construção, limites, renomeação, histórico e isolamento');
+
+    const gate={...door,id:'frame',kind:'gateLift',width:2600,offset:200};
+    const boundary=openings=>({op:'layout',house:studio.id,layout:JSON.stringify({wall:0,places:[],openings})});
+    await save(boundary([{...gate,bath:true}]),422);
+    await save(boundary([{...gate,kind:'constructor'}]),422);
+    await save(boundary([{...gate,offset:2401}]),422);
+    await save(boundary([gate,{...gate,kind:'passage',offset:2500,width:500}]),422);
+    const catalog=JSON.parse(read('app/openings.json'));
+    assert.equal(Object.keys(catalog).length,19);
+    const samples=Object.keys(catalog).map((kind,i)=>({...gate,kind,offset:i*250,width:250}));
+    const outer=(await save(boundary(samples))).houses.at(-1);
+    assert.deepEqual(outer.layout.openings,samples);
+    assert.deepEqual(outer.rooms,[]);
+    await save({...annex,op:'edit',item:studio.id,width:'3'},422);
+    const changedGate=(await save(boundary([{...gate,kind:'gateSection',side:'e'}]))).houses.at(-1);
+    assert.equal(changedGate.layout.openings[0].kind,'gateSection');
+    assert.equal(changedGate.note,localNote.note);
+    assert.equal((await save(boundary([]))).houses.at(-1).layout.openings,undefined);
+    console.log('OK · catálogo completo, limites, colisão e contorno sem cômodos');
     const mainBlock={id:spare.id,x:0,y:0,turn:false},outbuilding={id:studio.id,x:9000,y:0,turn:true};
     const site=places=>({op:'site',section:'study',land:projectLot.id,places:JSON.stringify(places)});
     for(const patch of [{x:8999},{x:20001},{y:10001},{id:spare.id},{id:door.id},{x:2.3},{turn:1}])
@@ -456,6 +502,7 @@ try {
     await save({...annex,op:'edit',item:studio.id,depth:'15'},422);
     await save({...lot,op:'edit',item:projectLot.id},422);
     await save({op:'delete',item:studio.id});
+    await save(localNote,409);
     assert.deepEqual((await save({...site([mainBlock])})).lands.at(-1).buildings,[mainBlock]);
     console.log('OK · tipos personalizados, várias construções, giro, recuos e colisões');
     console.log('OK · planta padrão completa, cópia, banheiro interno, corredor, posicionamento e validações');

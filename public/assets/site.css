@@ -284,7 +284,13 @@ dialog :focus-visible {outline-offset:2px}
 .areas a {padding:12px 4px;color:var(--muted);border-bottom:3px solid transparent}
 .areas a[aria-current] {border-color:var(--clay);color:var(--green)}
 .areas a[aria-current] svg {color:var(--clay)}
-.notes label {font-size:1.22rem;font-weight:700}
+#note-panel {margin-top:24px;border-top:1px solid var(--border)}
+#note-panel summary {display:flex;align-items:center;gap:9px;cursor:pointer;list-style:none;min-height:48px;color:var(--green);font-weight:650}
+#note-panel summary::-webkit-details-marker {display:none}
+#note-panel summary::after {content:'';width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 8px 4px auto}
+#note-panel[open] summary::after {transform:rotate(225deg);margin-bottom:-3px}
+#note-context {font-size:.86rem;font-weight:450;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#note-scope {max-width:100%;min-height:42px;border:1px solid #b6c4ba;background:#fffefa;border-radius:10px;padding:0 10px;margin-bottom:6px;color:var(--green)}
 .notes textarea {display:block;width:100%;resize:vertical;border:1px solid #b6c4ba;border-radius:14px;background:#fffefa;
     margin:14px 0 20px;padding:18px;color:var(--ink);font:inherit;line-height:1.65;min-height:160px}
 .notes [role=status] {font-size:.88rem;color:var(--muted)}
@@ -329,7 +335,7 @@ select {font:inherit;color:inherit;cursor:pointer}
 .room-total {font-weight:650}
 #planner .project-menu {grid-column:auto;grid-row:auto}
 #planner .delete {color:#a73522}
-.notes {margin-top:30px;padding-top:24px;border-top:1px solid var(--border)}
+.notes {padding-top:4px}
 .notes textarea {margin-bottom:8px;min-height:110px}
 .notes .form-actions {margin-top:12px;justify-content:space-between}
 .compare-row {margin:18px 0;align-items:end}
@@ -646,10 +652,8 @@ html:has(#floor-editor[open]) {overflow:hidden}
 #openings-dialog {max-height:94dvh;width:min(94vw,460px);overflow:auto;padding:18px}
 #openings-dialog h2 {font-size:1.2rem}
 #openings-dialog [hidden] {display:none!important}
-.opening-add,#opening-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.opening-add {grid-template-columns:1fr 1.08fr 1.55fr}
-.opening-add button,#opening-list button {min-height:42px;border:1px solid #bdc9bf;border-radius:10px;font-weight:650;background:#fffefa}
-.opening-add button {color:var(--green);background:#e6eee4}
+#opening-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#opening-list button {min-height:42px;border:1px solid #bdc9bf;border-radius:10px;font-weight:650;background:#fffefa}
 #opening-list {max-height:112px;overflow:auto;overscroll-behavior:contain;margin:0 0 10px}
 #opening-count {font-size:.9rem;font-weight:500;color:var(--muted)}
 #opening-list button {line-height:1.3;padding:6px 8px;text-align:left;font-size:.9rem}
@@ -683,7 +687,6 @@ html:has(#floor-editor[open]) {overflow:hidden}
     #drawing-dialog[open] {padding:10px}
     #drawing-content {scrollbar-gutter:auto}
     #openings-dialog {padding:12px}
-    .opening-add {gap:4px;font-size:clamp(13px,4.2vw,16px)}
 }
 
 /* Aberturas no celular */
@@ -706,7 +709,12 @@ html:has(#floor-editor[open]) {overflow:hidden}
     .opening-folded #openings-form {display:grid;grid-template-columns:minmax(0,1fr) clamp(242px,40vw,320px);column-gap:12px;align-items:center}
     .opening-folded #openings-form>:not(canvas) {grid-column:2}
     #openings-dialog.opening-folded #opening-map {grid-area:1/1/5/2;width:min(100%,calc(94dvh - 24px));margin:0 auto}
-    .opening-folded .opening-add {font-size:.86rem;gap:4px}
     .opening-folded #openings-title {font-size:1rem}
     .opening-folded #opening-options {font-size:.82rem;padding:0 6px}
 }
+
+#floor-editor #ed-openings {width:100%;margin-top:8px;color:var(--green);background:#e6eee4}
+#openings-dialog #opening-add {background:#e6eee4;color:var(--green);font-weight:650;border-color:#bdc9bf}
+#opening-list button {overflow-wrap:anywhere}
+#opening-fields {min-width:0}
+#openings-dialog #opening-kind {min-width:0;text-overflow:ellipsis}

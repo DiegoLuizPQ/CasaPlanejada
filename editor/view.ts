@@ -164,6 +164,13 @@ export class View {
         const symbols:{item:Opening,area:Area}[]=[];
         const obstacles=new Map<string,Area[]>();
         for(const o of openings) {
+            if(o.id==='frame' && frame) {
+                symbols.push({item:o,area:{...frame,x:0,y:0}});
+                const edges=obstacles.get('frame')??[];
+                edges.push(openingBounds(o,{x,y,w:frame.w*s,h:frame.h*s},s));
+                obstacles.set('frame',edges);
+                continue;
+            }
             const owner=rectangles.find(r=>r.id===o.id);
             if(!owner || (o.bath && !owner.bath)) continue;
             const area=o.bath?bathRect(owner):owner;
@@ -207,7 +214,7 @@ export class View {
             const parentActive=isActive && !bathSelected;
             outline(a,b,rw,rh,conflict?'#ae2d20':parentActive?accent:stroke,r.free||conflict,parentActive?3:1.4);
             const area=pixels(labelSpace(r.w,r.h,r.bath),s,a,b);
-            const blocked=obstacles.get(r.id)??[];
+            const blocked=[...(obstacles.get(r.id)??[]),...(obstacles.get('frame')??[])];
             if(handle && isActive && focus && this.corner) {
                 const grip=this.grip(focus,this.corner);
                 blocked.push({x:grip.x,y:grip.y,w:grip.size,h:grip.size});
@@ -234,7 +241,7 @@ export class View {
             }
         }
         for(const {item,area} of symbols) {
-            drawOpening(c,item,area,x+area.x*s,y+area.y*s,s,false,item.bath?0:t);
+            drawOpening(c,item,area,x+area.x*s,y+area.y*s,s,false,item.bath || item.id==='frame'?0:t);
         }
         if(handle && focus && this.corner) {
             const {x:gx,y:gy,size}=this.grip(focus,this.corner);

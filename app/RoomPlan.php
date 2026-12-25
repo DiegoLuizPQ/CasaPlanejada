@@ -102,6 +102,7 @@ final class RoomPlan
             $house['id']=bin2hex(random_bytes(16));
             $house['name']='Planta padrão · '.(count($doc['houses'])+1);
             $house['rooms']=[];
+            unset($house['note']);
         }
         self::check(FloorPlan::shape($house['measures'],true)!==null,'Defina as medidas da construção.');
         $list=self::decode($input['template']??null);
@@ -122,7 +123,9 @@ final class RoomPlan
             $house['rooms'][]=$room;
             $places[]=['id'=>$id,'x'=>$data['x']??null,'y'=>$data['y']??null,'turn'=>false];
         }
+        $outer=array_values(array_filter($house['layout']['openings']??[],static fn($o)=>$o['id']==='frame'));
         $house['layout']=['version'=>1,'wall'=>$house['layout']['wall']??0,'places'=>$places];
+        if ($outer) $house['layout']['openings']=$outer;
         FloorPlan::validate($house);
         if ($copy) $doc['houses'][]=$house;
         else $doc['houses'][$index]=$house;

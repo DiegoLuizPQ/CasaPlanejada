@@ -90,7 +90,7 @@ export function measureProblem(plan:Layout,opt:Options,rooms:Map<string,Room>) {
     }
     for(const o of plan.openings??[]) {
         const owner=rooms.get(o.id);
-        const size=owner && (o.bath?localBath(owner,plan):box(owner,plan));
+        const size=o.id==='frame' && !o.bath && !opt.land && !opt.site?frame:owner && (o.bath?localBath(owner,plan):box(owner,plan));
         const issue=openingError(o,size??undefined,plan.openings!);
         if(issue) return issue;
     }

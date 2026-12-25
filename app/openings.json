@@ -1,0 +1,21 @@
+{
+    "door": {"group":"Portas","name":"Porta de abrir","width":800},
+    "doubleDoor": {"group":"Portas","name":"Porta dupla","width":1600},
+    "slideDoor": {"group":"Portas","name":"Porta de correr","width":1600},
+    "pivotDoor": {"group":"Portas","name":"Porta pivotante","width":1100},
+    "foldDoor": {"group":"Portas","name":"Porta camarão","width":900},
+    "gateLift": {"group":"Portões de garagem","name":"Portão basculante","width":2600},
+    "gateSlide": {"group":"Portões de garagem","name":"Portão de correr","width":3000},
+    "gateSwing": {"group":"Portões de garagem","name":"Portão de duas folhas","width":3000},
+    "gateRoll": {"group":"Portões de garagem","name":"Portão de enrolar","width":3000},
+    "gateSection": {"group":"Portões de garagem","name":"Portão seccional","width":2800},
+    "window": {"group":"Janelas","name":"Janela","width":1200},
+    "slideWindow": {"group":"Janelas","name":"Janela de correr","width":1500},
+    "swingWindow": {"group":"Janelas","name":"Janela de abrir","width":1200},
+    "tiltWindow": {"group":"Janelas","name":"Janela basculante","width":800},
+    "awningWindow": {"group":"Janelas","name":"Janela maxim-ar","width":800},
+    "fixedWindow": {"group":"Janelas","name":"Janela fixa","width":1200},
+    "passage": {"group":"Vãos livres","name":"Passagem","width":1000},
+    "arch": {"group":"Vãos livres","name":"Arco","width":1400},
+    "hatch": {"group":"Vãos livres","name":"Passa-pratos","width":1200}
+}

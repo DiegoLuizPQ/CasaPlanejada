@@ -98,7 +98,16 @@ final class Projects
             } elseif ($action === 'note') {
                 $section = $input['section'] ?? '';
                 if (!in_array($section,ProjectVault::SECTIONS,true)) throw new InvalidArgumentException('Área inválida.');
-                $doc['notes'][$section] = self::field($input['note'] ?? null,4000);
+                $text=self::field($input['note'] ?? null,4000);
+                // Sem construção informada, manter as anotações gerais das versões anteriores.
+                if (array_key_exists('house',$input) && $input['house']!=='') {
+                    if ($section!=='house' || !is_string($input['house'])) throw new InvalidArgumentException('Construção inválida.');
+                    $index=array_search($input['house'],array_column($doc['houses'],'id'),true);
+                    if ($index===false) throw new ProjectConflict();
+                    $doc['houses'][$index]['note']=$text;
+                } else {
+                    $doc['notes'][$section]=$text;
+                }
             } else {
                 $doc['name'] = $name;
                 $doc['description'] = $description;

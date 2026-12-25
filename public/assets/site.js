@@ -245,7 +245,41 @@ function initPlanning() {
     let model = JSON.parse(panel.dataset.model);
     delete panel.dataset.model;
     let activeHouse,activeLand=new URL(location.href).searchParams.get('terreno'),turn=false,editing,operation,kind,timer,inFlight,conflict=false;
-    let saved = note.value;
+    let saved = note.value, general = saved, noteHouse = '', shownHouse;
+    const scope=byId('note-scope'), notePanel=byId('note-panel');
+    function loadNote(id) {
+        noteHouse=id;
+        scope.value=id;
+        const owner=model.houses.find(h=>h.id===id);
+        note.value=owner?(owner.note??''):general;
+        saved=note.value;
+        byId('note-context').textContent=owner?.name??(shownHouse?'Gerais das construções':'');
+        areaStatus.textContent=note.value.length+' / 4.000';
+    }
+    function syncNote(house) {
+        if(section!=='house') return;
+        const changed=shownHouse!==house?.id;
+        shownHouse=house?.id;
+        if(changed) notePanel.open=false;
+        scope.hidden=!house;
+        scope.replaceChildren(...(house?[new Option(house.name,house.id),new Option('Gerais das construções','')]:[]));
+        loadNote(changed?(shownHouse??''):noteHouse);
+    }
+    // Só trocar o destino após confirmar a última revisão da construção anterior.
+    async function switchNote(select,previous,apply) {
+        const next=select.value;
+        select.value=previous;
+        if(note.readOnly) return;
+        note.readOnly=true;
+        select.disabled=true;
+        try {
+            if(await flush()) apply(next);
+        } finally {
+            select.disabled=false;
+            note.readOnly=false;
+        }
+    }
+    scope.onchange=()=>switchNote(scope,noteHouse,loadNote);
     const element = (tag,cls='',text='') => {
         const node=document.createElement(tag);
         node.className=cls;
@@ -310,6 +344,9 @@ function initPlanning() {
             select.add(new Option(label,item.id,false,item.id===selected.id));
         }
         select.onchange=()=>{
+            if(key==='house' && section==='house') {
+                return switchNote(select,activeHouse,id=>{activeHouse=id;draw();});
+            }
             if(key==='house') activeHouse=select.value;
             else activeLand=select.value;
             draw();
@@ -774,6 +811,7 @@ function initPlanning() {
         const house=current(model.houses,activeHouse),land=current(model.lands,activeLand);
         activeHouse=house?.id;
         activeLand=land?.id;
+        syncNote(house);
         if (section==='study') return comparison(house,land);
         const item=section==='house'?house:land;
         const items=section==='house'?model.houses:model.lands;
@@ -1224,11 +1262,12 @@ function initPlanning() {
         if (saved===note.value) return !conflict;
         if (inFlight) return flush();
         const text=note.value;
-        inFlight=write({action:'note',note:text});
+        inFlight=write({action:'note',note:text,house:noteHouse});
         const ok=await inFlight;
         inFlight=null;
         if(!ok) return false;
         saved=text;
+        if(!noteHouse) general=text;
         if(note.value!==saved) return flush();
         areaStatus.textContent='Anotações salvas';
         return true;

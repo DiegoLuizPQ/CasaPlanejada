@@ -18,6 +18,8 @@ function open(opt:Options) {
     const enabled=(id:string)=>el(id).getAttribute('aria-pressed')==='true';
     const toggle=(id:string,on:boolean)=>el(id).setAttribute('aria-pressed',String(on));
     const host=el('surface') as HTMLDivElement,picker=el('rooms') as HTMLSelectElement;
+    const frame:Rect|null=opt.frame && !opt.site && !opt.land
+        ?{...opt.frame,id:'frame',x:0,y:0,turn:false}:null;
     const rooms=new Map(opt.rooms.map(r=>[r.id,r]));
     let state=opt.initial,trial:Layout|null=null,invalid='';
     // Somente "valid" pode ir para a fila de gravação. Um arranjo provisório
@@ -100,12 +102,13 @@ function open(opt:Options) {
         });
         const count=opt.rooms.length-state.places.length;
         const group=opt.site?'Construções':'Cômodos';
-        picker.replaceChildren(new Option(count?group+' · '+count+' fora':group+' ('+opt.rooms.length+')',''),...options);
+        const placeholder=count?group+' · '+count+' fora':group+' ('+opt.rooms.length+')';
+        picker.replaceChildren(new Option(frame?'Contorno da construção':placeholder,''),...options);
         picker.value=bathSelected?'bath:'+selected:selected;
         picker.disabled=!options.length;
         el('selection').hidden=!room;
         el('actions').hidden=!room?.box;
-        el('openings').hidden=!r || !!opt.site || opt.land;
+        el('openings').hidden=!(r || (!selected && frame)) || !!opt.site || opt.land;
         el('apply').textContent=r?'Aplicar':'Posicionar';
         el('rotate').hidden=el('remove').hidden=!r || bathSelected;
         const b=active??(room && box(room,state));
@@ -266,7 +269,7 @@ function open(opt:Options) {
     click('redo',()=>back(future,past));
     click('openings',()=>{
         if(pending()) return feedback('Ajuste as posições antes de editar as aberturas.');
-        const r=current();
+        const r=selected?current():frame;
         if(!r || opt.site || opt.land) return;
         editOpenings(target(r)!,bathSelected,r.turn,state.openings??[],openings=>commit({...state,openings}));
     });

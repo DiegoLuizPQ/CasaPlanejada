@@ -4,6 +4,14 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Anotações e aberturas · 1.7.4
+
+Expanda **Anotações** para editar o texto da construção selecionada. A opção **Gerais das construções** conserva o texto compartilhado das versões anteriores. Terreno e Encaixe continuam com anotações por aba. As notas ficam no documento cifrado do projeto e acompanham o histórico. A troca de construção aguarda a confirmação das edições pendentes.
+
+Em **Editar planta**, selecione um cômodo, o banheiro da suíte ou **Contorno da construção**. O contorno permite desenhar o portão de uma garagem sem cômodos. Em **Aberturas → + Adicionar abertura**, escolha entre portas, portões, janelas e vãos livres. Arraste o símbolo e ajuste as medidas em **Opções** no celular. Salve o conjunto para aplicá-lo à planta.
+
+O catálogo local em `app/openings.json` é compartilhado pelo editor e pelo servidor. As larguras iniciais são sugestões ajustadas ao trecho livre da parede. Os símbolos são esquemáticos. A validação confere a largura e a sobreposição no mesmo lado do mesmo elemento. Paredes de elementos distintos não são vinculadas automaticamente.
+
 ## Aberturas no celular · 1.7.3
 
 O modal abre com o desenho ampliado. Adicione uma porta, janela ou passagem e arraste no desenho. Com uma abertura selecionada, **Opções** mostra a lista, as medidas e a exclusão. **Recolher** volta ao desenho ampliado. **Salvar** aplica as mudanças e **Cancelar** as descarta. No computador, os controles continuam visíveis.

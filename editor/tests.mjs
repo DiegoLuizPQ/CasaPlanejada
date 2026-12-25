@@ -284,4 +284,31 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
     }
     assert.ok(openingViewport(room,true).scale>openingViewport(room,false).scale*1.5);
     console.log('OK · desenho ampliado nas aberturas do celular, proporções e limites');
+
+    const {catalog,projection}=await lib('symbols.ts');
+    const b={w:5000,h:4000};
+    const gate={id:'frame',kind:'gateLift',bath:false,side:'n',offset:300,width:2600};
+    for(const [kind,{width}] of Object.entries(catalog)) for(const side of ['n','s','e','w']) {
+        const o={...gate,kind,side,width},calls=[];
+        const ctx=new Proxy({},{get:(_,name)=>(...args)=>{
+            calls.push(name);
+            assert.ok(args.flat().every(Number.isFinite));
+        }});
+        drawOpening(ctx,o,b,0,0,.07);
+        assert.ok(calls.includes('stroke') || calls.includes('strokeRect'));
+        assert.equal(openingError(o,b,[]),'');
+        assert.deepEqual(orientOpening(orientOpening(o,b),{w:b.h,h:b.w},true),o);
+        const along=300+width/2;
+        const point={x:side==='w'?0:side==='e'?b.w:along,y:side==='n'?0:side==='s'?b.h:along};
+        assert.equal(hitOpening(b,[o],point,10),0);
+    }
+    assert.equal(projection('doubleDoor',1600,2000),800);
+    assert.equal(hitOpening(b,[{...gate,kind:'gateSwing'}],{x:2900,y:1000},5),0);
+    assert.equal(hitOpening(b,[{...gate,kind:'foldDoor'}],{x:950,y:1040},5),0);
+    const outer={...plan,places:[],sizes:[],openings:[gate]};
+    assert.equal(problem(outer,{...opt,rooms:[]},new Map()),'');
+    assert.ok(problem(outer,{...opt,frame:null},index));
+    assert.ok(problem({...outer,openings:[gate,{...gate,kind:'passage'}]},opt,index));
+    assert.ok(openingError({...gate,kind:'toString'},b,[]));
+    console.log('OK · 19 tipos nas quatro paredes, folhas, desenho, toque e contorno');
 }
