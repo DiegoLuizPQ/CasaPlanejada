@@ -2,8 +2,8 @@ import {area,bounds,box,fits,overlap,shapeError,suggest,type Edge,type Box,type 
 import {boxes,dimensions,fit,initial,num,paint,rectangle,serialize,sqm,thumbnail,type Land,type Item} from './lot-map';
 
 let shutdown=()=>{};
-type Options={land:Land,items:Item[],save:(raw:string)=>Promise<void>,close:()=>void,review:(id:string)=>void};
-function open({land,items,save,close,review}:Options) {
+type Options={addNow?:boolean,land:Land,items:Item[],save:(raw:string)=>Promise<void>,close:()=>void,review:(id:string)=>void};
+function open({addNow,land,items,save,close,review}:Options) {
     const dialog=document.querySelector<HTMLDialogElement>('#lot-editor')!;
     if(dialog.open) return;
     const by=<T extends HTMLElement=HTMLButtonElement>(id:string)=>dialog.querySelector<T>('#lot-'+id)!;
@@ -30,7 +30,11 @@ function open({land,items,save,close,review}:Options) {
     let cam=frame(outline());
     const step=()=>Number(field('step').value);
     const snap=(x:number)=>Math.max(0,Math.min(1000000,Math.round(x/step())*step()));
-    const setMessage=(message='')=>{
+    let feedback:number|undefined;
+    const setMessage=(message='',temporary=false)=>{
+        clearTimeout(feedback);
+        by('alert').classList.toggle('lot-success',temporary);
+        if(temporary) feedback=window.setTimeout(()=>setMessage(),4500);
         by('alert').textContent=message;
         by('alert').hidden=!message;
     };
@@ -38,10 +42,10 @@ function open({land,items,save,close,review}:Options) {
     function issue() {
         bad.clear();
         const p=outline(),all=blocks();
-        if(state.drawing) return p.length?'Desenho · '+p.length+' pontos':'Toque para marcar os vértices';
+        if(state.drawing) return p.length>=3?'Toque em Fechar contorno':p.length?'Marque mais '+(3-p.length)+(p.length===2?' ponto':' pontos'):'Toque no mapa para desenhar o terreno';
         const error=shapeError(p);
         if(error) return error;
-        if(p.some(a=>a[2]===null) && all.length) return 'Defina os recuos em Contorno.';
+        if(p.some(a=>a[2]===null) && all.length) return 'Preencha as distâncias em Contorno.';
         let collision=false;
         for(const b of all) {
             if(!fits(b,p)) bad.add(b.id);
@@ -112,7 +116,7 @@ function open({land,items,save,close,review}:Options) {
         vertex=Math.max(0,Math.min(vertex,p.length-1));
         by('undo').disabled=!past.length;by('redo').disabled=!future.length;
         by('mode').setAttribute('aria-pressed',String(edit));
-        by('mode').textContent=state.drawing?'Desenho':edit?'Implantar':'Contorno';
+        by('mode').textContent=state.drawing?'Desenho':edit?'Concluir':'Contorno';
         by('mode').disabled=state.drawing;
         by('save').disabled=busy || !!error || !dirty();
         by('finish').hidden=!state.drawing;
@@ -121,12 +125,8 @@ function open({land,items,save,close,review}:Options) {
         by('heading').textContent=edit?'Divisas':r?byId(r.id).name:'Implantação';
         by('points').hidden=!edit;
         by('build').hidden=edit || !r;
-        const add=by<HTMLSelectElement>('add');
-        add.replaceChildren(new Option('+ Construção',''));
-        add.firstElementChild!.setAttribute('disabled','');
-        for(const h of items) add.add(new Option((all.some(b=>b.id===h.id)?'✓ ':'')+h.name,h.id));
-        if(items.length<20) add.add(new Option('Criar construção…','new'));
-        add.disabled=state.drawing;
+        by('add').disabled=state.drawing;
+        by('add').textContent=all.length && all.length===items.length?'Construções':'+ Inserir construção';
         by('rect').disabled=!base.length;
         by('zero').hidden=!pending;
         by('vertex').hidden=by('drop').hidden=!p.length;
@@ -156,7 +156,7 @@ function open({land,items,save,close,review}:Options) {
                 .setAttribute('aria-pressed',String(b.id===selected));
             if(pending) row(list,'Definir recuos',()=>showEdges(true));
         }
-        setMessage(error||message||(pending?'Recuos pendentes':''));
+        setMessage(error||message);
         paintMap();
     }
     function showEdges(show:boolean) {
@@ -165,8 +165,8 @@ function open({land,items,save,close,review}:Options) {
     function select(id:string) {
         selected=id;edit=false;refresh();
     }
-    function proposalsFor(r:Box) {
-        return suggest(outline(),blocks().filter(b=>b.id!==r.id),r);
+    function proposalsFor(r:Box,points=outline()) {
+        return suggest(points,blocks().filter(b=>b.id!==r.id),r);
     }
     function present(r:Box,options=proposalsFor(r)) {
         const list=by('alternatives');list.replaceChildren();
@@ -202,31 +202,34 @@ function open({land,items,save,close,review}:Options) {
         if(dirty() && !confirm('Sair sem salvar os ajustes do terreno?')) return;
         release();review(id);
     }
-    function insert(id:string) {
-        if(id==='new') return reviewPlan('');
+    function centered(id:string,size:{w:number,h:number},points:Edge[]) {
+        const f=bounds(points);
+        return box({id,x:Math.max(0,Math.round(f.x+(f.w-size.w)/2)),y:Math.max(0,Math.round(f.y+(f.h-size.h)/2)),angle:0},size);
+    }
+    function insert(id:string,points=outline()) {
         if(state.places.some(b=>b.id===id)) {select(id);panel(false);return;}
         const size=dimensions(byId(id));
         if(!size){
-            edit=false;selected='';refresh('Defina a largura e a profundidade da construção.');
-            panel(true);row(by('list'),'Rever '+byId(id).name,()=>reviewPlan(id));return;
+            reviewPlan(id);return;
         }
-        if(outline().some(a=>a[2]===null) || shapeError(outline())){
-            showEdges(true);setMessage('Defina o contorno e os recuos.');return;
-        }
-        const f=bounds(outline());
-        const r=box({id,x:Math.max(0,Math.round(f.x+(f.w-size.w)/2)),y:Math.max(0,Math.round(f.y+(f.h-size.h)/2)),angle:0},size);
-        const options=proposalsFor(r),best=options[0];
+        const r=centered(id,size,points);
+        const options=proposalsFor(r,points),best=options[0];
         const same=best && best.w===r.w && best.h===r.h;
         const {x,y,angle}=same?best:r;
         selected=id;edit=false;panel(false);
-        change(()=>state.places.push({id,x,y,angle}));
+        change(()=>{
+            if(points!==outline()) state.boundary=points;
+            state.places.push({id,x,y,angle});
+        });
+        center();
         if(!same) present(r,options);
-        else setMessage('Posição sugerida · '+angle+'°');
+        else setMessage('Arraste para mover e toque em Salvar.',true);
     }
-    const parse=(id:string)=>{
-        const raw=field(id).value.trim().replace(',','.');
+    const readMetres=(input:HTMLInputElement)=>{
+        const raw=input.value.trim().replace(',','.');
         return /^\d{1,7}(\.\d{1,3})?$/.test(raw) && Number(raw)<=1000?Math.round(Number(raw)*1000):NaN;
     };
+    const parse=(id:string)=>readMetres(field(id));
     const numberError=()=>{panel(true);setMessage('Use medidas de 0 a 1.000 m, com até 3 casas decimais.');return false;};
     function applyInputs(all=false) {
         if(edit){
@@ -309,10 +312,127 @@ function open({land,items,save,close,review}:Options) {
             .some(id=>button===by(id))) return;
         if(pendingInput()) {e.stopImmediatePropagation();e.preventDefault();}
     },{...opts,capture:true});
-    by('add').addEventListener('change',()=>{
-        if(pendingInput()){field('add').value='';return;}
-        insert(field('add').value);
-    },opts);
+    // A escolha fica no diálogo até confirmar. O desenho e o histórico só
+    // mudam juntos, ao inserir a construção com as distâncias confirmadas.
+    const picker=by<HTMLDialogElement>('picker'),choices=by('choices');
+    const sample=dialog.querySelector<SVGSVGElement>('#lot-sample')!;
+    const resetChoice=()=>{
+        choices.replaceChildren();sample.replaceChildren();by('sides').replaceChildren();
+        by('question').textContent='Inserir no terreno';
+        by('back').hidden=by('distances').hidden=true;
+        by('warning').hidden=true;
+        choices.hidden=false;
+        by<HTMLFormElement>('distances').onsubmit=null;
+        by('none').onclick=by('specify').onclick=null;
+    };
+    function dismiss(){
+        picker.close();resetChoice();
+    }
+    on('dismiss',dismiss);
+    picker.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();dismiss();},opts);
+    function distances(item:Item) {
+        const p=outline(),missing=p.map((a,i)=>a[2]===null?i:-1).filter(i=>i>=0);
+        const all=missing.length===p.length;
+        const sides=by('sides'),warning=by('warning');
+        choices.hidden=by('custom').hidden=true;
+        by('distances').hidden=by('quick').hidden=by('back').hidden=false;
+        by('question').textContent=item.name;
+        by('prompt').textContent=all?'Quanto espaço deixar até os limites do terreno?':
+            'Quanto espaço deixar nos lados sem recuo definido?';
+        by('none').textContent=all?'Inserir sem recuo (0 m)':'Inserir com 0 m nos lados em branco';
+        const numbers=new Map<number,HTMLInputElement>();
+        const draft=():Edge[]=>p.map(([x,y,d],i)=>{
+            const input=numbers.get(i);
+            if(!input) return [x,y,d];
+            const v=readMetres(input);
+            return [x,y,Number.isFinite(v)?v:null];
+        });
+        function preview(active?:number) {
+            const points=draft();
+            // Apenas a ilustração usa o limite físico para lados ainda sem valor.
+            const limits:Edge[]=points.map(([x,y,g])=>[x,y,g??0]);
+            const r=centered(item.id,dimensions(item)!,points),others=blocks();
+            const ok=fits(r,limits) && !others.some(b=>overlap(b,r));
+            paint(sample,points,others,items,{cam:fit(points,310,174),width:310,height:174,
+                edit:!!state.boundary,vertex:active,ghost:ok?r:undefined});
+        }
+        function apply(points:Edge[]) {
+            dismiss();
+            insert(item.id,points);
+        }
+        by('none').onclick=()=>apply(p.map(([x,y,d])=>[x,y,d??0]));
+        by('specify').onclick=()=>{
+            by('quick').hidden=true;by('custom').hidden=false;
+            by('prompt').textContent='Distância até cada limite (m)';
+            const names=['Fundos','Direita','Frente','Esquerda'];
+            const first=missing[0];
+            for(const i of missing) {
+                const label=document.createElement('label');
+                label.textContent=state.boundary?'Lado '+(i+1)+' → '+((i+1)%p.length+1):names[i];
+                const input=document.createElement('input');
+                input.id='lot-side-'+i;input.inputMode='decimal';input.required=true;input.maxLength=10;
+                input.placeholder='Em metros';numbers.set(i,input);
+                input.onfocus=()=>preview(i);
+                input.oninput=()=>{warning.hidden=true;preview(i);};
+                label.append(input);sides.append(label);
+                if(i===first && missing.length>1){
+                    row(sides,'Repetir nos outros campos vazios',()=>{
+                        if(!Number.isFinite(readMetres(input))) {
+                            warning.hidden=false;warning.textContent='Preencha a primeira distância.';input.focus();return;
+                        }
+                        for(const other of numbers.values()) if(!other.value.trim()) other.value=input.value;
+                        warning.hidden=true;preview();
+                    });
+                }
+            }
+            preview(first);
+        };
+        by<HTMLFormElement>('distances').onsubmit=e=>{
+            e.preventDefault();
+            if(by('custom').hidden) return;
+            const points=draft(),invalid=points.findIndex(a=>a[2]===null);
+            if(invalid>=0){
+                warning.textContent='Informe de 0 a 1.000 m, com até 3 casas decimais.';
+                warning.hidden=false;numbers.get(invalid)?.focus();return;
+            }
+            apply(points);
+        };
+        preview();
+        by('back').focus();
+    }
+    function choose() {
+        const error=shapeError(outline());
+        if(error){showEdges(true);setMessage(error);return;}
+        resetChoice();
+        const placed=new Set(state.places.map(b=>b.id));
+        for(const exists of [false,true]) {
+            const group=items.filter(h=>placed.has(h.id)===exists);
+            if(!group.length) continue;
+            if(exists){
+                const label=document.createElement('strong');label.textContent='Já no terreno';choices.append(label);
+            }
+            for(const h of group){
+                const size=dimensions(h);
+                const b=row(choices,'',()=>{
+                    if(!exists && size && outline().some(a=>a[2]===null)){distances(h);return;}
+                    dismiss();insert(h.id);
+                });
+                b.className='lot-choice';
+                const title=document.createElement('strong'),caption=document.createElement('small');
+                title.textContent=h.name;
+                caption.textContent=size?[h.buildingType!==h.name?h.buildingType:'',num(size.w)+' × '+num(size.h)+' m']
+                    .filter(Boolean).join(' · '):'Faltam largura e profundidade';
+                const action=document.createElement('span');
+                action.textContent=exists?'Selecionar':size?'Inserir':'Definir medidas';
+                b.append(title,caption,action);
+            }
+        }
+        if(items.length<20) row(choices,'+ Criar construção',()=>{dismiss();reviewPlan('');});
+        if(!picker.open) picker.showModal();
+        picker.scrollTop=0;
+        choices.querySelector('button')?.focus({preventScroll:true});
+    }
+    on('back',choose);on('add',choose);
     by('vertex').addEventListener('change',()=>{
         if(pendingInput()){field('vertex').value=String(vertex);return;}
         vertex=Number(field('vertex').value);refresh();
@@ -422,9 +542,9 @@ function open({land,items,save,close,review}:Options) {
 
     const observer=new ResizeObserver(size);
     function release() {
-        controller.abort();observer.disconnect();dialog.close();svg.replaceChildren();
+        clearTimeout(feedback);controller.abort();observer.disconnect();dismiss();dialog.close();svg.replaceChildren();
         by('list').replaceChildren();by('alternatives').replaceChildren();
-        by('add').replaceChildren();by('vertex').replaceChildren();resetForms();
+        by('vertex').replaceChildren();resetForms();
         for(const id of ['area','heading','alert','title','measures']) by(id).textContent='';
         shutdown=()=>{};
     }
@@ -446,5 +566,6 @@ function open({land,items,save,close,review}:Options) {
     by('title').textContent=land.name;
     by<HTMLDetailsElement>('shapes').open=false;
     dialog.showModal();panel(false);size();center();refresh();observer.observe(svg);
+    if(addNow && !state.drawing) choose();
 }
 export const terrain={open,thumbnail,area:(land:Land)=>land.boundary?sqm(area(land.boundary)):null,lock:()=>shutdown()};

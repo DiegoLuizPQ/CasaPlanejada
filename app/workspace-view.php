@@ -151,10 +151,31 @@ $areas = [
         <button id="lot-save" class="button small">Salvar</button>
     </header>
     <div class="lot-bar">
+        <button id="lot-add" class="lot-accent" aria-haspopup="dialog">+ Inserir construção</button>
         <button id="lot-mode" aria-pressed="false">Contorno</button>
-        <select id="lot-add" aria-label="Inserir ou selecionar construção"></select>
         <button id="lot-options" aria-expanded="false" aria-controls="lot-panel">Opções</button>
     </div>
+    <dialog id="lot-picker" aria-labelledby="lot-question">
+        <div class="lot-picker-head">
+            <button type="button" id="lot-back" aria-label="Voltar" hidden>←</button>
+            <strong id="lot-question">Inserir no terreno</strong>
+            <button type="button" id="lot-dismiss" aria-label="Fechar seleção">×</button>
+        </div>
+        <div id="lot-choices"></div>
+        <form id="lot-distances" autocomplete="off" hidden>
+            <svg id="lot-sample" role="img" aria-label="Prévia do terreno"></svg>
+            <strong id="lot-prompt"></strong>
+            <div id="lot-quick">
+                <button type="button" id="lot-none"></button>
+                <button type="button" id="lot-specify">Informar distâncias</button>
+            </div>
+            <div id="lot-custom" hidden>
+                <div id="lot-sides"></div>
+                <output id="lot-warning" role="alert" hidden></output>
+                <button type="submit" class="lot-accent">Inserir no terreno</button>
+            </div>
+        </form>
+    </dialog>
     <div class="lot-stage">
         <svg id="lot-surface" tabindex="0" role="group" aria-label="Terreno em escala"></svg>
         <div class="lot-zoom">

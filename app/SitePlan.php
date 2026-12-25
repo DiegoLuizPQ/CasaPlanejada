@@ -70,6 +70,34 @@ final class SitePlan
         if ($data['boundary']===null) unset($land['boundary']);
         else $land['boundary']=Parcel::polygon($data['boundary']);
         $land['buildings']=self::validate($doc,$land,$data['places']);
+        // Ao preencher apenas as distâncias em branco, manter a edição por
+        // largura e profundidade do retângulo e a origem histórica da área útil.
+        $original=$doc['lands'][$index];
+        $s=$original['measures']['setbacks'];
+        if (!isset($original['boundary']) && isset($land['boundary']) && $land['buildings']
+            && in_array(null,$s,true)) {
+            $m=$original['measures'];
+            $w=$m['width']['value']??($m['width']['min']===$m['width']['max']?$m['width']['min']:null);
+            $h=$m['depth']['value']??($m['depth']['min']===$m['depth']['max']?$m['depth']['min']:null);
+            $p=$land['boundary'];
+            if ($w && $h && array_column($p,0)===[0,$w,$w,0] && array_column($p,1)===[0,0,$h,$h]) {
+                $gaps=array_combine(['back','right','front','left'],array_column($p,2));
+                $unchanged=true;
+                foreach ($s as $key=>$old) {
+                    if ($old!==null && $old!==$gaps[$key]) $unchanged=false;
+                }
+                if ($unchanged) {
+                    unset($land['boundary']);
+                    $land['measures']['setbacks']=$gaps;
+                    $relative=$land['buildings'];
+                    foreach ($relative as $i=>$entry) {
+                        $relative[$i]['x']-=$gaps['left'];
+                        $relative[$i]['y']-=$gaps['back'];
+                    }
+                    $land['buildings']=self::validate($doc,$land,$relative);
+                }
+            }
+        }
         $doc['lands'][$index]=$land;
     }
 

@@ -4,9 +4,13 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Inserir uma construção · 1.8.1
+
+Em **Terreno → + Inserir construção**, escolha o item pelo nome e pelas medidas. Se o terreno tiver limites definidos e faltarem recuos, informe as distâncias ou escolha explicitamente 0 m para os lados em branco. O editor mantém a construção selecionada e as distâncias já informadas. Arraste a construção até a posição desejada e toque em **Salvar**. Antes de salvar, **Desfazer** reverte a inserção e o preenchimento dos recuos juntos.
+
 ## Terreno e implantação · 1.8.0
 
-Em **Terreno → Editar terreno**, selecione **Contorno** para mover vértices, inserir um ponto em uma divisa ou desenhar outro perímetro em **Formatos**. Use **Implantar** e **+ Construção** para inserir ou selecionar uma construção. As opções no celular começam recolhidas. A frente da construção é indicada por um triângulo. O desenho usa milímetros inteiros, com X para a direita e Y para baixo. Cada terreno admite até 20 construções distintas, com medidas definidas e giro de 0° a 359°.
+Em **Terreno → Editar terreno**, selecione **Contorno** para mover vértices, inserir um ponto em uma divisa ou desenhar outro perímetro em **Formatos**. Toque em **Concluir** para sair do contorno. Use **+ Inserir construção** para inserir ou selecionar uma construção. As opções no celular começam recolhidas. A frente da construção é indicada por um triângulo. O desenho usa milímetros inteiros, com X para a direita e Y para baixo. Cada terreno admite até 20 construções distintas, com medidas definidas e giro de 0° a 359°.
 
 - O perímetro é um polígono simples com 3 a 64 vértices, sem furos. X e Y vão de 0 a 1.000 metros. Cada divisa tem o recuo do vértice inicial até o próximo. É possível deixar recuos pendentes enquanto não houver implantação. Informe zero explicitamente quando for o caso.
 - A validação no navegador e em PHP considera a distância a cada segmento, reentrâncias e colisões entre as projeções retangulares. Contato exato é permitido. A área do polígono prevalece sobre medidas de cadastro. O editor mantém o retângulo original para restauração.

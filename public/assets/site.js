@@ -758,7 +758,14 @@ function initPlanning() {
             if(type!==item.name) head.querySelector('h2').append(element('small','building-kind',type));
             details.append(balance(item));
         }
-        if(key==='land') details.append(button('Editar terreno','button small board-open',()=>openSite(item)));
+        if(key==='land') {
+            const actions=element('div','lot-actions');
+            const ready=item.boundary || (chosen(m.width) && chosen(m.depth));
+            const available=ready && model.houses.some(h=>!(item.buildings??[]).some(b=>b.id===h.id));
+            if(available) actions.append(button('+ Inserir construção','button small board-open',()=>openSite(item,true)));
+            actions.append(button('Editar terreno',available?'expand':'button small board-open',()=>openSite(item)));
+            details.append(actions);
+        }
         else details.append(button('Editar planta','button small board-open',()=>startBoard(item,key)));
         card.append(details);
         const drawing=diagram(item,key==='land');
@@ -824,11 +831,11 @@ function initPlanning() {
         }
         panel.append(list);
     }
-    async function openSite(land) {
+    async function openSite(land,addNow=false) {
         if(!window.Casa2D?.terrain) return failure('Editor indisponível. Recarregue a página.');
         if(!await flush() || byId('lot-editor').open) return;
         let changed=false;
-        Casa2D.terrain.open({land,items:model.houses,
+        Casa2D.terrain.open({addNow,land,items:model.houses,
             save:async implant=>{
                 if(!await write({action:'plan',op:'implant',land:land.id,implant}))
                     throw new Error(error.textContent);
