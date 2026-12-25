@@ -1,5 +1,6 @@
 import {catalog,leaves,symbol,projection,type Kind} from './symbols';
 import {labelPosition,openingBounds,pixels} from './labels';
+import type {Area} from './suggestions';
 import type {Rect} from './geometry';
 type Side='n'|'e'|'s'|'w';
 type Box={w:number,h:number};
@@ -44,31 +45,65 @@ export function orientOpening(o:Opening,box:Box,reverse=false):Opening {
     return {...o,side,offset:flip?length(box,o.side)-o.offset-o.width:o.offset};
 }
 
-export function drawOpening(c:CanvasRenderingContext2D,o:Opening,b:Box,x:number,y:number,s:number,selected=false,wall=0) {
+// As posições e o banheiro já chegam girados, mas a abertura é salva sem giro.
+export function placedOpenings(openings:Opening[],rooms:Rect[],frame?:Box|null) {
+    const result:{item:Opening,area:Area}[]=[];
+    const owners=new Map(rooms.map(r=>[r.id,r]));
+    for(const o of openings) {
+        if(o.id==='frame' && frame) {
+            result.push({item:o,area:{...frame,x:0,y:0}});
+            continue;
+        }
+        const owner=owners.get(o.id);
+        if(!owner || (o.bath && !owner.bath)) continue;
+        const b=o.bath?owner.bath:undefined;
+        const area=b?{...b,x:owner.x+b.x,y:owner.y+b.y}:owner;
+        if(area.w<=0 || area.h<=0) continue;
+        const item=owner.turn?orientOpening(o,{w:area.h,h:area.w}):o;
+        result.push({item,area});
+    }
+    return result;
+}
+
+const colors:Record<string,string>={'Portas':'#76402b','Portões de garagem':'#584588','Janelas':'#116e89','Vãos livres':'#205f51'};
+
+export function openingGeometry(o:Opening,b:Box,x:number,y:number,s:number,wall:number) {
     const vertical=!horizontal(o.side),side=o.side;
     const span=o.width*s;
     const sign=side==='s'||side==='e'?-1:1;
-    c.save();
-    c.translate(x+(vertical?(side==='e'?b.w:0):o.offset)*s,y+(vertical?o.offset:(side==='s'?b.h:0))*s);
-    if(vertical) c.transform(0,1,sign,0,0,0);else c.scale(1,sign);
-    const colors:Record<string,string>={'Portas':'#76402b','Portões de garagem':'#584588','Janelas':'#116e89','Vãos livres':'#205f51'};
-    c.strokeStyle=selected?'#b44c2b':colors[catalog[o.kind].group];
-    c.fillStyle='#fffefa';
+    const left=x+(vertical?(side==='e'?b.w:0):o.offset)*s;
+    const top=y+(vertical?o.offset:(side==='s'?b.h:0))*s;
     const weight=Math.min(7,Math.max(3,span*.16));
-    c.fillRect(0,-weight/2,span,weight);
+    const end=o.kind==='passage'?Math.max(3,weight/2):weight/2;
+    const outer=o.kind==='passage'?Math.max(end,wall+1):end;
+    return {vertical,sign,left,top,span,limit:(vertical?b.w:b.h)*s,weight,outer,end,color:colors[catalog[o.kind].group]};
+}
+
+export function drawOpening(c:CanvasRenderingContext2D,o:Opening,b:Box,x:number,y:number,s:number,selected=false,wall=0) {
+    const {vertical,sign,left,top,span,limit,weight,outer,end,color}=openingGeometry(o,b,x,y,s,wall);
+    c.save();
+    c.translate(left,top);
+    if(vertical) c.transform(0,1,sign,0,0,0);else c.scale(1,sign);
+    c.strokeStyle=selected?'#b44c2b':color;
+    c.fillStyle='#fffefa';
+    c.fillRect(0,-outer,span,outer+end);
     c.lineWidth=selected?2.5:1.6;
-    if(o.kind==='passage') {
-        // Interromper a parede entre os dois batentes, sem folha, arco ou vidro.
-        const end=Math.max(3,weight/2),outer=Math.max(end,wall+1);
-        c.fillRect(0,-outer,span,outer+end);
-        c.beginPath();
-        for(const edge of [0,span]) {
-            c.moveTo(edge,-outer);c.lineTo(edge,end);
-        }
+    const line=(...xy:number[])=>{
+        c.beginPath();c.moveTo(xy[0],xy[1]);
+        for(let i=2;i<xy.length;i+=2) c.lineTo(xy[i],xy[i+1]);
         c.stroke();
-    } else {
-        symbol(c,o.kind,span,(vertical?b.w:b.h)*s,weight);
-    }
+    };
+    symbol({
+        line,
+        rect:(x,y,w,h)=>c.strokeRect(x,y,w,h),
+        swing:(x,dx,depth)=>{
+            c.beginPath();
+            c.ellipse(x,0,Math.abs(dx),depth,0,dx<0?Math.PI/2:0,dx<0?Math.PI:Math.PI/2);
+            c.stroke();
+        },
+        pivot:x=>{c.beginPath();c.arc(x,0,2,0,Math.PI*2);c.stroke();},
+        dashed:w=>{c.setLineDash([4,3]);line(0,0,w,0);c.setLineDash([]);}
+    },o.kind,span,limit,weight,outer);
     c.restore();
 }
 

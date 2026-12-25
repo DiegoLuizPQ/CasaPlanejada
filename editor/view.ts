@@ -1,6 +1,6 @@
 import {labelPosition,openingBounds,pixels} from './labels';
 import type {Area} from './suggestions';
-import {drawOpening,orientOpening,type Opening} from './openings';
+import {drawOpening,placedOpenings,type Opening} from './openings';
 import Konva from 'konva/lib/Core.js';
 import {bathRect,labelSpace,meters, type Corner,type Options,type Rect,type XY} from './geometry';
 
@@ -161,26 +161,13 @@ export class View {
             if(t) outline(x+r.x*s-t/2,y+r.y*s-t/2,r.w*s+t,r.h*s+t,'#596f64',false,t);
         }
         // Usar os mesmos vãos orientados para posicionar os textos e desenhar.
-        const symbols:{item:Opening,area:Area}[]=[];
+        const symbols=placedOpenings(openings,rectangles,frame);
         const obstacles=new Map<string,Area[]>();
-        for(const o of openings) {
-            if(o.id==='frame' && frame) {
-                symbols.push({item:o,area:{...frame,x:0,y:0}});
-                const edges=obstacles.get('frame')??[];
-                edges.push(openingBounds(o,{x,y,w:frame.w*s,h:frame.h*s},s));
-                obstacles.set('frame',edges);
-                continue;
-            }
-            const owner=rectangles.find(r=>r.id===o.id);
-            if(!owner || (o.bath && !owner.bath)) continue;
-            const area=o.bath?bathRect(owner):owner;
-            if(area.w<=0 || area.h<=0) continue;
-            const item=owner.turn?orientOpening(o,{w:area.h,h:area.w}):o;
-            const box=pixels(area,s,x,y);
-            symbols.push({item,area});
-            const blocked=obstacles.get(o.id)??[];
-            blocked.push(openingBounds(item,box,s,item.kind==='door'?3:5));
-            obstacles.set(o.id,blocked);
+        for(const {item,area} of symbols) {
+            const blocked=obstacles.get(item.id)??[];
+            const margin=item.id!=='frame' && item.kind==='door'?3:5;
+            blocked.push(openingBounds(item,pixels(area,s,x,y),s,margin));
+            obstacles.set(item.id,blocked);
         }
         const caption=(box:Area,preferred:Area,blocked:Area[],name:string,short:string,dimensions:string,bath=false)=>{
             const size=bath?11:13,small=size-1,color=bath?'#12504e':ink;

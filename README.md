@@ -4,6 +4,10 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Ampliar · 1.7.5
+
+O desenho ampliado mostra as aberturas salvas dos cômodos, banheiros de suíte e do contorno. Os símbolos vetoriais acompanham o giro e o zoom. Cômodos sem posição mantêm seus vãos na miniatura separada. A ampliação é somente para leitura. Para mover ou alterar uma abertura, use **Editar planta → Aberturas**.
+
 ## Anotações e aberturas · 1.7.4
 
 Expanda **Anotações** para editar o texto da construção selecionada. A opção **Gerais das construções** conserva o texto compartilhado das versões anteriores. Terreno e Encaixe continuam com anotações por aba. As notas ficam no documento cifrado do projeto e acompanham o histórico. A troca de construção aguarda a confirmação das edições pendentes.

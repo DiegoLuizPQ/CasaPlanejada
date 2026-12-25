@@ -436,15 +436,44 @@ function initPlanning() {
         const depth=h ?? Math.ceil(area/width);
         return width>1000000 || depth>1000000 ? null : {w:width,h:depth,area,free:true};
     }
-    function bathSymbol(node,bath,x,y,scale) {
+    function addOpenings(svg,marks) {
+        if(!marks.length) return;
+        const layer=vector('g',{'data-openings':marks.length,'stroke-width':2.1,fill:'none'});
+        // Aplicar os recortes depois das paredes, antes dos símbolos.
+        const strokes=vector('g');
+        for(const m of marks) {
+            const {item,transform}=m;
+            const gap=block(0,-m.outside,m.span,m.inside+m.outside,'#fffefa','none');
+            gap.setAttribute('transform',transform);
+            layer.append(gap);
+            const g=vector('g',{transform,stroke:m.color,'data-opening':item.kind,'data-side':item.side});
+            const text=m.name+' · '+asNumber(item.width)+' m';
+            g.append(vector('title',{},text),vector('path',{d:m.path}));
+            if(m.dash) g.append(vector('path',{d:m.dash,'stroke-dasharray':'4 3'}));
+            strokes.append(g);
+        }
+        layer.append(strokes);
+        svg.append(layer);
+        svg.setAttribute('aria-label',svg.getAttribute('aria-label')+' · Aberturas: '+marks.map(m=>m.name).join(', '));
+    }
+    function placeText(box,width,height,blocked) {
+        return blocked.length?Casa2D.labelPosition(box,width,height,blocked):
+            {x:box.x+box.w/2,y:box.y+box.h/2};
+    }
+    function bathSymbol(node,bath,x,y,scale,blocked=[]) {
         const bx=x+bath.x*scale,by=y+bath.y*scale,w=bath.w*scale,h=bath.h*scale;
         const g=vector('g',{'data-bath':'true'});
         g.append(vector('title',{},'Banheiro da suíte · '+areaLabel(bath.w*bath.h)),
             block(bx,by,w,h,'#dbf4f2','#196766',1));
-        if(w>12 && h>12) g.append(caption(bx+w/2,by+h/2,w>38?'Banho':'B',10,'#12504e'));
+        if(w>12 && h>12) {
+            for(const text of w>38?['Banho','B']:['B']) {
+                const pos=placeText({x:bx,y:by,w,h},text.length*6.5+4,12,blocked);
+                if(pos) {g.append(caption(pos.x,pos.y,text,10,'#12504e'));break;}
+            }
+        }
         node.append(g);
     }
-    function miniature(item,index,outer=false,numbered=true) {
+    function miniature(item,index,outer=false,numbered=true,openings=[]) {
         const r=shape(item.measures,outer);
         const icon=canvas(62,54,item.name+' · '+(r?areaLabel(r.area)+(r.free?' · forma ilustrativa':''):'Medidas pendentes'));
         if(!r) {
@@ -455,8 +484,16 @@ function initPlanning() {
         const w=r.w*scale,h=r.h*scale;
         const [fill,line]=palette[index%palette.length];
         icon.append(block(31-w/2,27-h/2,w,h,fill,line,1.6,r.free));
-        if(item.bath) bathSymbol(icon,item.bath,31-w/2,27-h/2,scale);
-        else if(numbered && w>=22 && h>=17) icon.append(caption(31,28,String(index+1),12));
+        const x=31-w/2,y=27-h/2;
+        const marks=openings.length?Casa2D.openingPreview(openings,
+            [{...r,id:item.id,x:0,y:0,bath:item.bath}],null,x,y,scale,0):[];
+        const blocked=marks.map(m=>m.blocked);
+        if(item.bath) bathSymbol(icon,item.bath,x,y,scale,blocked);
+        else if(numbered && w>=22 && h>=17) {
+            const pos=placeText({x,y,w,h},16,14,blocked);
+            if(pos) icon.append(caption(pos.x,pos.y+1,String(index+1),12));
+        }
+        addOpenings(icon,marks);
         return icon;
     }
 
@@ -535,7 +572,8 @@ function initPlanning() {
         }
         return {placed,outside};
     }
-    function diagram(item,land=false) {
+    function diagram(item,land=false,enlarged=false) {
+        const openings=enlarged && !land?item.layout?.openings??[]:[];
         const m=item.measures,frame=shape(m,true);
         const items=(item.rooms ?? []).map((room,index)=>{
             const r=shape(room.measures);
@@ -563,40 +601,57 @@ function initPlanning() {
                 side.setAttribute('transform','rotate(-90 '+(x-14)+' '+(y+h/2)+')');
                 drawing.append(side);
             }
+            const t=(item.layout?.wall??0)*scale;
+            const rooms=placed.map(r=>{
+                const room=item.rooms[r.index];
+                const bath=room.bath && Casa2D.orientBath(room.bath,r.turn?r.w:r.h,r.turn);
+                return {...r,id:room.id,bath};
+            });
+            const marks=openings.length?Casa2D.openingPreview(openings,rooms,frame,x,y,scale,t):[];
+            const blocked=marks.map(m=>m.blocked);
             if(land && available(m)) {
                 const [fw,fh]=available(m);
                 const fx=x+m.setbacks.left*scale,fy=y+m.setbacks.back*scale;
                 drawing.append(block(fx,fy,fw*scale,fh*scale,'#d4e9da','#528069',1.5,true));
                 if(fw*scale>100 && fh*scale>25) drawing.append(caption(fx+fw*scale/2,fy+fh*scale/2,areaLabel(fw*fh),13));
             } else if(!placed.length && w>104 && h>24) {
-                drawing.append(caption(x+w/2,y+h/2,areaLabel(frame.area),15));
+                const label=areaLabel(frame.area);
+                const pos=placeText({x,y,w,h},label.length*9+4,19,blocked);
+                if(pos) drawing.append(caption(pos.x,pos.y,label,15));
             }
-            const t=(item.layout?.wall??0)*scale;
             if(t) {
                 drawing.append(block(x+t/2,y+t/2,w-t,h-t,'none',ink,t));
                 for(const r of placed) drawing.append(block(x+r.x*scale-t/2,y+r.y*scale-t/2,
                     r.w*scale+t,r.h*scale+t,'none',ink,t));
             }
-            for(const r of placed) {
+            for(const r of rooms) {
                 const [fill,line]=palette[r.index%palette.length];
                 const rx=x+r.x*scale,ry=y+r.y*scale,rw=r.w*scale,rh=r.h*scale;
                 const group=vector('g',{'data-room':r.index+1});
                 group.append(vector('title',{},r.name+' · '+areaLabel(r.area)),
                     block(rx,ry,rw,rh,fill,line,1.35,r.free));
-                const bath=item.rooms[r.index].bath;
-                const b=bath && Casa2D.orientBath(bath,r.turn?r.w:r.h,r.turn);
-                if(b) bathSymbol(group,b,rx,ry,scale);
+                const b=r.bath;
+                if(b) bathSymbol(group,b,rx,ry,scale,blocked);
                 const areaBox=b?Casa2D.labelSpace(r.w,r.h,b):{x:0,y:0,w:r.w,h:r.h};
                 const tw=areaBox.w*scale,th=areaBox.h*scale;
-                const cx=rx+areaBox.x*scale+tw/2,cy=ry+areaBox.y*scale+th/2;
+                const space={x:rx+areaBox.x*scale,y:ry+areaBox.y*scale,w:tw,h:th};
                 const label=tw>r.name.length*7+8 ? r.name : r.name==='Banheiro comum' && tw>40?'Banho':String(r.index+1);
                 const area=areaLabel(r.area);
                 const both=th>=38 && tw>area.length*6.2+6;
-                if(tw>=19 && th>=15) group.append(caption(cx,cy-(both?7:0),label,11.5));
-                if(both) group.append(caption(cx,cy+8,area,10));
+                if(tw>=19 && th>=15) {
+                    const lw=label.length*7+4;
+                    const pair=both && placeText(space,Math.max(lw,area.length*6.2+5),30,blocked);
+                    if(pair) group.append(caption(pair.x,pair.y-7,label,11.5),caption(pair.x,pair.y+8,area,10));
+                    else {
+                        const pos=placeText(space,lw,15,blocked);
+                        const short=pos || placeText(space,14,15,blocked);
+                        if(short) group.append(caption(short.x,short.y,pos?label:String(r.index+1),11.5));
+                    }
+                }
                 drawing.append(group);
             }
             drawing.append(block(x,y,w,h,'none',ink,2.3,frame.free));
+            addOpenings(drawing,marks);
             box.append(drawing);
         }
         if(outside.length) {
@@ -604,7 +659,7 @@ function initPlanning() {
             if(frame) box.append(element('small','drawing-note','Sem posição · '+outside.length));
             for(const r of outside) {
                 const tile=element('div','');
-                tile.append(miniature(item.rooms[r.index],r.index),element('small','',r.name));
+                tile.append(miniature(item.rooms[r.index],r.index,false,true,openings),element('small','',r.name));
                 gallery.append(tile);
             }
             box.append(gallery);
@@ -616,7 +671,7 @@ function initPlanning() {
         const dialog=byId('drawing-dialog');
         byId('drawing-title').textContent=item.name;
         const content=byId('drawing-content');
-        const sketch=diagram(item,land);
+        const sketch=diagram(item,land,true);
         content.replaceChildren();
         const drawing=sketch.querySelector(':scope > svg');
         if(drawing) {

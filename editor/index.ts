@@ -1,3 +1,5 @@
+import {openingPreview} from './preview';
+import {labelPosition} from './labels';
 import {editOpenings} from './openings';
 import {conflicts,settle} from './placement';
 import {suggest,standard,bathroom} from './suggestions';
@@ -521,4 +523,4 @@ function open(opt:Options) {
         shutdown=()=>{};
     };
 }
-Object.assign(window,{Casa2D:{open,suggest,standard,bathroom,orientBath,labelSpace,lock:()=>shutdown()}});
+Object.assign(window,{Casa2D:{open,openingPreview,labelPosition,suggest,standard,bathroom,orientBath,labelSpace,lock:()=>shutdown()}});

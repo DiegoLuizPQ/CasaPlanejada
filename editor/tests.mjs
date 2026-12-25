@@ -311,4 +311,32 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
     assert.ok(problem({...outer,openings:[gate,{...gate,kind:'passage'}]},opt,index));
     assert.ok(openingError({...gate,kind:'toString'},b,[]));
     console.log('OK · 19 tipos nas quatro paredes, folhas, desenho, toque e contorno');
+    const {openingPreview}=await lib('preview.ts');
+    const suite={id:'suite',x:1000,y:2000,w:3000,h:4500,turn:true,bath:{x:1400,y:300,w:1600,h:1000}};
+    const refs=[
+        {...gate,id:'suite',kind:'door',offset:250,width:800},
+        {...gate,id:'suite',bath:true,kind:'window',side:'w',offset:300,width:700},
+        {...gate,side:'s'},
+        {...gate,id:'fora'}
+    ];
+    const copy=structuredClone(refs);
+    const marks=openingPreview(refs,[suite],frame,10,15,.02,3);
+    assert.deepEqual(refs,copy);
+    assert.deepEqual(marks.map(m=>m.item.side),['e','n','s']);
+    assert.deepEqual(marks.map(m=>m.span),[32,28,104]);
+    assert.equal(marks[0].transform,'translate(90 60) matrix(0 .5 -0.5 0 0 0)');
+    assert.equal(marks[1].transform,'translate(70 61) scale(.5 0.5)');
+    assert.equal(marks[2].transform,'translate(16 175) scale(.5 -0.5)');
+    assert.equal(marks[0].outside,6);
+    assert.equal(marks[2].inside,6);
+    assert.equal(openingPreview(refs,[],null,0,0,1,0).length,0);
+    for(const [kind,{width}] of Object.entries(catalog)) for(const side of ['n','s','e','w']) {
+        const [mark]=openingPreview([{...gate,kind,width,side}],[],frame,0,0,.04,0);
+        assert.ok(mark.path.startsWith('M'));
+        assert.doesNotMatch(mark.transform+mark.path+mark.dash,/NaN|undefined|Infinity/);
+        assert.equal(Boolean(mark.dash),kind==='arch');
+        assert.equal(mark.span,width*.08);
+    }
+    console.log('OK · Ampliar em SVG, 19 tipos, quatro paredes, contorno, suíte girada e banheiro');
+
 }
