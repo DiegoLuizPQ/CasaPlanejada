@@ -243,7 +243,7 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
         return import('data:text/javascript;base64,'+Buffer.from(out.contents).toString('base64'));
     };
     const {openingBounds,labelPosition}=await lib('labels.ts');
-    const {orientOpening,hitOpening,openingError,drawOpening}=await lib('openings.ts');
+    const {orientOpening,hitOpening,openingError,drawOpening,openingViewport}=await lib('openings.ts');
     const bath={x:60,y:120,w:44,h:33};
     const door={id:'suite',kind:'door',side:'s',offset:575,width:850,bath:true};
     const arc=openingBounds(door,bath,.022,3);
@@ -270,4 +270,18 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
     assert.ok(!calls.includes('ellipse') && !calls.includes('strokeRect'));
     assert.equal(calls.filter(x=>x==='lineTo').length,2);
     console.log('OK · desvio de textos, banheiro pequeno e passagem sem folha ou vidro');
+
+    for(const r of [room,{w:4000,h:4000},{w:1000,h:9000},{w:9000,h:1000}]) {
+        const normal=openingViewport(r,false),large=openingViewport(r,true);
+        assert.equal(normal.height,420);
+        assert.equal(normal.scale,Math.min(732/r.w,312/r.h));
+        assert.ok(large.scale>=normal.scale);
+        for(const {x,y,height,scale} of [normal,large]) {
+            assert.ok(x>=53 && x+r.w*scale<=840-53);
+            assert.ok(y>=53 && y+r.h*scale<=height-53);
+        }
+        assert.deepEqual(openingViewport(r,false),normal);
+    }
+    assert.ok(openingViewport(room,true).scale>openingViewport(room,false).scale*1.5);
+    console.log('OK · desenho ampliado nas aberturas do celular, proporções e limites');
 }

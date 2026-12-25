@@ -4,6 +4,10 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Aberturas no celular · 1.7.3
+
+O modal abre com o desenho ampliado. Adicione uma porta, janela ou passagem e arraste no desenho. Com uma abertura selecionada, **Opções** mostra a lista, as medidas e a exclusão. **Recolher** volta ao desenho ampliado. **Salvar** aplica as mudanças e **Cancelar** as descarta. No computador, os controles continuam visíveis.
+
 ## Passagens e suíte · 1.7.2
 
 Em **Editar planta → Portas, janelas e passagens**, a área azul mostra o banheiro dentro da suíte, inclusive após um giro. Para editar as aberturas do banheiro, selecione o próprio banheiro na planta. Os nomes e as medidas se ajustam ao espaço livre. Em espaços muito pequenos, aumente o zoom para ver o texto completo.

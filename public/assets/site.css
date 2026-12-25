@@ -685,3 +685,28 @@ html:has(#floor-editor[open]) {overflow:hidden}
     #openings-dialog {padding:12px}
     .opening-add {gap:4px;font-size:clamp(13px,4.2vw,16px)}
 }
+
+/* Aberturas no celular */
+#opening-options {margin-left:auto;min-height:42px;padding:0 10px;border-radius:10px;background:#e6eee4;color:var(--green);font-size:.9rem;font-weight:650}
+#opening-options::after {content:'';display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-left:9px}
+#opening-options[aria-expanded=true]::after {transform:translateY(1px) rotate(225deg)}
+#openings-dialog.opening-folded #opening-map {width:min(100%,max(148px,calc(94dvh - 208px)));margin:8px auto}
+@media(max-width:760px), (max-width:1024px) and (max-height:530px) {
+    #openings-form>.plan-row {gap:4px;margin-bottom:6px}
+    #openings-title {min-width:0}
+    #opening-close {flex:none}
+    #openings-dialog .form-actions {margin:0;gap:12px}
+}
+@media(max-width:360px) {
+    #openings-dialog h2 {font-size:1.08rem}
+    #opening-options {font-size:.84rem;padding:0 7px}
+}
+@media(min-width:500px) and (max-height:530px) {
+    #openings-dialog.opening-folded {width:min(96vw,820px);padding:10px}
+    .opening-folded #openings-form {display:grid;grid-template-columns:minmax(0,1fr) clamp(242px,40vw,320px);column-gap:12px;align-items:center}
+    .opening-folded #openings-form>:not(canvas) {grid-column:2}
+    #openings-dialog.opening-folded #opening-map {grid-area:1/1/5/2;width:min(100%,calc(94dvh - 24px));margin:0 auto}
+    .opening-folded .opening-add {font-size:.86rem;gap:4px}
+    .opening-folded #openings-title {font-size:1rem}
+    .opening-folded #opening-options {font-size:.82rem;padding:0 6px}
+}

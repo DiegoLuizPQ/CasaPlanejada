@@ -101,6 +101,13 @@ export function hitOpening(b:Box,items:Opening[],p:Point,radius:number) {
     return hit;
 }
 
+// O desenho e os gestos usam a mesma escala, inclusive ao recolher os controles.
+export function openingViewport(r:Box,folded:boolean) {
+    const height=folded?840:420;
+    const scale=Math.min(732/r.w,(height-(folded?132:108))/r.h);
+    return {height,scale,x:(840-r.w*scale)/2,y:(height-r.h*scale)/2+(folded?12:0)};
+}
+
 export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save:(next:Opening[])=>void) {
     const modal=document.querySelector<HTMLDialogElement>('#openings-dialog')!;
     const form=modal.querySelector('form')!;
@@ -108,7 +115,10 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
     const fields=by<HTMLFieldSetElement>('fields'),list=by<HTMLDivElement>('list');
     const field=(name:string)=>by<HTMLInputElement|HTMLSelectElement>(name);
     const canvas=by<HTMLCanvasElement>('map'),c=canvas.getContext('2d')!;
-    const scale=Math.min(732/r.w,312/r.h),x=(840-r.w*scale)/2,y=(420-r.h*scale)/2;
+    const compact=matchMedia('(max-width:760px), (max-width:1024px) and (max-height:530px)');
+    const options=by<HTMLButtonElement>('options');
+    let expanded=false,folded=false;
+    let viewport=openingViewport(r,false);
     const unturned=turn?{w:r.h,h:r.w}:r;
     const belongs=(o:Opening)=>o.id===r.id && o.bath===bath;
     const items=all.filter(belongs).map(o=>turn?orientOpening(o,unturned):{...o});
@@ -135,7 +145,8 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
         button.setAttribute('aria-pressed',String(current===i));
     };
     const paint=(selected=items[current])=>{
-        c.clearRect(0,0,840,420);
+        const {height,x,y,scale}=viewport;
+        c.clearRect(0,0,840,height);
         c.fillStyle='#fffcf5';c.strokeStyle='#2a554b';c.lineWidth=4;
         c.fillRect(x,y,r.w*scale,r.h*scale);
         if(!bath && r.bath) {
@@ -155,8 +166,8 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
         }
         c.strokeStyle='#2a554b';
         c.strokeRect(x,y,r.w*scale,r.h*scale);
-        c.fillStyle='#23483c';c.textAlign='center';c.font='30px sans-serif';
-        c.fillText(value(length(r,selected?.side??'n'))+' m',420,34);
+        c.fillStyle='#23483c';c.textAlign='center';c.font=folded?'bold 34px DM, sans-serif':'30px sans-serif';
+        c.fillText(value(length(r,selected?.side??'n'))+' m',420,folded?42:34);
         c.save();c.scale(2,2);
         items.forEach((o,i)=>{if(i!==current) drawOpening(c,o,r,x/2,y/2,scale/2);});
         if(selected) {
@@ -165,7 +176,7 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
             const mid=o.offset+o.width/2;
             c.beginPath();
             c.arc((x+(horizontal(s)?mid:s==='e'?r.w:0)*scale)/2,
-                  (y+(!horizontal(s)?mid:s==='s'?r.h:0)*scale)/2,7,0,Math.PI*2);
+                  (y+(!horizontal(s)?mid:s==='s'?r.h:0)*scale)/2,folded?10:7,0,Math.PI*2);
             c.fillStyle='#b44c2b';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();
         }
         c.restore();
@@ -176,7 +187,7 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
     });
     // Só o botão Salvar altera a planta. O último valor válido fica disponível
     // para corrigir uma medida parcial ou cancelar um arraste interrompido.
-    const update=()=>{
+    const update=(preview=false)=>{
         let error='';
         if(current>=0) {
             const o=read();
@@ -184,15 +195,40 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
             if(!error) {items[current]=o;label(current,o);}
             paint(openingError(o,r,[])?items[current]:o);
         } else paint();
-        show(error);
+        // Evita deslocar o desenho sob o dedo ao atravessar outra abertura.
+        if(!preview) show(error);
         by<HTMLButtonElement>('apply').disabled=!!error || !dirty();
         return !error;
+    };
+    const revealSelection=()=>{
+        if(list.hidden) return;
+        const active=list.children[current] as HTMLElement|undefined;
+        if(active) {
+            const box=active.getBoundingClientRect(),area=list.getBoundingClientRect();
+            const top=box.top-area.top,left=box.left-area.left;
+            if(left<0) list.scrollLeft+=left;
+            else if(left+active.offsetWidth>list.clientWidth) list.scrollLeft+=left+active.offsetWidth-list.clientWidth;
+            if(top<0) list.scrollTop+=top;
+            else if(top+active.offsetHeight>list.clientHeight) list.scrollTop+=top+active.offsetHeight-list.clientHeight;
+        }
+    };
+    const layout=()=>{
+        folded=compact.matches && !expanded;
+        options.hidden=!compact.matches || current<0;
+        options.textContent=folded?'Opções':'Recolher';
+        options.setAttribute('aria-expanded',String(!folded));
+        modal.classList.toggle('opening-folded',folded);
+        fields.hidden=by('delete').hidden=list.hidden=folded || current<0;
+        fields.disabled=current<0;
+        viewport=openingViewport(r,folded);
+        if(canvas.height!==viewport.height) canvas.height=viewport.height;
     };
     const load=(i:number)=>{
         current=i;
         by('count').textContent=items.length?'('+items.length+')':'';
         const o=items[i];
-        fields.hidden=fields.disabled=by('delete').hidden=list.hidden=!o;
+        if(!o) expanded=false;
+        layout();
         if(o) {
             field('kind').value=o.kind;field('side').value=o.side;
             field('offset').value=value(o.offset);field('width').value=value(o.width);
@@ -207,18 +243,24 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
         }
         while(list.children.length>items.length) list.lastElementChild!.remove();
         update();
-        const active=list.children[i] as HTMLElement|undefined;
-        if(active) {
-            const box=active.getBoundingClientRect(),area=list.getBoundingClientRect();
-            const top=box.top-area.top,left=box.left-area.left;
-            if(left<0) list.scrollLeft+=left;
-            else if(left+active.offsetWidth>list.clientWidth) list.scrollLeft+=left+active.offsetWidth-list.clientWidth;
-            if(top<0) list.scrollTop+=top;
-            else if(top+active.offsetHeight>list.clientHeight) list.scrollTop+=top+active.offsetHeight-list.clientHeight;
-        }
+        revealSelection();
     };
     const controller=new AbortController(),opts={signal:controller.signal};
     modal.addEventListener('close',()=>controller.abort(),{once:true});
+    const refreshLayout=()=>{
+        if(compact.matches && !fields.hidden && !update()) expanded=true;
+        layout();
+        const o=current>=0?read():undefined;
+        paint(o && !openingError(o,r,[])?o:items[current]);
+        modal.scrollTop=0;
+        revealSelection();
+    };
+    options.addEventListener('click',()=>{
+        if(expanded && !update()) return;
+        expanded=!expanded;
+        refreshLayout();
+    },opts);
+    compact.addEventListener('change',refreshLayout,opts);
     const cancel=()=>modal.close();
     by('close').addEventListener('click',cancel,opts);
     by('cancel').addEventListener('click',cancel,opts);
@@ -244,8 +286,8 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
         if(start>max) field('offset').value=value(Math.max(0,max));
         update();
     },opts);
-    field('kind').addEventListener('change',update,opts);
-    for(const key of ['offset','width']) field(key).addEventListener('input',update,opts);
+    field('kind').addEventListener('change',()=>update(),opts);
+    for(const key of ['offset','width']) field(key).addEventListener('input',()=>update(),opts);
     form.addEventListener('submit',e=>{
         e.preventDefault();
         if(!update() || !dirty()) return;
@@ -256,8 +298,9 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
 
     const point=(e:PointerEvent)=>{
         const rect=canvas.getBoundingClientRect();
+        const {height,x,y,scale}=viewport;
         return {x:((e.clientX-rect.left)*840/rect.width-x)/scale,
-                y:((e.clientY-rect.top)*420/rect.height-y)/scale,
+                y:((e.clientY-rect.top)*height/rect.height-y)/scale,
                 pixel:840/rect.width/scale};
     };
     const nearest=(p:Point)=>sides.reduce((a,b)=>Math.abs(inward(p,a,r))<=Math.abs(inward(p,b,r))?a:b);
@@ -286,7 +329,7 @@ export function editOpenings(r:Rect,bath:boolean,turn:boolean,all:Opening[],save
         field('side').value=s;
         const pos=Math.round((along(p,s)-drag.grab)/10)*10;
         field('offset').value=value(Math.max(0,Math.min(length(r,s)-mm('width'),pos)));
-        update();
+        update(folded && !release);
     };
     canvas.addEventListener('pointermove',e=>locate(e),opts);
     canvas.addEventListener('pointerup',e=>{

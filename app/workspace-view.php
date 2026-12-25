@@ -207,7 +207,11 @@ $areas = [
 </dialog>
 <dialog id="openings-dialog" aria-labelledby="openings-title">
     <form id="openings-form" autocomplete="off">
-        <div class="plan-row"><h2 id="openings-title">Aberturas <span id="opening-count"></span></h2><button type="button" id="opening-close" aria-label="Fechar aberturas">×</button></div>
+        <div class="plan-row">
+            <h2 id="openings-title">Aberturas <span id="opening-count"></span></h2>
+            <button type="button" id="opening-options" aria-expanded="false" aria-controls="opening-list opening-fields opening-delete" hidden>Opções</button>
+            <button type="button" id="opening-close" aria-label="Fechar aberturas">×</button>
+        </div>
         <div class="opening-add">
             <button type="button" id="opening-door">+ Porta</button>
             <button type="button" id="opening-window">+ Janela</button>
