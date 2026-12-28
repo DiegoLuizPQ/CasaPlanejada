@@ -838,3 +838,19 @@ html:has(#lot-editor[open]) {overflow:hidden}
     .lot-legend {gap:6px}
     .lot-legend li {font-size:.84rem}
 }
+
+/* Exemplo público. Os símbolos SVG usam os traços definidos pelo editor. */
+.hero:has(.showcase){padding-block:clamp(38px,4vw,68px)}
+.hero:has(.showcase) h1{font-size:clamp(3rem,5.6vw,5.25rem)}
+.sample{margin-left:8%;border-radius:22px;border:1px solid var(--border);background:#fffefa;overflow:hidden;box-shadow:0 16px 44px #48361e0f}
+.sample-head,.sample-head div{display:flex;align-items:center;gap:6px}
+.sample-head{padding:14px 20px;justify-content:space-between;flex-wrap:wrap}
+.sample-head div{background:var(--sage);padding:4px;border-radius:12px}
+.sample button{border-radius:9px;font-size:.9rem;padding:8px 14px;font-weight:650}
+.sample [aria-pressed=true]{background:var(--green);color:white}
+.drawing{background:#f7f8f1;border-block:1px solid var(--border)}
+.drawing svg{display:block;width:100%;height:clamp(320px,31vw,470px);stroke:none;stroke-width:1}
+.sample p{font-size:.86rem;text-align:center;padding:13px 10px}
+.watercolor{display:block;width:96%;height:auto;mix-blend-mode:multiply}
+@media(max-width:1000px){.sample-head{justify-content:center}.sample-head strong{font-size:.9rem}}
+@media(max-width:760px){.sample{margin:28px auto 0;max-width:510px}.drawing svg{height:auto;aspect-ratio:1}.watercolor{max-width:330px;margin:auto}.sample p{font-size:.78rem}.hero:has(.showcase) h1{font-size:clamp(2.6rem,12vw,4.3rem)}}

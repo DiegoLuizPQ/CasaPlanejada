@@ -1431,3 +1431,51 @@ function initPlanning() {
         const url=new URL(location.href);url.searchParams.delete('construcao');history.replaceState(null,'',url);
     }
 }
+
+// A mesma projeção do editor, apenas com dados fictícios em milímetros.
+function showExample(host) {
+    const size = (w, h) => ({width:{value:w}, depth:{value:h}});
+    const annex = (id,name,w,h) => ({id,name,measures:size(w,h)});
+    const room = (id,name,index,x,y,w,h,fill) =>
+        ({id,name,index,x,y,w,h,turn:false,free:false,colors:[fill,'#235645']});
+    const opening = (id,kind,side,offset,width) => ({id,kind,side,offset,width,bath:false});
+    const home = {...annex('house','Casa',10000,10000),wall:150,
+        plan:[
+            room('a','Quarto',0,150,150,3600,4000,'#e4dcf4'),
+            room('b','Banho',1,3900,150,2200,4000,'#d4eeef'),
+            room('c','Quarto',2,6250,150,3600,4000,'#e4dcf4'),
+            room('d','Cozinha',3,150,4300,3600,5550,'#fae3c8'),
+            room('e','Sala e jantar',4,3900,4300,5950,5550,'#fff4dc')
+        ],openings:[
+            opening('a','window','n',900,1800),opening('c','window','n',900,1800),
+            opening('b','window','n',700,800),opening('b','door','s',1050,850),
+            opening('a','door','s',2450,900),opening('c','door','s',250,900),
+            opening('d','passage','e',50,3200),opening('d','slideDoor','w',1500,2100),
+            opening('e','window','e',1250,2000),opening('e','door','s',4250,1000),
+            opening('e','window','s',800,2200),opening('d','window','s',900,1800)
+        ]};
+    const items = [home,annex('leisure','Lazer',4500,3500),
+        annex('gym','Academia',4500,3000),annex('garage','Garagem',4500,5000)];
+    const place = (id,x,y) => ({id,x,y,turn:false});
+    const lot = {name:'Terreno',boundary:[[0,0,1000],[18000,0,1000],[18000,16000,2000],[0,16000,1000]],
+        measures:{setbacks:{}},buildings:[place('house',7000,2000),place('leisure',1000,1000),
+            place('gym',1000,5000),place('garage',1000,9000)]};
+    const sample = host.querySelector('.sample');
+    const buttons = sample.querySelectorAll('button');
+    function render(detail) {
+        const land = detail ? {name:'Planta da casa',measures:{...size(10000,10000),setbacks:{}},
+            buildings:[place('house',0,0)]} : lot;
+        const svg = window.Casa2D.terrain.thumbnail(land,[home,...items.slice(1)],true);
+        sample.querySelector('.drawing').replaceChildren(svg);
+        buttons.forEach((button,i) => button.setAttribute('aria-pressed',String(Boolean(i) === detail)));
+        sample.querySelector('p').textContent = detail
+            ? 'Casa de 100 m² · Portas e janelas na planta'
+            : 'Lote de 288 m² · As faixas em bege indicam os recuos.';
+    }
+    render(false);
+    buttons.forEach((button,i) => button.addEventListener('click',() => render(Boolean(i))));
+    host.querySelector('.illustration').remove();
+    sample.hidden = false;
+}
+const exampleHost = document.querySelector('[data-example]');
+if (exampleHost && window.Casa2D) showExample(exampleHost);

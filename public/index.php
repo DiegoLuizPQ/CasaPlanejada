@@ -87,10 +87,10 @@ function brand(): void
     ?><a class="brand" href="#inicio" aria-label="CasaPlanejada, início"><img src="<?= asset('logo.svg') ?>" width="40" height="44" alt=""><span>Casa<b>Planejada</b></span></a><?php
 }
 $features = [
-    ['plan','Cômodos','Defina os ambientes e as medidas de cada um.'],
-    ['land','Terrenos','Veja como a sua planta se encaixa em cada lote.'],
-    ['power','Elétrica','Marque tomadas, interruptores e pontos de luz.'],
-    ['water','Hidráulica','Localize os pontos de água e as saídas de esgoto.'],
+    ['land','Terreno','Desenhe o lote e indique os recuos, as faixas que precisam ficar livres junto às divisas.'],
+    ['layers','Construções','Mova e gire a casa, a garagem, a academia e a área de lazer no mesmo terreno.'],
+    ['plan','Planta 2D','Ajuste as medidas dos cômodos e escolha onde ficam as portas, as janelas e os portões.'],
+    ['lock','Privacidade','Os dados de cada projeto são criptografados com uma chave própria.'],
 ];
 ?>
 <!doctype html>
@@ -100,14 +100,14 @@ $features = [
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CasaPlanejada | <?= $logged ? ($current ? 'Projeto' : 'Meus projetos') : 'Planeje sua casa' ?></title>
 <meta name="theme-color" content="#fcfaf4">
-<meta name="description" content="Um espaço gratuito para pensar a sua casa, dos cômodos ao terreno e às instalações. Acesse com a sua conta Quati.">
+<meta name="description" content="Desenhe a planta em 2D, coloque portas e janelas e veja como a casa e a garagem cabem no terreno. Grátis com sua conta Quati.">
 <link rel="icon" href="/favicon.ico?v=<?= VERSION ?>" sizes="any">
 <link rel="icon" type="image/svg+xml" href="<?= asset('favicon.svg') ?>">
 <link rel="apple-touch-icon" href="<?= asset('icon-180.png') ?>">
 <link rel="manifest" href="/manifest.php?v=<?= VERSION ?>">
 <link rel="stylesheet" href="/fontes.php?v=<?= VERSION ?>">
 <link rel="stylesheet" href="<?= asset('site.css') ?>">
-<?php if ($current): ?><script defer src="<?= asset('editor.js') ?>"></script><?php endif ?>
+<?php if (!$logged || $current): ?><script defer src="<?= asset('editor.js') ?>"></script><?php endif ?>
 <script defer src="<?= asset('site.js') ?>"></script>
 </head>
 <body id="inicio"<?php if ($logged): ?> class="workspace" data-remaining="<?= max(0, $account['idle'] - time()) ?>"<?php endif ?>>
@@ -151,16 +151,24 @@ $features = [
 <?php else: ?>
 <section class="wrap hero">
 <div class="intro">
-    <div class="kicker">Planejamento residencial</div>
-    <h1>Sua casa,<br><em>do seu jeito.<svg aria-hidden="true" viewBox="0 0 380 18" preserveAspectRatio="none"><path d="M2 15Q148 -5 377 8Q378 9 374 10Q183 3 4 17Z"/></svg></em></h1>
-    <p>Um espaço gratuito para planejar sua casa, das medidas de cada cômodo aos detalhes da construção.</p>
+    <div class="kicker">Planejamento gratuito em 2D</div>
+    <h1>Veja sua casa<br><em>no terreno.<svg aria-hidden="true" viewBox="0 0 380 18" preserveAspectRatio="none"><path d="M2 15Q148 -5 377 8Q378 9 374 10Q183 3 4 17Z"/></svg></em></h1>
+    <p>Desenhe os cômodos, coloque portas e janelas e veja quanto espaço sobra para a garagem e a área de lazer.</p>
     <div class="actions"><a class="button" href="/entrar.php">Entrar com Quati <?php icon('arrow') ?></a><a href="#planejamento">Como funciona <?php icon('down') ?></a></div>
-    <div class="hint"><?php icon('lock') ?> Você pode criar sua conta no Quati ao entrar.</div>
+    <div class="hint"><?php icon('lock') ?> Cada projeto tem sua própria chave de criptografia.</div>
 </div>
-<div class="illustration"><img fetchpriority="high" src="<?= asset('casa.webp') ?>" width="1536" height="1024" alt="Aquarela de uma casa térrea com telhado de barro, jardim e varanda de madeira."></div>
+<div class="showcase" data-example>
+    <div class="illustration"><img src="<?= asset('casa.webp') ?>" width="1536" height="1024" alt="Aquarela de uma casa com telhado de barro, jardim e varanda."></div>
+    <div class="sample" hidden>
+        <div class="sample-head"><strong>Projeto de exemplo</strong>
+        <div role="group" aria-label="Visualização do exemplo"><button type="button" aria-pressed="true">Terreno</button><button type="button" aria-pressed="false">Planta 2D</button></div></div>
+        <div class="drawing"></div>
+        <p aria-live="polite"></p>
+    </div>
+</div>
 </section>
 <section id="planejamento" class="features"><div class="wrap">
-<div class="heading"><h2>O que você vai planejar</h2><span>Em breve</span></div>
+<div class="heading"><h2>Do lote à planta da casa</h2></div>
 <div class="grid">
 <?php foreach ($features as [$id,$title,$text]): ?>
 <article><div class="symbol"><?php icon($id) ?></div><h3><?= $title ?></h3><p><?= $text ?></p></article>
@@ -168,11 +176,12 @@ $features = [
 </div>
 </div></section>
 <section id="duvidas" class="wrap faq">
-<div><div class="kicker">Dúvidas frequentes</div><h2>Antes de começar</h2></div>
+<div><div class="kicker">Dúvidas frequentes</div><h2>Antes de começar</h2><img class="watercolor" src="<?= asset('casa.webp') ?>" width="1536" height="1024" alt="" loading="lazy"></div>
 <div>
-<details><summary>Já posso criar meu projeto?</summary><p>Sim. Entre pelo Quati e escolha “Novo projeto”. Você já pode dar um nome ao projeto, escrever uma descrição e editar ou excluir o cadastro. Os cômodos e as medidas virão depois.</p></details>
-<details><summary>Como entro ou crio uma conta?</summary><p>Escolha “Entrar” e siga para o Quati. Lá, use sua conta ou faça o cadastro e confirme seu e-mail. Depois de entrar, você volta ao CasaPlanejada. Se a solicitação expirar durante o cadastro, basta entrar novamente.</p></details>
+<details><summary>Posso comparar terrenos?</summary><p>Sim. Cadastre mais de um terreno no projeto e experimente posições diferentes para as mesmas construções. Ao editar a planta de uma construção, você atualiza todos os terrenos que usam essa planta.</p></details>
+<details><summary>Como entro ou crio uma conta?</summary><p>Escolha “Entrar” e siga para o Quati. Lá, use sua conta ou siga as etapas para criar uma. Depois de entrar, você volta ao CasaPlanejada. Se a solicitação expirar durante o cadastro, basta entrar novamente.</p></details>
 <details><summary>Preciso pagar ou ter uma empresa?</summary><p>Não. O CasaPlanejada é gratuito e foi pensado para quem quer planejar a própria casa.</p></details>
+<details><summary>O desenho já serve para construir?</summary><p>Use a planta para testar ideias e conversar com um arquiteto ou engenheiro. As regras locais e o projeto de obra precisam de revisão profissional.</p></details>
 <details><summary>Quais dados o CasaPlanejada recebe?</summary><p>O Quati confirma sua identidade e compartilha seu identificador, seu e-mail confirmado e, se cadastrados, seu nome e sua foto. Sua senha fica no Quati. Ao sair aqui, você encerra apenas a sessão do CasaPlanejada.</p></details>
 </div></section>
 <?php endif ?>

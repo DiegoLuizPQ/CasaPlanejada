@@ -4,6 +4,10 @@ Um espaço gratuito para quem vai construir a própria casa. A primeira versão 
 
 O Quati mantém a conta. O CasaPlanejada identifica a pessoa pelo par `iss` e `sub` e usa a sessão do PHP. A edição e a exclusão conferem conta e revisão.
 
+## Página inicial · 1.9.0
+
+A página pública usa a projeção do editor para alternar entre terreno e planta de uma casa fictícia. Não lê projetos privados nem grava dados do exemplo. O acesso continua pelo Quati.
+
 ## Planta dentro do terreno · 1.8.2
 
 A visualização do terreno, a ampliação e o editor desenham os cômodos na escala e no giro de cada construção. A planta vem da revisão atual do projeto. Antes de salvar a primeira planta, o desenho segue o esboço de Construções. Depois de salvar, aparecem somente os cômodos posicionados. Uma simulação de redução das dimensões externas não redimensiona a planta interna.
