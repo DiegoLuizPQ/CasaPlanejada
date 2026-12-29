@@ -60,3 +60,13 @@ Na maquete, selecione uma construção e clique em **Entrar**. O navegador pode 
 **Esc** pausa. Escolha a construção, o ambiente e a laje ou alterne a gravidade antes de continuar. Em voo, use Espaço para subir e C ou Ctrl para descer. A câmera em voo passa pela laje e cabe em vãos menores, mas respeita paredes e folhas fechadas. Ao reativar a gravidade o pouso dura cerca de 0,8 s. **Sair da primeira pessoa** devolve a maquete original. O estado das folhas termina ao fechar a visita. A simulação é ilustrativa, sem cálculo de interferência mecânica entre folhas, paredes vizinhas e trilhos.
 
 Os testes de geometria estão incluídos em `npm test` de `editor/`. Para testar o diálogo compilado, rode `node tests/visita-pc.cjs` na raiz com Playwright e Chromium disponíveis, indicando o executável pela variável CHROMIUM se necessário. O teste usa dados locais fictícios e não acessa contas. Inclui eventos simulados, permissões recusadas, execução nativa e comparação das imagens antes e depois. Faça também uma prova manual com o mouse físico no navegador de destino.
+
+## 1.11.1 · Aberturas nas divisórias
+
+Cadastre a abertura uma vez. Ao reconstruir a visita, a posição vem da planta atual. A projeção não adiciona aberturas ao cômodo vizinho nem escreve no projeto. Mover, redimensionar ou apagar o cadastro atualiza a passagem na próxima visita. Se já houver um segundo cadastro real, ele continua valendo ao remover o primeiro.
+
+1. Transformar cada parede para os eixos do terreno, incluindo giro e espessura. Separar direções diferentes. A cada início ou fim de parede, reunir apenas as camadas em contato naquele trecho. Preservar corredores, paredes transversais e trechos sem contato.
+2. Recortar a alvenaria e a colisão nas mesmas faixas, mantendo peitoril e verga. Gerar uma única moldura e um único mecanismo por abertura. A regra também vale entre fachadas de construções encostadas.
+3. Cadastros sobrepostos no mesmo trecho usam uma das aberturas existentes na prévia. Priorizar a base mais baixa, depois a esquadria sobre o vão livre, a maior altura e a maior largura. Desempatar pela posição e pelo tipo. Não combinar as medidas para inventar um vão maior. Vãos que apenas se tocam continuam independentes.
+
+O teste de regressão usa dois cômodos com paredes de 15 cm em contato. A sala começa sem abertura cadastrada. A porta pertence ao quarto. No Chromium, a câmera caminha com W contra a porta fechada, abre com E e avança até alcançar a janela do outro lado do quarto. A suíte de geometria também verifica o caminho inverso, os triângulos da parede, a colisão, espessuras diferentes, contato parcial, rotações, projetos sem espessura e a recomposição da parede após edição.

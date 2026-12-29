@@ -7,7 +7,8 @@ export HOME=/home/goootech GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
 export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
 repo=CasaPlanejada
 branch=feature/terreno-3d
-parent=c45fbe2df2825631426fc1f483411d234405f1f5
+parent=94840c69ba00521abdd2f5392d337a39ceaa6e58
+first=c45fbe2df2825631426fc1f483411d234405f1f5
 fullscreen=4df87e946af11883fb44b019f1cb80cdf404102f
 base=213aed74bd383a3e8086cb3092a577f7c9ab8db1
 root=$HOME/web/casaplanejada.goootech.net/private/casaplanejada
@@ -50,11 +51,11 @@ old=$(git rev-parse HEAD)
 previous=$(git branch --show-current)
 echo "INÍCIO | $repo | $old | ${previous:-destacado}"
 if [[ $old == "$parent" && -z $previous ]]; then
-    version=1.10.0
-elif [[ $old == "$target" && -z $previous ]]; then
     version=1.11.0
+elif [[ $old == "$target" && -z $previous ]]; then
+    version=1.11.1
 else
-    fail "Esperava a revisão destacada 1.10.0 publicada ou o destino já ativo."
+    fail "Esperava a revisão destacada 1.11.0 publicada ou o destino já ativo."
 fi
 verify_main(){
     [[ $(git rev-parse refs/heads/main) == "$base" ]] || fail "Main local divergente."
@@ -66,26 +67,20 @@ ref=refs/heads/$branch
 git fetch --no-recurse-submodules --no-auto-maintenance --no-tags --no-prune origin "$ref:refs/remotes/origin/$branch"
 [[ $(git rev-parse "refs/remotes/origin/$branch") == "$target" ]] || fail "Destino divergente."
 [[ $(git rev-list --parents -1 "$target") == "$target $parent" &&
-   $(git rev-list --parents -1 "$parent") == "$parent $fullscreen" &&
+   $(git rev-list --parents -1 "$parent") == "$parent $first" &&
+   $(git rev-list --parents -1 "$first") == "$first $fullscreen" &&
    $(git rev-list --parents -1 "$fullscreen") == "$fullscreen $base" ]] || fail "Histórico divergente."
-[[ $(git diff --no-renames --name-status "$parent" "$target") == $'M\tVERSION.txt\nM\tapp/workspace-view.php\nM\tdocs/ambiente-3d.md\nA\teditor/caminhada.ts\nA\teditor/esquadrias.ts\nM\teditor/maquete.ts\nA\teditor/primeira-pessoa.ts\nM\teditor/projecao.ts\nM\teditor/tests.mjs\nA\teditor/visita.test.mjs\nM\teditor/visita.ts\nA\teditor/volumes.ts\nM\tops/main.php\nM\tpublic/assets/site.css\nM\tpublic/assets/visita.js\nA\ttests/visita-pc.cjs' ]] || fail "Mudança fora do escopo."
+[[ $(git diff --no-renames --name-status "$parent" "$target") == $'M\tVERSION.txt\nM\tdocs/ambiente-3d.md\nA\teditor/divisorias.ts\nM\teditor/esquadrias.ts\nM\teditor/maquete.ts\nM\teditor/visita.test.mjs\nM\tops/main.php\nM\tpublic/assets/visita.js\nM\ttests/visita-pc.cjs' ]] || fail "Mudança fora do escopo."
 git diff --check "$base" "$target"
-[[ $(git ls-tree "$target" VERSION.txt app/workspace-view.php docs/ambiente-3d.md editor/caminhada.ts editor/esquadrias.ts editor/maquete.ts editor/primeira-pessoa.ts editor/projecao.ts editor/tests.mjs editor/visita.test.mjs editor/visita.ts editor/volumes.ts ops/main.php public/assets/site.css public/assets/visita.js tests/visita-pc.cjs | grep -c '^100644 blob ') == 16 ]] || fail "Modo inválido."
-checks='74ee4d121463989183f9a9b848577eb2434f3f5d095de2a4b197bf29ffa2399b  VERSION.txt
-9a0e5646bc76f79c16e1eb0b25dc5b2bc760a0a2f459bd36943183227b8870bd  app/workspace-view.php
-74453c4106762cd00ba64f2794288748a8e94554dbdfd260e96d992bfed35075  docs/ambiente-3d.md
-3cc90988485cf714ba0252d2ad4ed733200215bb5b8c3385c79c6bc8d8ef4244  editor/caminhada.ts
-66206296c6013335e2f58195d02f5f3143a34def8f48835ba1ada4f21a3938c4  editor/esquadrias.ts
-00e345ddfac2283aabc22f44897dd1e2676ff0cf55cc6395843c6329a914225d  editor/maquete.ts
-26bed08a73a2ec7a003f38f44272c728c43e5cab33b06ee07a2ce6a5cdb46b4d  editor/primeira-pessoa.ts
-3071e1ed7ec3210e9db4092fd8bd042a9efd571b6793e71f71f233bf39ca5715  editor/projecao.ts
-9d3606389f24871e7046a91688972d60e17e3d8aaccf8b31c2898ea9ef8bb187  editor/tests.mjs
-adfcf882f09203edd33785a08545635daf126304c279ef3de71c50fccd2147bb  editor/visita.test.mjs
-1b0b1356ea7906ad2831c57322ae5802b93573036fbf97fad7c6035e09730f65  editor/visita.ts
-bf3b0a590b112a0ea6726d226ce853671d9b530e1f5eb530ecb21d506996c2b0  editor/volumes.ts
-895531fdf6bec5149149aef3abd09ba8312ae8f12f7c81481be5e2397409fe4a  public/assets/site.css
-9b45bac1c98adb946c1db7caa9a502f52c64b571f5c7d4ec6e522f220d259d60  public/assets/visita.js
-06a69d5c401fdc43d5854127cb1646a87c32556e8f8107ebc271c80b9632bfe4  tests/visita-pc.cjs'
+[[ $(git ls-tree "$target" VERSION.txt docs/ambiente-3d.md editor/divisorias.ts editor/esquadrias.ts editor/maquete.ts editor/visita.test.mjs ops/main.php public/assets/visita.js tests/visita-pc.cjs | grep -c '^100644 blob ') == 9 ]] || fail "Modo inválido."
+checks='4f9416d650bd28343244b868dfebdb11e70d7b32423536cb87b8c31fde62f993  VERSION.txt
+cc550db2f475b80a081aa3d8aac6e06618d3e6d01f36cb4e71c10aeb69abc890  docs/ambiente-3d.md
+b202b4372b3d93dc887f9bce604715dcf4a192656313576bacfee6bcd95141eb  editor/divisorias.ts
+5c5c51cab9c601dea2a3153e501a0fb3919e7cdd724ac4ac39e21e2c9dd14fe0  editor/esquadrias.ts
+40b4ef6c1b9cc480a3953196ebb4f16e9be24f76c16be283eaf19da3d8bc1541  editor/maquete.ts
+d40d2c29562a037a17384eefbb92fcf1dc958a808b94248939090381e228df2d  editor/visita.test.mjs
+5d9e65680dc4ecebcfe74c51f553ca2e1219377c6467b692de05da51d7ef9edd  public/assets/visita.js
+3fed6399dede2a7b4102c7833083241967d1c7977bc963ddf015439b6a470b10  tests/visita-pc.cjs'
 stage=$(mktemp -d "$HOME/.publish-$repo.XXXXXXXX")
 active=0
 finish(){
@@ -184,9 +179,9 @@ verify_main
 activate
 sha256sum -c - <<< "$checks"
 git cat-file blob "$target:ops/main.php" | cmp - ops/main.php
-verify_runtime 1.11.0
+verify_runtime 1.11.1
 web
-echo "HTTPS OK | 1.11.0 | visita.js PC e editor 2D"
+echo "HTTPS OK | 1.11.1 | visita.js, paredes compartilhadas e editor 2D"
 clean
 verify_main
 [[ $(git ls-remote --exit-code origin "$ref") == "$target"$'\t'"$ref" ]] || fail "Branch mudou."

@@ -121,3 +121,151 @@ console.log('OK · 19 tipos, folhas e vãos, colisão, mira, giro, pouso e port�
     assert.ok(s.cam.z<3.7,'Ligação entre construções encostadas');
     console.log('OK · porta única entre casa e garagem');
 }
+
+// Teste de trajeto usando a mesma mira, ação, malha e colisões da visita.
+// Duas faixas de 15 cm em contato. A abertura só existe no quarto norte.
+const north={id:'n',x:150,y:150,w:3700,h:3000,index:0,name:'Quarto'};
+const south={...north,id:'s',y:3450,index:1,name:'Sala'};
+const door={id:'n',kind:'door',bath:false,side:'s',width:900,offset:1400};
+function walkThrough(items,buildings){
+    const land={name:'Antigo',measures:box(14000,14000),buildings};
+    const copy=structuredClone({items,land});
+    const data=world(),scene=buildScene(land,items,data),sim=simulation(scene,data);
+    const step=(keys='',n=42)=>{
+        let result;
+        for(let i=0;i<n;i++) result=sim.update(1/30,new Set(keys));
+        return result;
+    };
+    const start=(x=2,z=4.45,yaw=0)=>Object.assign(sim.cam,{x,z,y:1.735,yaw,pitch:0});
+    start();
+    assert.deepEqual({items,land},copy);
+    return {data,scene,sim,start,step};
+}
+function pair(openings=[door],neighbor=south,wall=150){
+    return walkThrough([{id:'a',name:'Casa',wall,measures:box(5400,6700),
+        plan:[north,neighbor],openings}],[{id:'a',x:0,y:0}]);
+}
+function cross({data,sim,step,start},x=2){
+    assert.equal(data.portals.length,1,'Uma esquadria física');
+    assert.equal(sim.doors.length,1);
+    start(x);
+    step('w',35);
+    assert.ok(sim.cam.z>3.3,'Fechada bloqueia');
+    start(x);
+    assert.match(step('',1).hint,/abrir/,'Mira pelo cômodo sem cadastro');
+    sim.use();step();
+    step('w');
+    assert.ok(sim.cam.z<3,'Porta aberta libera o outro cômodo');
+    start(x,.76,Math.PI); // Fora do arco do portão basculante
+    assert.match(step('',1).hint,/fechar/);
+    sim.use();step();step('w',60);
+    assert.ok(sim.cam.z<3.3,'Fechada bloqueia na volta '+JSON.stringify([sim.doors[0].gap.kind,sim.doors[0].amount,sim.cam]));
+    start(x,.76,Math.PI); // Fora do arco do portão basculante
+    step('',1);sim.use();step();step('w',60);
+    assert.ok(sim.cam.z>3.6,'Volta a pé');
+}
+cross(pair());
+// Testar também a malha estática (triângulos). Atravessar uma parede
+// invisível ou enxergar através de uma parede sólida são erros distintos.
+function blocked(scene,x,y,z=3.3){
+    const m=scene.body;
+    for(let i=0;i<m.length;i+=18){
+        const side=(a,b)=>(m[i+b]-m[i+a])*(y-m[i+a+1])-(m[i+b+1]-m[i+a+1])*(x-m[i+a]);
+        const s=[side(0,6),side(6,12),side(12,0)];
+        if(Math.abs(s[0]+s[1]+s[2])<1e-7) continue;
+        if(s.some(d=>d<0)&&s.some(d=>d>0)) continue;
+        if(Math.abs(m[i+2]-z)<.4) return true;
+    }
+    return false;
+}
+const mirror={...door,id:'s',side:'n'};
+cross(pair([mirror]));
+cross(pair([door,mirror]));
+cross(pair([door],{...south,x:950,w:3400}));
+cross(pair([door],{...south,y:3300})); // divisória única, eixos coincidentes
+cross(pair([door],{...south,y:3350})); // sobreposição parcial de espessuras
+cross(pair([door],{...south,y:3150},0)); // planta antiga sem espessura
+cross(pair([{...door,offset:0}]),.6);
+assert.deepEqual(pair([door,mirror]).scene.body,pair().scene.body);
+const different={...mirror,width:700,offset:1500,kind:'tiltWindow'};
+for(const list of [[door,different],[different,door]]){
+    const fixture=pair(list);
+    cross(fixture);
+    assert.equal(fixture.data.portals[0].kind,'door');
+    assert.equal(blocked(fixture.scene,2,1.75),false);
+    assert.equal(blocked(fixture.scene,2,2.45),true);
+}
+{
+    const moved=pair([{...door,offset:2400}]);
+    cross(moved,3);
+    for(const v of [moved,pair([])]){
+        assert.ok(blocked(v.scene,2,1.7),'Repor parede após mover ou apagar');
+        v.start();v.step('w');assert.ok(v.sim.cam.z>3.6);
+    }
+    assert.equal(pair([]).data.portals.length,0);
+    const corridor=pair([door],{...south,y:3550});
+    assert.ok(blocked(corridor.scene,2,1.7),'Não furar a parede do outro lado do espaço livre');
+    const corner=pair([door],{...south,x:3850,w:1200});
+    assert.ok(corner.data.portals[0].d<.151);
+    assert.equal(blocked(corner.scene,4.55,1.7),true);
+}
+{
+    const w=pair([{...door,kind:'slideWindow',width:1500,offset:1100}]);
+    assert.equal(blocked(w.scene,2.35,1.65),false);
+    for(const y of [.8,2.45]) assert.ok(blocked(w.scene,2.35,y),'Peitoril e verga');
+    w.start(2.35); w.step('',1); w.sim.use(); w.step();
+    w.step('w');assert.ok(w.sim.cam.z>3.6);
+    w.sim.gravity(false);w.step('w',13);assert.ok(w.sim.cam.z<3);
+    assert.equal(w.data.portals.length,1);
+}
+for(const kind of ['gateSection','gateRoll','gateSwing','gateSlide','gateLift']){
+    cross(pair([{...door,kind,offset:450,width:2800}]));
+}
+for(const kind of ['passage','arch']){
+    const v=pair([{...door,kind}]);v.step('w');
+    assert.equal(v.sim.doors.length,0);
+    assert.ok(v.sim.cam.z<3);
+    assert.equal(blocked(v.scene,2,1.75),false);
+}
+{
+    // Fachadas com espessuras diferentes e eixos locais girados.
+    const a={id:'a',name:'Casa',measures:box(4000,3300),wall:150,plan:[north],openings:[door]};
+    const b={id:'b',name:'Garagem',measures:box(3100,3600),wall:200};
+    for(const angle of [0,90,180,270]){
+        const result=walkThrough([a,b],[{id:'a',x:0,y:0},{id:'b',x:850,y:3300,angle}]);
+        cross(result);
+        assert.ok(Math.abs(result.data.portals[0].d-.35)<1e-6);
+        assert.equal(blocked(result.scene,2,1.735),false);
+    }
+}
+console.log('OK · travessia bilateral, malha, peitoril, verga, aberturas antigas, giros e fachadas parciais');
+{
+    // Mesmo encontro lateral com o prédio girado em relação ao lote.
+    const room={id:'a',x:150,y:150,w:3000,h:3700,name:'A',index:0};
+    const house={id:'c',name:'Casa',wall:150,measures:box(6600,4000),
+        plan:[room,{...room,x:3450,id:'b',index:1}],
+        openings:[{...door,id:'a',side:'e'}]};
+    for(const angle of [0,37,90,180,270]){
+        const {data,sim,scene,step}=walkThrough([house],[{id:'c',x:1000,y:1000,angle}]);
+        const {x,z}=scene.homes[0],rad=angle*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
+        assert.equal(data.portals.length,1);
+        Object.assign(sim.cam,{x:x+c,z:z+s,yaw:Math.PI/2-rad});
+        assert.match(step('',1).hint,/abrir/);
+        sim.use();step();step('w');
+        assert.ok((sim.cam.x-x)*c+(sim.cam.z-z)*s<-.5,'Travessia lateral a '+angle+' graus');
+    }
+}
+{
+    const wide={...mirror,width:1100,offset:1300};
+    const overlap=pair([wide,door]);
+    assert.equal(overlap.data.portals.length,1);
+    assert.ok(Math.abs(overlap.data.portals[0].w-1.01)<1e-6);
+    assert.deepEqual(overlap.scene.body,pair([door,wide]).scene.body);
+    cross(overlap);
+    const adjacent=pair([door,{...mirror,offset:2300}]);
+    assert.equal(adjacent.data.portals.length,2,'Vãos que só se tocam continuam distintos');
+    const partial=pair([{...door,kind:'passage',offset:200,width:2500}],{...south,x:1250});
+    assert.ok(!blocked(partial.scene,.9,1.6)&&!blocked(partial.scene,2,1.6));
+    assert.ok(blocked(partial.scene,3.15,1.6),'Fim do recorte na parede comum');
+}
+console.log('OK · divisória lateral, giro livre, vãos vizinhos e larguras divergentes');

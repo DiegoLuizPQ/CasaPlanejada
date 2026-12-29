@@ -41,6 +41,15 @@ async function check(browser,mode){
         }
         d.showModal();
         const measures=(w,h)=>({width:{value:w},depth:{value:h},setbacks:{}});
+        if(mode==='shared'){
+            const room={x:150,w:3700,h:3000};
+            visit(d,{name:'Lote',measures:measures(8000,9000),buildings:[{id:'a',x:0,y:0}]},[
+                {id:'a',name:'Casa',measures:measures(4000,6600),wall:150,
+                    plan:[{...room,id:'s',name:'Sala',index:0,y:3450},{...room,id:'n',name:'Quarto',index:1,y:150}],
+                    openings:[{id:'n',bath:false,side:'s',offset:2100,width:900,kind:'door'},
+                        {id:'n',bath:false,side:'n',offset:1900,width:1300,kind:'fixedWindow'}]}],controller.signal);
+            return;
+        }
         visit(d,{name:'Lote',measures:measures(9000,11000),buildings:[{id:'a',x:2300,y:2200}]},[
             {id:'a',name:'Casa',measures:measures(2600,3000),wall:150,openings:[
                 {id:'frame',bath:false,side:'n',offset:230,width:1550,kind:'doubleDoor'},
@@ -56,6 +65,22 @@ async function check(browser,mode){
     await page.click('#tour-mode');await page.waitForSelector('#tour-state');
     await wait(260);
     console.log(mode,'mouse / tela cheia',await status());
+    if(mode==='shared'){
+        // A câmera começa na sala. Centralizar no vão cadastrado só no quarto.
+        await page.evaluate(()=>document.dispatchEvent(new MouseEvent('mousemove',{
+            movementX:Math.round(Math.atan2(3700,3000)/.0026),movementY:-46})));
+        const hint=text=>page.waitForFunction(s=>document.querySelector('#tour-target').textContent.includes(s),text);
+        await hint('abrir');
+        await page.keyboard.down('w');await wait(1900);await page.keyboard.up('w');
+        await hint('abrir');
+        await page.keyboard.press('e');await hint('fechar');await wait(750);
+        await page.keyboard.down('w');
+        // A janela fixa da outra extremidade só entra no alcance dentro do quarto.
+        await hint('Sem abertura');await page.keyboard.up('w');
+        await shot('shared');assert.deepEqual(errors,[]);
+        console.log('OK · pacote compilado, porta fechada, E e travessia a pé da sala ao quarto');
+        await page.close();return;
+    }
     if(mode!=='native'){
         assert.deepEqual(await page.evaluate(()=>window.calls),['lock','full']);
         assert.deepEqual(await status(),[mode==='mock',mode==='mock']);
@@ -106,6 +131,6 @@ async function check(browser,mode){
 }
 (async()=>{
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--disable-gpu']});
-    try{for(const mode of ['mock','denied','no-full','native']) await check(browser,mode);}
+    try{for(const mode of ['shared','mock','denied','no-full','native']) await check(browser,mode);}
     finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

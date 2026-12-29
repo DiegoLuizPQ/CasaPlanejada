@@ -5,23 +5,8 @@ export type Layer={mesh:Float32Array,glass:number};
 const half=Math.PI/2;
 export const fixed=(d:Door)=>d.gap.kind==='fixedWindow';
 export function createDoors(world:World):Door[]{
-    // Uma esquadria entre prédios encostados pode estar cadastrada nas duas
-    // fachadas. Fundir apenas vãos de tipo, centro, altura e largura coincidentes.
-    const unique:Portal[]=[];
-    for(const g of world.portals){
-        const twin=unique.find(b=>{
-            if(b.kind!==g.kind||Math.abs(b.w-g.w)>.001||Math.abs(b.y-g.y)>.001||
-                Math.abs(g.c*b.s-g.s*b.c)>.0001) return false;
-            const q=local(b,g);
-            return Math.abs(q.x)<.001 && Math.abs(Math.abs(q.z)-(b.d+g.d)/2)<.001;
-        });
-        if(twin){
-            const sign=Math.sign(local(twin,g).z);
-            Object.assign(twin,position(twin,0,0,sign*g.d/2));
-            twin.d+=g.d;
-        }else unique.push({...g});
-    }
-    return unique.map(gap=>({gap,open:false,amount:0,direction:1,panels:leaves(gap,0,1)}));
+    // O recorte da alvenaria já resolveu os encontros e os cadastros espelhados.
+    return world.portals.map(gap=>({gap,open:false,amount:0,direction:1,panels:leaves(gap,0,1)}));
 }
 
 // Coordenadas no plano da esquadria. Cada peça vai ao mesmo tempo para a
