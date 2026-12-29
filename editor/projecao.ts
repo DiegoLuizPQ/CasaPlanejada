@@ -1,7 +1,8 @@
+import type {Layer} from './esquadrias';
 import type {Scene} from './maquete';
 
 export type Camera={x:number,y:number,z:number,yaw:number,pitch:number,distance:number};
-export type View={draw:(camera:Camera,roof:boolean)=>void,dispose:()=>void};
+export type View={draw:(camera:Camera,roof:boolean,layer?:Layer)=>void,dispose:()=>void};
 const near=.025,far=12000;
 export const lens=1.7;
 export function basis(cam:Camera,aspect:number){
@@ -31,15 +32,17 @@ void main(){
 export const fragment=`#version 300 es
 precision mediump float;
 in vec3 color;
+uniform float opacity;
 out vec4 outputColor;
-void main(){outputColor=vec4(color,1.0);}`;
+void main(){outputColor=vec4(color*opacity,opacity);}`;
 
 export function graphics(canvas:HTMLCanvasElement,scene:Scene):View|null {
     const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,premultipliedAlpha:true});
     if(!gl) return null;
-    const program=gl.createProgram()!,buffer=gl.createBuffer()!;
+    const program=gl.createProgram()!,buffer=gl.createBuffer()!,dynamic=gl.createBuffer()!;
+    let previous:Layer|undefined;
     const dispose=()=>{
-        gl.useProgram(null);gl.deleteBuffer(buffer);gl.deleteProgram(program);
+        gl.useProgram(null);gl.deleteBuffer(buffer);gl.deleteBuffer(dynamic);gl.deleteProgram(program);
         if(!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
     try{
@@ -51,22 +54,42 @@ export function graphics(canvas:HTMLCanvasElement,scene:Scene):View|null {
         if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error('WebGL');
         gl.useProgram(program);
         gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-        gl.bufferData(gl.ARRAY_BUFFER,scene.body.byteLength+scene.roof.byteLength,gl.STATIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER,scene.body.byteLength+scene.roof.byteLength+scene.preview.byteLength,gl.STATIC_DRAW);
         gl.bufferSubData(gl.ARRAY_BUFFER,0,scene.body);
         if(scene.roof.length) gl.bufferSubData(gl.ARRAY_BUFFER,scene.body.byteLength,scene.roof);
-        for(const i of [0,1]){
-            gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,12*i);
-        }
+        const start=(scene.body.length+scene.roof.length)/6;
+        if(scene.preview.length) gl.bufferSubData(gl.ARRAY_BUFFER,start*24,scene.preview);
+        const bind=(buf:WebGLBuffer)=>{
+            gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+            for(const i of [0,1]){
+                gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,12*i);
+            }
+        };
+        const alpha=gl.getUniformLocation(program,'opacity');
+        gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
         gl.enable(gl.DEPTH_TEST);
         if(gl.getError()!==gl.NO_ERROR) throw Error('WebGL');
         const [eye,right,up,front,offset]=['eye','rightAxis','upAxis','front','offset'].map(n=>gl.getUniformLocation(program,n));
-        return {dispose,draw(cam,roof){
+        return {dispose,draw(cam,roof,layer){
             const v=basis(cam,canvas.width/canvas.height);
             gl.viewport(0,0,canvas.width,canvas.height);
             gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
             gl.uniform3fv(eye,v.eye);gl.uniform3fv(right,v.right);gl.uniform3fv(up,v.up);
             gl.uniform3fv(front,v.front);gl.uniform1f(offset,v.offset);
+            bind(buffer);gl.uniform1f(alpha,1);
             gl.drawArrays(gl.TRIANGLES,0,(scene.body.length+(roof?scene.roof.length:0))/6);
+            if(!layer&&scene.preview.length) gl.drawArrays(gl.TRIANGLES,start,scene.preview.length/6);
+            if(layer){
+                bind(dynamic);
+                if(layer!==previous){
+                    gl.bufferData(gl.ARRAY_BUFFER,layer.mesh,gl.DYNAMIC_DRAW);
+                    previous=layer;
+                }
+                gl.drawArrays(gl.TRIANGLES,0,layer.glass);
+                gl.enable(gl.BLEND);gl.uniform1f(alpha,.32);
+                gl.drawArrays(gl.TRIANGLES,layer.glass,layer.mesh.length/6-layer.glass);
+                gl.disable(gl.BLEND);
+            }
         }};
     }catch{dispose();return null;}
 }
@@ -82,7 +105,7 @@ function cut(a:Point,b:Point){
 export function software(canvas:HTMLCanvasElement,scene:Scene):View{
     const ctx=canvas.getContext('2d')!;
     let image:ImageData|undefined,depth=new Float32Array(0);
-    function draw(cam:Camera,roof:boolean){
+    function draw(cam:Camera,roof:boolean,layer?:Layer){
         const {width:w,height:h}=canvas;
         if(!image||image.width!==w||image.height!==h){
             image=ctx.createImageData(w,h);depth=new Float32Array(w*h);
@@ -95,6 +118,7 @@ export function software(canvas:HTMLCanvasElement,scene:Scene):View{
             return {x:x*right[0]+z*right[2],y:x*up[0]+y*up[1]+z*up[2],
                 z:x*front[0]+y*front[1]+z*front[2]+offset,r:m[i+3],g:m[i+4],b:m[i+5]};
         }
+        let pane=false;
         function triangle(a:Point,b:Point,c:Point){
             const ax=(1+a.x/a.z)*w/2,ay=(1-a.y/a.z)*h/2;
             const bx=(1+b.x/b.z)*w/2,by=(1-b.y/b.z)*h/2;
@@ -111,14 +135,26 @@ export function software(canvas:HTMLCanvasElement,scene:Scene):View{
                 const l=u/a.z,m=v/b.z,n=(1-u-v)/c.z,d=l+m+n,i=y*w+x;
                 if(d<=depth[i]) continue;
                 depth[i]=d;
+                if(pane){
+                    const mix=data[4*i+3] ? .68 : 0;
+                    data[4*i]=mix*data[4*i]+(1-mix)*a.r;
+                    data[4*i+1]=mix*data[4*i+1]+(1-mix)*a.g;
+                    data[4*i+2]=mix*data[4*i+2]+(1-mix)*a.b;
+                    data[4*i+3]=mix?255:82;
+                    continue;
+                }
                 data[4*i]=(a.r*l+b.r*m+c.r*n)/d;
                 data[4*i+1]=(a.g*l+b.g*m+c.g*n)/d;
                 data[4*i+2]=(a.b*l+b.b*m+c.b*n)/d;
                 data[4*i+3]=255;
             }
         }
-        for(const m of roof?[scene.body,scene.roof]:[scene.body]){
+        const meshes=roof?[scene.body,scene.roof]:[scene.body];
+        if(layer) meshes.push(layer.mesh);
+        else if(scene.preview.length) meshes.push(scene.preview);
+        for(const m of meshes){
             for(let i=0;i<m.length;i+=18){
+                pane=!!layer&&m===layer.mesh&&i>=layer.glass*6;
                 const a=point(m,i),b=point(m,i+6),c=point(m,i+12);
                 if(a.z>=near&&b.z>=near&&c.z>=near){triangle(a,b,c);continue;}
                 if(a.z<near&&b.z<near&&c.z<near) continue;

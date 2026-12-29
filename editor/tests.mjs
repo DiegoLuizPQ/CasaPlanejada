@@ -422,3 +422,4 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
     assert.throws(()=>buildScene({...site,buildings:Array(1000).fill(site.buildings[0])},[item]),RangeError);
     console.log('OK · visita 3D, giros, vãos compartilhados, recuos, lote côncavo, imutabilidade e limite de '+maxTriangles);
 }
+await import('./visita.test.mjs');

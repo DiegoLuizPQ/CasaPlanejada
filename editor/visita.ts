@@ -1,10 +1,14 @@
+import {desktop} from './primeira-pessoa';
+import {world} from './volumes';
 import {buildScene} from './maquete';
 import {graphics,software,basis,lens,type Camera,type View} from './projecao';
 import type {Land,Item} from './lot-map';
 
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:AbortSignal){
-    const scene=buildScene(land,items);
+    const pc=matchMedia('(pointer: fine)').matches||navigator.maxTouchPoints===0;
+    const geometry=pc?world():undefined;
+    const scene=buildScene(land,items,geometry);
     const find=<T extends HTMLElement=HTMLButtonElement>(name:string)=>dialog.querySelector<T>('#tour-'+name)!;
     const on={signal};
     const place=find<HTMLSelectElement>('place'),room=find<HTMLSelectElement>('room');
@@ -19,6 +23,7 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
     const moving=()=>keys.size>0||fingers.size>0;
     const clear=()=>{keys.clear();fingers.clear();};
     const request=()=>{if(!frame&&!signal.aborted) frame=requestAnimationFrame(draw);};
+    const fps=geometry?desktop(dialog,scene,geometry,signal,()=>canvas,request,clear):undefined;
     const cleanup=()=>{
         clear();cancelAnimationFrame(frame);
         observer.disconnect();view?.dispose();panel.replaceChildren();
@@ -38,12 +43,13 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
             const attached=canvas;
             canvas.addEventListener('webglcontextlost',event=>{
                 if(canvas!==attached) return;
-                event.preventDefault();view?.dispose();clear();attach(true);request();
+                event.preventDefault();fps?.pause();view?.dispose();clear();attach(true);request();
             },on);
         }else view=software(canvas,scene);
         light=cpu;
         find('status').textContent=[scene.draft?'Planta sugerida':'',light?'Modo leve':''].filter(Boolean).join(' · ');
         canvas.addEventListener('pointerdown',e=>{
+            if(fps?.active) return;
             if(e.button!==0 && e.button!==2) return;
             canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
             fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -75,6 +81,7 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
         canvas.addEventListener('contextmenu',e=>e.preventDefault(),on);
         canvas.addEventListener('wheel',e=>{
             e.preventDefault();
+            if(fps?.active) return;
             if(inside) move(0,e.deltaY<0?.32:-.32);
             else changeZoom(e.deltaY<0?1.14:1/1.14);
             request();
@@ -112,7 +119,7 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
         const dt=Math.min(.055,(time-last)/1000);
         last=time;
         const w=panel.clientWidth,h=panel.clientHeight;
-        if(!inside){
+        if(!inside&&!fps?.active){
             cam.distance=fitDistance(w/h)/zoom;
         }
         if(keys.size){
@@ -122,14 +129,15 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
             else turn(side*dt*200,ahead*dt*180);
             request();
         }
-        const active=moving();
+        const layer=fps?.active?fps.draw(dt):undefined;
+        const active=fps?.active?fps.moving:moving();
         const pixels=light?(active?155000:680000):(active?900000:2100000);
         const ratio=Math.min(devicePixelRatio,light?1:1.75,Math.sqrt(pixels/(w*h)))*(slow&&active?.72:1);
         const width=Math.max(1,Math.round(w*ratio)),height=Math.max(1,Math.round(h*ratio));
         if(canvas.width!==width || canvas.height!==height){canvas.width=width;canvas.height=height;}
         const start=performance.now();
-        try{view.draw(cam,covered);}catch{
-            if(!light){view.dispose();clear();attach(true);request();}
+        try{if(fps?.active) view.draw(fps.cam,fps.roof,layer);else view.draw(cam,covered);}catch{
+            if(!light){fps?.pause();view.dispose();clear();attach(true);request();}
             else {find('status').textContent='Falha ao desenhar. Volte à planta 2D.';clear();}
         }
         if(active && performance.now()-start>32) slow=true;
@@ -166,6 +174,7 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
     place.addEventListener('change',choose,on);
     room.addEventListener('change',reset,on);
     mode.addEventListener('click',()=>{
+        if(fps){fps.enter(place.selectedIndex-1);return;}
         if(focus===scene.all){place.selectedIndex=1;choose();}
         inside=!inside;covered=inside;update();
     },on);
@@ -179,7 +188,7 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
     const arrows:Record<string,string>={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'};
     const key=(e:KeyboardEvent)=>arrows[e.key.toLowerCase()]??e.key.toLowerCase();
     dialog.addEventListener('keydown',e=>{
-        if(e.altKey||e.ctrlKey||e.metaKey||e.target instanceof HTMLSelectElement) return;
+        if(fps?.active||e.altKey||e.ctrlKey||e.metaKey||e.target instanceof HTMLSelectElement) return;
         if(!/^[wasd]$/.test(key(e))) return;
         e.preventDefault();keys.add(key(e));request();
     },on);

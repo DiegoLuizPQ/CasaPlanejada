@@ -891,3 +891,38 @@ html:has(#tour[open]) {overflow:hidden}
     #tour-tools button {flex:none}
     #tour select {flex:1;width:0}
 }
+
+/* Visita no PC. Os controles de toque continuam no diálogo original. */
+#tour[data-fps] {display:block;padding:0}
+#tour[data-fps] :is(.tour-head,#tour-tools,#tour-bottom) {display:none}
+#tour[data-fps] #tour-view {height:100%}
+#tour[data-fps] canvas:focus {outline:none}
+#tour-game,#tour-shade,.fps-hud {position:absolute;inset:0}
+#tour-game {pointer-events:none;z-index:2}
+.fps-hud {color:white;font-size:.94rem;display:flex;align-items:start;gap:10px;padding:20px}
+.fps-hud span,#tour-target,#tour-controls {background:#102f29eb;padding:10px 16px;border-radius:14px;
+    box-shadow:0 2px 12px #0b231329;line-height:1.35}
+.fps-hud span:empty,#tour-target:empty {display:none}
+#tour-state {font-weight:700}
+#tour-state::before {content:"";display:inline-block;background:#bfdfab;width:9px;height:9px;border-radius:50%;margin-right:10px}
+#tour-game[data-flight] #tour-state::before {background:#82d6ff}
+#tour #tour-pause {margin-left:auto;pointer-events:auto;min-height:40px}
+#tour-aim,#tour-target,#tour-controls {position:absolute;left:50%;transform:translate(-50%,-50%)}
+#tour-aim {top:50%;border:2px solid white;box-shadow:0 0 0 1px #0c302ac9,0 1px 5px #0006;
+    border-radius:50%;width:9px;height:9px;background:#134436}
+#tour-aim[data-hit] {width:15px;height:15px;background:#f7b24f}
+#tour-target {top:calc(50% + 52px);font-weight:650;text-align:center;width:max-content;max-width:92%}
+#tour-controls {bottom:18px;transform:translateX(-50%);text-align:center;width:max-content;max-width:95%;font-size:.88rem}
+#tour-shade {background:#102e2870;pointer-events:auto;display:grid;overflow:auto;padding:16px}
+#tour-shade section {width:min(100%,390px);margin:auto;padding:26px;background:var(--paper);color:var(--green);
+    border-radius:22px;box-shadow:0 16px 55px #081e1b50;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#tour-shade h2 {margin:0 0 4px;font:650 1.85rem/1.1 Fraunces,Georgia,serif}
+#tour-shade small {color:var(--clay);font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+#tour-shade label {display:grid;gap:5px;font-size:.92rem;font-weight:650}
+#tour #tour-shade select {width:100%;max-width:100%}
+#tour-shade label.fps-check {display:flex;align-items:center;gap:10px;cursor:pointer}
+#tour-shade input {width:19px;height:19px;accent-color:var(--green);margin:0}
+#tour-explain {font-size:.9rem;line-height:1.4;margin:-5px 0 0;color:var(--muted)}
+#tour #tour-resume {margin-top:6px;background:var(--green);color:white;border-color:var(--green)}
+#tour #tour-exit {color:var(--clay)}
+#tour-shade button:hover {filter:brightness(.94)}
