@@ -109,6 +109,7 @@ $features = [
 <link rel="stylesheet" href="<?= asset('site.css') ?>">
 <?php if (!$logged || $current): ?><script defer src="<?= asset('editor.js') ?>"></script><?php endif ?>
 <script defer src="<?= asset('site.js') ?>"></script>
+<?php if ($logged) { require ROOT.'/app/Menu.php'; MenuQuati::assets(); } ?>
 </head>
 <body id="inicio"<?php if ($logged): ?> class="workspace" data-remaining="<?= max(0, $account['idle'] - time()) ?>"<?php endif ?>>
 <header><div class="wrap bar">
@@ -120,25 +121,7 @@ $features = [
     <a href="#duvidas">Dúvidas</a>
 </nav>
 <?php else: ?>
-<details class="account-menu" data-account-menu>
-    <summary aria-label="Menu da conta" aria-controls="account-menu-options">
-        <span class="account-avatar" aria-hidden="true"><?php icon('user') ?></span>
-    </summary>
-    <section id="account-menu-options" class="account-menu-options" aria-label="Conta Goootech">
-        <div class="account-menu-profile">
-            <div class="account-avatar menu-avatar" aria-hidden="true"><?php icon('user') ?></div>
-            <div class="account-menu-identity">
-                <strong><?= escape($account['name'] ?: 'Sua conta') ?></strong>
-                <span class="account-menu-email"><?= escape($account['email']) ?></span>
-            </div>
-        </div>
-        <a href="https://quati.goootech.net/conta?secao=perfil"><?php icon('user') ?> Dados pessoais</a>
-        <form action="/sair.php" method="post">
-            <input type="hidden" name="csrf" value="<?= escape($csrf) ?>">
-            <button type="submit"><?php icon('exit') ?> Sair</button>
-        </form>
-    </section>
-</details>
+<?php MenuQuati::render(ROOT.'/var', $account, $csrf); ?>
 <?php endif ?>
 <?php if (!$logged): ?>
 <a class="button small" href="/entrar.php"><?php icon('user') ?> Entrar</a>

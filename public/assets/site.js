@@ -78,34 +78,9 @@ if (page.hasAttribute('data-login')) {
     setInterval(() => verify(), 60000);
 }
 
-// Goootech · Menu de Conta v1. O <details> funciona também sem JavaScript.
-const accountMenu = document.querySelector('[data-account-menu]');
-if (accountMenu) {
-  const trigger = accountMenu.querySelector('summary');
-  const sync = () => trigger.setAttribute('aria-expanded', String(accountMenu.open));
-  const close = (restoreFocus = false) => {
-    accountMenu.open = false;
-    sync();
-    if (restoreFocus) trigger.focus();
-  };
-  sync();
-  accountMenu.addEventListener('toggle', () => {
-    sync();
-    if (accountMenu.open) setMenu(false);
-  });
-  document.addEventListener('pointerdown', event => {
-    if (accountMenu.open && !accountMenu.contains(event.target)) close();
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && accountMenu.open) {
-      event.preventDefault();
-      close(true);
-    }
-  });
-  document.addEventListener('focusin', event => {
-    if (accountMenu.open && !accountMenu.contains(event.target)) close();
-  });
-}
+document.querySelector('[data-account-menu]')?.addEventListener('toggle', event => {
+  if (event.target.open) setMenu(false);
+});
 
 function lockView() {
     window.Casa2D?.lock();

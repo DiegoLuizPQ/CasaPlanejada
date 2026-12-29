@@ -111,6 +111,11 @@ try {
     const origin = base.replace('http:','https:');
     php('bin/configurar.php',origin);
     installFixture(dir,'--install');
+    const hash = php('-r', "require 'app/Menu.php'; echo MenuQuati::HTML;");
+    const menuPath = process.env.QUATI_MENU || repo+'var/menu-'+hash+'.html';
+    const html = readFileSync(menuPath);
+    assert.equal(createHash('sha256').update(html).digest('hex'), hash);
+    write('var/menu-'+hash+'.html',html);
     const config = JSON.parse(read('var/config.json'));
     write('var/config.json',JSON.stringify({...config,issuer}));
     assert.throws(()=>php('bin/configurar.php',origin));
@@ -173,6 +178,14 @@ try {
     console.log('OK · CSRF, state, nonce, destinatário, emissor, expiração, assinatura, perfil e e-mail');
     const {page,callback} = await login();
     assert.match(page,/data-account-menu/);
+    assert.match(page,/Ana &lt;Lima&gt;/);
+    assert.doesNotMatch(page,/Ana <Lima>/);
+    assert.equal((page.match(/data-account-menu/g)||[]).length,1);
+    write('var/menu-'+hash+'.html','<script>alterado()</script>');
+    const safePage = (await get('/')).text;
+    assert.doesNotMatch(safePage,/alterado\(\)|data-account-menu/);
+    assert.match(safePage,/action="\/sair.php"/);
+    write('var/menu-'+hash+'.html',html);
     assert.ok(page.includes('https://quati.goootech.net/conta?secao=perfil'));
     assert.equal((await get('/foto.php?user=other')).status,400);
     assert.equal((await get('/foto.php')).status,200);
