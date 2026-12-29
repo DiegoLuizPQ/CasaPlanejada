@@ -82,7 +82,9 @@ document.querySelector('[data-account-menu]')?.addEventListener('toggle', event 
   if (event.target.open) setMenu(false);
 });
 
+let stopTour=null;
 function lockView() {
+    stopTour?.();
     window.Casa2D?.lock();
     page.dataset.login='';
     document.body.replaceChildren();
@@ -780,6 +782,10 @@ function initPlanning() {
             };
             if(available) actions.append(action('Inserir construção','M12 5v14M5 12h14',true));
             actions.append(action('Editar terreno','M15 5l4 4M4 20l4.5-1 12-12a2.9 2.9 0 0 0-4-4l-12 12z',false));
+            if(ready) {
+                const tour=button('Ver em 3D','lot-action tour-open',()=>openTour(item));
+                actions.append(tour);
+            }
             details.append(actions);
         }
         else details.append(button('Editar planta','button small board-open',()=>startBoard(item,key)));
@@ -841,6 +847,44 @@ function initPlanning() {
             list.append(li);
         }
         panel.append(list);
+    }
+    async function openTour(land) {
+        const dialog=byId('tour');
+        if (!dialog || dialog.open || !await flush() || dialog.open || !page.dataset.login) return;
+        const controller=new AbortController();
+        const {signal}=controller;
+        const close=()=>{
+            controller.abort();
+            if(dialog.open) dialog.close();
+        };
+        stopTour=close;
+        byId('tour-close').onclick=close;
+        dialog.addEventListener('close',close,{once:true,signal});
+        dialog.addEventListener('cancel',e=>{e.preventDefault();close();},{signal});
+        window.addEventListener('pagehide',close,{signal});
+        signal.addEventListener('abort',()=>{
+            stopTour=null;
+            byId('tour-close').onclick=null;
+            byId('tour-hint').textContent='';
+            byId('tour-view').replaceChildren();
+        },{once:true});
+        const tools=byId('tour-tools'),bottom=byId('tour-bottom');
+        tools.hidden=bottom.hidden=true;
+        const message=element('p','tour-message','Preparando a visita…');
+        byId('tour-view').replaceChildren(message);
+        dialog.showModal();
+        try {
+            const {visit}=await import(dialog.dataset.module);
+            if(signal.aborted || !page.dataset.login) return;
+            tools.hidden=bottom.hidden=false;
+            visit(dialog,land,siteItems(),signal);
+        } catch (err) {
+            if(signal.aborted) return;
+            tools.hidden=bottom.hidden=true;
+            message.textContent=err instanceof RangeError ? err.message :
+                'Não foi possível abrir o 3D. Volte ao terreno e recarregue a página.';
+            byId('tour-view').replaceChildren(message);
+        }
     }
     async function openSite(land,addNow=false) {
         if(!window.Casa2D?.terrain) return failure('Editor indisponível. Recarregue a página.');

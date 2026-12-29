@@ -142,6 +142,37 @@ $areas = [
     <div id="drawing-content"></div>
 </dialog>
 
+<?php if ($section === 'land'): ?>
+<dialog id="tour" aria-labelledby="tour-title" data-module="<?= escape(asset('visita.js')) ?>">
+    <div class="tour-head">
+        <button id="tour-close" type="button" aria-label="Fechar visita e voltar ao terreno">← Voltar</button>
+        <strong id="tour-title">Visita 3D</strong>
+        <span id="tour-status" role="status"></span>
+    </div>
+    <div id="tour-tools">
+        <select id="tour-place" aria-label="Terreno ou construção"></select>
+        <select id="tour-room" aria-label="Ir para o ambiente" hidden></select>
+        <button type="button" id="tour-roof" aria-pressed="false">Ver laje</button>
+        <button type="button" id="tour-mode">Entrar</button>
+    </div>
+    <div id="tour-view"></div>
+    <div id="tour-bottom">
+        <p id="tour-hint"></p>
+        <div id="tour-zoom">
+            <button type="button" id="tour-less" aria-label="Afastar">−</button>
+            <button type="button" id="tour-more" aria-label="Aproximar">+</button>
+        </div>
+        <div id="tour-walk" hidden>
+            <button type="button" data-step="a" aria-label="Andar à esquerda">←</button>
+            <button type="button" data-step="w" aria-label="Avançar">↑</button>
+            <button type="button" data-step="s" aria-label="Recuar">↓</button>
+            <button type="button" data-step="d" aria-label="Andar à direita">→</button>
+        </div>
+        <button type="button" id="tour-fit">Ajustar</button>
+    </div>
+</dialog>
+<?php endif ?>
+
 <dialog id="lot-editor" aria-labelledby="lot-title">
     <header>
         <button id="lot-close" aria-label="Fechar">×</button>

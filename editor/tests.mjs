@@ -379,3 +379,46 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
     assert.deepEqual(suggest(rect(5000,5000,null),[],a),[]);
     console.log('OK · lote côncavo, divisas, contato, giro, vizinhos, simulação e coordenadas antigas');
 }
+
+{
+    const {outputFiles:[code]}=await build({entryPoints:['maquete.ts'],write:false,bundle:true,format:'esm'});
+    const {walls,openingHeight,buildScene,strips,maxTriangles}=await import('data:text/javascript;base64,'+Buffer.from(code.contents).toString('base64'));
+    const sizes=(w,h)=>({width:{value:w},depth:{value:h}});
+    const site={name:'Lote',measures:{...sizes(18000,28000),setbacks:{left:1500,back:1000}},
+        buildings:[{id:'casa',x:0,y:0,turn:true}]};
+    const outline={x:0,y:0,w:6450,h:4300};
+    const part={id:'a',name:'Sala',x:150,y:150,w:3000,h:4000,index:0};
+    const door={id:'a',side:'e',kind:'door',offset:350,width:900};
+    const item={id:'casa',name:'Casa',wall:150,measures:sizes(6450,4300),floor:{saved:true},
+        plan:[part,{...part,id:'b',x:3300,index:1}],openings:[door]};
+    const copy=structuredClone({site,item});
+    const scene=buildScene(site,[item]);
+    assert.deepEqual({site,item},copy);
+    assert.equal(scene.homes.length,1);
+    assert.equal(scene.homes[0].stops.length,2);
+    assert.equal(scene.homes[0].x,3.65);
+    assert.equal(scene.homes[0].z,4.225);
+    assert.ok(scene.body.every(Number.isFinite)&&scene.roof.length>0);
+    const shared=walls(item,outline).filter(r=>r.vertical&&r.axis===3225);
+    assert.equal(shared.length,1);
+    assert.equal(shared[0].spans.length,2);
+    assert.deepEqual(shared[0].cuts,[{a:500,b:1400,low:0,high:2100,kind:'door'}]);
+    const pair={...item,openings:[door,{...door,id:'b',side:'w'}]};
+    assert.deepEqual(buildScene(site,[pair]).body,scene.body);
+    const rotated=walls({...item,plan:[{...part,turn:true}]},outline).find(r=>r.cuts.length);
+    assert.equal(rotated.vertical,false);
+    assert.equal(rotated.cuts[0].a,1900);
+    const gate={...door,id:'frame',side:'s',kind:'gateSection',width:2800};
+    const garage={...item,plan:[],openings:[gate]};
+    assert.equal(walls(garage,outline).find(r=>r.cuts.length).cuts[0].high,2300);
+    assert.deepEqual(openingHeight('tiltWindow'),[1600,2100]);
+    assert.deepEqual(openingHeight('window'),[1100,2100]);
+    assert.deepEqual(openingHeight('hatch'),[1000,2000]);
+    const boundary=[[0,0],[18000,0],[18000,10000],[10000,10000],[10000,28000],[0,28000]];
+    assert.equal(strips(boundary).reduce((sum,[x,r,a,b,c,d])=>sum+(r-x)*(c+d-a-b)/2,0),360000000);
+    const irregular=buildScene({...site,boundary,buildings:[{id:item.id,x:0,y:0,angle:37}]},[item]);
+    assert.ok(Math.abs(Math.min(...irregular.homes[0].corners.map(p=>p[0])))<1e-8);
+    assert.equal(buildScene({...site,buildings:[]},[item]).homes.length,0);
+    assert.throws(()=>buildScene({...site,buildings:Array(1000).fill(site.buildings[0])},[item]),RangeError);
+    console.log('OK · visita 3D, giros, vãos compartilhados, recuos, lote côncavo, imutabilidade e limite de '+maxTriangles);
+}

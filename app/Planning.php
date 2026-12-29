@@ -268,7 +268,7 @@ final class Planning
             if ($place) $part+=['x'=>$place['x'],'y'=>$place['y'],'turn'=>$place['turn']];
             $parts[]=$part;
         }
-        if ($parts) $item['floor']=['parts'=>$parts,'saved'=>$layout!==null,'wall'=>$layout['wall']??0,
+        if ($parts || !empty($layout['openings'])) $item['floor']=['parts'=>$parts,'saved'=>$layout!==null,'wall'=>$layout['wall']??0,
             'openings'=>$layout['openings']??[]];
         return $item;
     }

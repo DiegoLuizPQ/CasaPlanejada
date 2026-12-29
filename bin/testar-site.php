@@ -48,7 +48,7 @@ function assetPath(string $file): string
 function checkAssets(): bool
 {
     $ok = true;
-    foreach (['site.css', 'site.js', 'editor.js'] as $file) {
+    foreach (['site.css', 'site.js', 'editor.js', 'visita.js'] as $file) {
         $local = file_get_contents(dirname(__DIR__).'/public/assets/'.$file);
         if ($local === false || $local === '') throw new RuntimeException('Arquivo local ausente.');
         $path = assetPath($file);

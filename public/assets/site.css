@@ -836,3 +836,58 @@ html:has(#floor-editor[open],#lot-editor[open]) {overflow:hidden}
 .watercolor{display:block;width:96%;height:auto;mix-blend-mode:multiply}
 @media(max-width:1000px){.sample-head{justify-content:center}.sample-head strong{font-size:.9rem}}
 @media(max-width:760px){.sample{margin:28px auto 0;max-width:510px}.drawing svg{height:auto;aspect-ratio:1}.watercolor{max-width:330px;margin:auto}.sample p{font-size:.78rem}.hero:has(.showcase) h1{font-size:clamp(2.6rem,12vw,4.3rem)}}
+
+/* Visita 3D. A barra de controles nunca cobre a maquete. */
+.lot-actions .tour-open {background:var(--green);color:white;border-color:var(--green)}
+.lot-actions .tour-open:hover {background:#0d372c}
+html:has(#tour[open]) {overflow:hidden}
+#tour {
+    position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;
+    margin:0;border-radius:0;overflow:hidden;background:var(--paper);padding:0;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#tour[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+#tour [hidden] {display:none!important}
+.tour-head,#tour-tools,#tour-bottom,#tour-zoom,#tour-walk {display:flex;align-items:center;gap:8px;min-width:0}
+.tour-head,#tour-tools,#tour-bottom {padding:9px clamp(8px,2vw,28px)}
+.tour-head {background:var(--green);color:white;grid-row:1}
+#tour-title {font:650 1.18rem/1.1 Fraunces,Georgia,serif}
+#tour-status {margin-left:auto;font-size:.82rem;text-align:right;line-height:1.15}
+#tour :is(button,select) {min-width:0;min-height:44px;border:1px solid #bccbc0;background:white;
+    border-radius:12px;font:650 .94rem/1.2 DM,Arial,sans-serif;color:var(--green);padding:8px 14px}
+#tour #tour-close {background:transparent;color:white;border-color:#ffffff70}
+#tour #tour-close:focus-visible {outline-color:white}
+#tour-tools {grid-row:2;border-bottom:1px solid var(--border)}
+#tour select {font-size:16px;width:min(25vw,300px);text-overflow:ellipsis}
+#tour #tour-mode {background:var(--clay);color:white;border-color:var(--clay)}
+#tour #tour-roof[aria-pressed=true] {background:var(--sage)}
+#tour #tour-mode:disabled {opacity:.5;cursor:default}
+#tour-view {position:relative;grid-row:3;min-height:0;overflow:hidden;background:linear-gradient(#d5e6e5,#f7f4e7 65%,#e8e4d5)}
+#tour-view canvas {position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#tour-view canvas:active {cursor:grabbing}
+#tour-view canvas:focus-visible {outline-offset:-4px}
+.tour-message {padding:24px;text-align:center}
+#tour-bottom {grid-row:4;border-top:1px solid var(--border);justify-content:center}
+#tour-hint {margin-right:auto;color:var(--muted);font-size:.91rem;line-height:1.35}
+#tour :is(#tour-zoom,#tour-walk) button {width:46px;padding:0;font-size:1.3rem;touch-action:none;user-select:none}
+#tour button:enabled:active {box-shadow:inset 0 0 0 3px #b3cebe}
+@media(max-width:680px){
+    .lot-actions:has(.tour-open) {grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row}
+    .lot-actions .tour-open:nth-child(3) {grid-column:1/-1}
+    #tour :is(button,select) {padding:6px 8px}
+    #tour-tools {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    #tour select {width:100%}
+    #tour-place:has(+ [hidden]) {grid-column:1/-1}
+    #tour-bottom {flex-wrap:wrap;gap:6px}
+    #tour-hint {width:100%;text-align:center;font-size:.8rem}
+    #tour-walk {gap:4px}
+    #tour-title {font-size:1rem}
+    #tour-status {max-width:32%}
+}
+@media(max-height:500px){
+    .tour-head,#tour-tools,#tour-bottom {padding-block:4px}
+    #tour-hint {display:none}
+    #tour-tools {display:flex}
+    #tour-tools button {flex:none}
+    #tour select {flex:1;width:0}
+}
