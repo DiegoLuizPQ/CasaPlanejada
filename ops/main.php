@@ -1,5 +1,5 @@
 <?php http_response_code(404); exit; __halt_compiler();
-# CasaPlanejada 1.9.1 | Ativar a main já aprovada e encerrar branches.
+# CasaPlanejada 1.9.1 | Concluir o ciclo do README aprovado.
 # Padrão Muse: um comando SSH sem upload, com continuações curtas. O lançador busca o commit imutável, confere
 # o SHA-256 deste arquivo inteiro e executa o Bash da linha 2 em systemd-run
 # como goootech. Não executar via PHP. Verificar o journal e o retorno.
@@ -9,9 +9,9 @@ export HOME=/home/goootech LC_ALL=C GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS
 export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
 root=$HOME/web/casaplanejada.goootech.net/private/casaplanejada
 domain=casaplanejada.goootech.net
-base=fe0b9d2b7e1753f1fa1d979933a59cb9304e7c6d
-approved=27a14d17178ba7531b05532a9260b21d95f9d4dc
-feature=feature/menu-quati-compartilhado
+base=1646fa8429b480f7644162495d217ad3a6ee750f
+approved=30d1a557a30b55e5d7efe10b4574613853f1370e
+feature=docs/readme-portfolio
 target=$1
 main=refs/heads/main
 tracking=refs/remotes/origin/main
@@ -84,13 +84,16 @@ initial=$(git branch --show-current)
 echo "HEAD_INICIAL=$old | BRANCH_INICIAL=${initial:-detached}"
 case "$initial" in main|"$feature"|"") ;; *) fail "Branch inesperada" ;; esac
 [[ $old == "$approved" || $old == "$target" ]] || fail "HEAD fora da publicacao aprovada"
-dir=$(mktemp -d "$HOME/.muse-casa-191.XXXXXXXX")
+dir=$(mktemp -d "$HOME/.muse-c-docs-main.XXXXXXXX")
 echo "INVENTARIO=$dir"
-trap 'rm -f -- "$dir/body" "$dir/h" "$dir/answer" "$dir/headers"' EXIT
+trap 'rm -f -- "$dir/response" "$dir/body" "$dir/h" "$dir/answer" "$dir/headers"' EXIT
 [[ $(git rev-list --parents -1 "$target") == "$target $approved" ]] || fail "Pai da main"
 [[ $(git rev-list --parents -1 "$approved") == "$approved $base" ]] || fail "Base publicada"
-[[ $(git diff --no-renames --name-status "$approved" "$target") == $'A\tops/main.php' ]] || fail "Mudanca fora do script"
+[[ $(git diff --no-renames --name-status "$approved" "$target") == $'M\tops/main.php' ]] || fail "Mudanca fora do script"
 git diff --check "$approved" "$target"
+[[ $(git ls-tree "$target" ops/main.php) == "100644 blob "* ]] || fail "Modo do script"
+git merge-base --is-ancestor "$approved" "$target" || fail "README fora da main"
+echo "README INTEGRADO | $approved"
 [[ $(git symbolic-ref -q "$main" || :) == "" ]] || fail "Main simbolica"
 heads(){ git for-each-ref --format='%(objectname) %(refname) %(symref)' refs/heads/; }
 remote(){ git ls-remote --heads origin | sort -k2; }
@@ -133,6 +136,12 @@ git fetch --no-auto-maintenance --no-tags --no-prune --no-recurse-submodules ori
 [[ $(git rev-parse "$tracking") == "$target" ]] || fail "Fetch divergente"
 site=$HOME/web/$domain/public_html
 verify_runtime(){
+    sha256sum -c - <<'HASHES'
+2856a14bf0aa1dbb62ef9c461c1fd4bb9ad7cb6eb9b8189ca476beed2cb5d857  README.md
+7d4c7e52b4d12ed407a1836c9dea24f42950f9898ed09bf47db33d3d9ca1ffdd  ops/readme.php
+80917da5be3eb91167ca1c45db3562555b6b05d55d354f54b4b6ab82f5d19bc2  docs/terreno.png
+6ea567ffc319fba5ced29ed4a9617d8d8ec2c14a7ddc82f072e1f5659552e11e  docs/planta-2d.png
+HASHES
     [[ $(realpath "$site") == "$site" && $(realpath "$site/assets") == "$site/assets" ]] || fail "Raiz Hestia"
     [[ -f var/mariadb.ready && $(cat VERSION.txt) == 1.9.1 ]] || fail "MariaDB ou versao"
     echo "28cf4921fb93e398f4124fa2e98f10a914df25753dfb25e43aeec220e9ac035a  ops/publicar.php" | sha256sum -c -
@@ -185,7 +194,7 @@ if [[ $initial == main ]]; then
 else
     if [[ -n $prior ]]; then
         git merge-base --is-ancestor "$prior" "$target" || fail "Historico divergente"
-        git update-ref --no-deref -m 'CasaPlanejada 1.9.1 main' "$main" "$target" "$prior"
+        git update-ref --no-deref -m 'CasaPlanejada README main' "$main" "$target" "$prior"
     else
         git branch main "$target"
     fi
@@ -207,9 +216,11 @@ grep -v ' refs/heads/main ' "$dir/ativos" > "$dir/outros" || [[ $? == 1 ]]
 grep -v ' refs/heads/main ' "$dir/locais" > "$dir/esperados" || [[ $? == 1 ]]
 cmp "$dir/outros" "$dir/esperados" || fail "Branches locais mudaram"
 check
+git merge-base --is-ancestor "$approved" refs/heads/main || fail "Branch nao integrada"
+[[ $(git ls-remote --exit-code origin "$main") == "$only" ]] || fail "Main remota mudou"
 if ((delete_remote)); then
     ref=refs/heads/$feature
-    git push --atomic --no-follow-tags "--force-with-lease=$ref:$approved" origin ":$ref" || fail "Limpeza remota recusada"
+    git -c remote.origin.mirror=false push --atomic --no-follow-tags "--force-with-lease=$ref:$approved" origin ":$ref" || fail "Limpeza remota recusada"
     echo "REMOVIDA NO GITHUB | $feature | $approved"
 fi
 echo "GITHUB DEPOIS"
