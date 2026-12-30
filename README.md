@@ -14,7 +14,7 @@
 
 O **CasaPlanejada** ajuda a testar uma ideia de casa antes da obra. Distribua as construções no terreno, desenhe os ambientes e confira em primeira pessoa se o caminho da garagem até a cozinha funciona com as portas que você escolheu.
 
-Na [demonstração pública](https://casaplanejada.goootech.net/), alterne entre **Terreno** e **Planta 2D** sem criar uma conta. O exemplo mostra uma casa de 100 m² e três anexos em um lote de 288 m². As faixas em bege representam os recuos.
+Na [demonstração pública](https://casaplanejada.goootech.net/), alterne entre **Terreno** e **Planta 2D** ou clique em **Testar em 3D** sem criar uma conta. O exemplo mostra uma casa de 100 m² e três anexos em um lote de 288 m². As faixas em bege representam os recuos.
 
 <p align="center">
   <img src="docs/terreno.png" width="49%" alt="Terreno de 18 por 16 metros com casa, garagem, academia e área de lazer entre os recuos">
@@ -23,7 +23,9 @@ Na [demonstração pública](https://casaplanejada.goootech.net/), alterne entre
 
 ## Visita 3D
 
-Depois de entrar com o Quati, abra **Terreno → Ver em 3D**. A maquete usa a planta do projeto. Para testar outra distribuição, edite a planta em 2D, salve e abra a visita novamente.
+Para experimentar, abra a [casa de exemplo](https://casaplanejada.goootech.net/#visita-3d), clique em **Visitar casa em 3D** e depois em **Entrar** para começar na sala. A demonstração usa apenas dados fictícios e recomeça ao fechar.
+
+Para visitar seu próprio projeto, entre com o Quati e abra **Terreno → Ver em 3D**. A maquete usa a planta do projeto. Para testar outra distribuição, edite a planta em 2D, salve e abra a visita novamente.
 
 <p align="center">
   <img src="public/assets/maquete-3d.webp" width="46%" alt="Maquete de exemplo sem laje, com casa, área de lazer, academia e garagem">
@@ -94,7 +96,7 @@ Na raiz do repositório, use PHP 8.3 ou superior. Os recursos da interface já e
 php -S 127.0.0.1:8080 -t public
 ```
 
-Abra [127.0.0.1:8080](http://127.0.0.1:8080/) e alterne entre as duas vistas do exemplo. A demonstração funciona sem banco de dados e sem conta. A área autenticada depende de HTTPS, cliente registrado no Quati, MariaDB, serviço de chaves e configuração privada da aplicação.
+Abra [127.0.0.1:8080](http://127.0.0.1:8080/) e experimente Terreno, Planta 2D e **Testar em 3D**. A demonstração funciona sem banco de dados e sem conta. A área autenticada depende de HTTPS, cliente registrado no Quati, MariaDB, serviço de chaves e configuração privada da aplicação.
 
 ### Testar e compilar o editor
 
@@ -107,9 +109,9 @@ npm test
 npm run build
 ```
 
-O build verifica os tipos e gera [editor.js](public/assets/editor.js) e [visita.js](public/assets/visita.js) com esbuild. A página pública usa imagens locais para ilustrar o 3D. O módulo da visita só é carregado ao abrir a maquete do projeto.
+O build verifica os tipos e gera [editor.js](public/assets/editor.js) e [visita.js](public/assets/visita.js) com esbuild. O módulo da visita é carregado sob demanda, tanto na demonstração quanto na área autenticada.
 
-Com Playwright e Chromium disponíveis, execute `node tests/visita-pc.cjs` na raiz para testar a navegação com projetos fictícios. Defina `CHROMIUM` se precisar indicar o caminho do executável.
+Com Playwright e Chromium disponíveis, execute `node tests/visita-publica.cjs` e `node tests/visita-pc.cjs` na raiz para testar a navegação com projetos fictícios. Defina `CHROMIUM` se precisar indicar o caminho do executável.
 
 <details>
 <summary><strong>Testes de integração com MariaDB e identidade simulada</strong></summary>

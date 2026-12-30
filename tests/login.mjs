@@ -232,7 +232,10 @@ try {
     const note={id,csrf,action:'note',section:'house',revision:'1',note:'Casa <privada> 🏡'};
     assert.equal((await get(target,note)).next,target);
     assert.match((await get(target)).text,/Casa &lt;privada&gt; 🏡/);
-    assert.doesNotMatch((await get('/?projeto='+id+'&area=land')).text,/privada/);
+    const landPage=(await get('/?projeto='+id+'&area=land')).text;
+    assert.doesNotMatch(landPage,/privada|data-demo-tour|data-example/);
+    assert.equal((landPage.match(/<dialog id="tour"/g)??[]).length,1);
+    assert.doesNotMatch(inside,/data-demo-tour|data-example|<dialog id="tour"/);
     assert.equal((await get(target,{...note,csrf:'bad'})).status,403);
     await get(target,{...note,note:'invasão'});
     toast((await get(target)).text,'warning','já foi excluído');

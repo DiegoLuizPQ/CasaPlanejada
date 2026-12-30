@@ -150,7 +150,7 @@ $features = [
     <div class="kicker">Planejamento gratuito</div>
     <h1>Da planta 2D<br><em>à visita 3D.<svg aria-hidden="true" viewBox="0 0 380 18" preserveAspectRatio="none"><path d="M2 15Q148 -5 377 8Q378 9 374 10Q183 3 4 17Z"/></svg></em></h1>
     <p>Desenhe sua casa, encaixe a garagem no terreno e explore a maquete. No computador, caminhe pelos cômodos e abra as portas como se estivesse lá.</p>
-    <div class="actions"><a class="button" href="/entrar.php">Entrar com Quati <?php icon('arrow') ?></a><a href="#planejamento">Como funciona <?php icon('down') ?></a></div>
+    <div class="actions"><a class="button" href="/entrar.php">Entrar com Quati <?php icon('arrow') ?></a><button type="button" data-demo-tour aria-haspopup="dialog" aria-controls="tour" hidden><?php icon('cube') ?> Testar em 3D</button></div>
     <div class="hint"><?php icon('lock') ?> Cada projeto tem sua própria chave de criptografia.</div>
 </div>
 <div class="showcase" data-example>
@@ -173,17 +173,21 @@ $features = [
 </div></section>
 <section class="wrap tour-preview" id="visita-3d" aria-labelledby="tour-title-public">
 <div class="kicker">Visita 3D</div>
-<h2 id="tour-title-public">Como é ir da sala até a cozinha?</h2>
+<div class="demo-invite">
+    <div><h2 id="tour-title-public">Como é ir da sala até a cozinha?</h2>
+    <p>Experimente uma casa fictícia de 100 m², sem login. A visita recomeça do zero a cada abertura.</p></div>
+    <button type="button" class="button" data-demo-tour aria-haspopup="dialog" aria-controls="tour" hidden><?php icon('cube') ?> Visitar casa em 3D</button>
+</div>
 <div class="tour-views">
     <figure>
         <img src="<?= asset('maquete-3d.webp') ?>" width="1280" height="1029" alt="Maquete sem laje com cômodos, portas e janelas à direita e três anexos à esquerda." loading="lazy">
         <figcaption><h3>Veja o conjunto</h3>
-        <p>Na aba Terreno do seu projeto, escolha <strong>Ver em 3D</strong>. No computador ou no celular, gire a maquete e aproxime a vista para conferir a distância entre as construções.</p></figcaption>
+        <p>Arraste para girar a maquete. Use a roda do mouse ou a pinça no celular para aproximar. Escolha a casa, a academia, a garagem ou a área de lazer na lista.</p></figcaption>
     </figure>
     <figure>
         <img src="<?= asset('primeira-pessoa.webp') ?>" width="1050" height="720" alt="Vista em primeira pessoa com a porta de vidro de correr em destaque e a dica para abrir." loading="lazy">
         <figcaption><h3>Caminhe por dentro no PC</h3>
-        <p>Selecione a construção e clique em <strong>Entrar</strong>. Ande com as setas ou WASD. Chegue perto de uma porta, mire e clique ou pressione <strong>E</strong> para abrir e fechar.</p></figcaption>
+        <p>Clique em <strong>Entrar</strong> para começar na sala. Ande com as setas ou WASD. Chegue perto de uma porta, mire e clique ou pressione <strong>E</strong> para abrir e fechar.</p></figcaption>
     </figure>
 </div>
 </section>
@@ -198,6 +202,7 @@ $features = [
 <details><summary>O desenho já serve para construir?</summary><p>Use a planta para testar ideias e conversar com um arquiteto ou engenheiro. As regras locais e o projeto de obra precisam de revisão profissional.</p></details>
 <details><summary>Quais dados o CasaPlanejada recebe?</summary><p>O Quati confirma sua identidade e compartilha seu identificador, seu e-mail confirmado e, se cadastrados, seu nome e sua foto. Sua senha fica no Quati. Ao sair aqui, você encerra apenas a sessão do CasaPlanejada.</p></details>
 </div></section>
+<?php require ROOT.'/app/tour-view.php' ?>
 <?php endif ?>
 </main>
 <?php renderToasts($toasts) ?>

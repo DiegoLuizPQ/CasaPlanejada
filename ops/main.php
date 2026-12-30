@@ -7,7 +7,8 @@ export HOME=/home/goootech GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
 export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
 repo=CasaPlanejada
 branch=feature/terreno-3d
-parent=4b80316451fc39cda26d7ee0d9b0df4660e4aba1
+parent=ba8384230d9443ca96391ab92771be5b249320f5
+finishes=4b80316451fc39cda26d7ee0d9b0df4660e4aba1
 shared=62b47717cfbd13cb776eaa8d068a31875d208689
 fps=94840c69ba00521abdd2f5392d337a39ceaa6e58
 first=c45fbe2df2825631426fc1f483411d234405f1f5
@@ -53,11 +54,11 @@ old=$(git rev-parse HEAD)
 previous=$(git branch --show-current)
 echo "INÍCIO | $repo | $old | ${previous:-destacado}"
 if [[ $old == "$parent" && -z $previous ]]; then
-    version=1.12.0
-elif [[ $old == "$target" && -z $previous ]]; then
     version=1.12.1
+elif [[ $old == "$target" && -z $previous ]]; then
+    version=1.13.0
 else
-    fail "Esperava a revisão destacada 1.12.0 publicada ou o destino já ativo."
+    fail "Esperava a revisão destacada 1.12.1 publicada ou o destino já ativo."
 fi
 verify_main(){
     [[ $(git rev-parse refs/heads/main) == "$base" ]] || fail "Main local divergente."
@@ -69,23 +70,26 @@ ref=refs/heads/$branch
 git fetch --no-recurse-submodules --no-auto-maintenance --no-tags --no-prune origin "$ref:refs/remotes/origin/$branch"
 [[ $(git rev-parse "refs/remotes/origin/$branch") == "$target" ]] || fail "Destino divergente."
 [[ $(git rev-list --parents -1 "$target") == "$target $parent" &&
-   $(git rev-list --parents -1 "$parent") == "$parent $shared" &&
+   $(git rev-list --parents -1 "$parent") == "$parent $finishes" &&
+   $(git rev-list --parents -1 "$finishes") == "$finishes $shared" &&
    $(git rev-list --parents -1 "$shared") == "$shared $fps" &&
    $(git rev-list --parents -1 "$fps") == "$fps $first" &&
    $(git rev-list --parents -1 "$first") == "$first $fullscreen" &&
    $(git rev-list --parents -1 "$fullscreen") == "$fullscreen $base" ]] || fail "Histórico divergente."
-[[ $(git diff --no-renames --name-status "$parent" "$target") == $'M\tREADME.md\nM\tVERSION.txt\nM\tapp/projects-view.php\nM\tdocs/ambiente-3d.md\nM\tops/main.php\nA\tpublic/assets/maquete-3d.webp\nA\tpublic/assets/primeira-pessoa.webp\nM\tpublic/assets/site.css\nM\tpublic/index.php\nM\tpublic/manifest.php' ]] || fail "Mudança fora do escopo."
+[[ $(git diff --no-renames --name-status "$parent" "$target") == $'M\tREADME.md\nM\tVERSION.txt\nA\tapp/tour-view.php\nM\tapp/workspace-view.php\nM\tdocs/ambiente-3d.md\nM\tops/main.php\nM\tpublic/assets/site.css\nM\tpublic/assets/site.js\nM\tpublic/index.php\nM\ttests/login.mjs\nM\ttests/visita-pc.cjs\nA\ttests/visita-publica.cjs' ]] || fail "Mudança fora do escopo."
 git diff --check "$base" "$target"
-[[ $(git ls-tree "$target" README.md VERSION.txt app/projects-view.php docs/ambiente-3d.md ops/main.php public/assets/maquete-3d.webp public/assets/primeira-pessoa.webp public/assets/site.css public/index.php public/manifest.php | grep -c '^100644 blob ') == 10 ]] || fail "Modo inválido."
-checks='72202d0379b8dbe5a76c0dd13f8dcbbe88392cb5acf01d2be390983f57eb0671  README.md
-d723798f2436b46872ee9a012632d6f5602ab9297be05780a79ba29733f8a532  VERSION.txt
-1dd82563fe69dc0090fd5395c0da88a1efad1a3fafd63ad525b4cf55b2cc35ca  app/projects-view.php
-d4a7ea99cc4c39f1ab4fe38afe6d3b8b805f9a15c486a36ce39431046f89d57c  docs/ambiente-3d.md
-a4647ec02f034e8a190cacf72aaf043055022f7e894b26bb884327c9eb69f393  public/assets/maquete-3d.webp
-349fda7c0bb851e3becc4704e88b3d3bad3529ea337f26df77fdf73382ec5f94  public/assets/primeira-pessoa.webp
-073101dfbe62ba4e40721bcdf4cae3e6a488f9cfe85b3484239f080845e19c19  public/assets/site.css
-1fa0c3fb8683f4f3f6001f865abf92671ed453a76bc45adbc56b877d85289521  public/index.php
-ce83fb7403ae7a00846facf23c456f0ab84215e7dc959a5e01cd432420566089  public/manifest.php'
+[[ $(git ls-tree "$target" README.md VERSION.txt app/tour-view.php app/workspace-view.php docs/ambiente-3d.md ops/main.php public/assets/site.css public/assets/site.js public/index.php tests/login.mjs tests/visita-pc.cjs tests/visita-publica.cjs | grep -c '^100644 blob ') == 12 ]] || fail "Modo inválido."
+checks='fe88ddb8b7067e63901b59031561b2e78976da9c5ecf40416dd7c5b9e0ec8530  README.md
+b4a9545a385e9701482be56a0efee678d467d9c586ec476f2c5986cfaa24e96c  VERSION.txt
+38daadf0c8e24421850ff3740c68ee41025ef610a48bbf1a76e79cc0ba67a098  app/tour-view.php
+dbfdc8dc1c227f94c4d537a72670f70e7fc15ea1c052f1f924408af2ee6d6f9b  app/workspace-view.php
+47cb2e5d0534155c4512ffeb1c1855df2a763ead9992ae437b1adf2f428b165b  docs/ambiente-3d.md
+2a060fc8097d47e473abed8797044b9551d85edbb74c761aade7f5687f80d54e  public/assets/site.css
+8b257f89129df6096576c37da3e95e5c96db5ad53cdd1e45d9c1d0db8ca689ea  public/assets/site.js
+5f7f09d435e5ca5b5e81fa41ac16fc3e1dcabdfbfde7688528e732a6c53b2be2  public/index.php
+66ea9e59c45ae2c709a5c6d4b079bbd455709a22c4322fc3c775a09f15bc118a  tests/login.mjs
+610ebab0a0e3da26670466cbcc498cc5e3a0d096377ae97a0a6ccdde46044065  tests/visita-pc.cjs
+91c9534fc3f4c8b1e09a68487f548ac7c511d138be9e686fd2eb445d70734057  tests/visita-publica.cjs'
 stage=$(mktemp -d "$HOME/.publish-$repo.XXXXXXXX")
 active=0
 finish(){
@@ -150,19 +154,27 @@ web(){
     grep -Fq 'data-example' "$stage/body" || fail "Demonstracao"
     grep -Fq 'Entrar com Quati' "$stage/body" || fail "Entrada"
     if grep -Fq 'data-account-menu' "$stage/body"; then fail "Menu privado no visitante"; fi
-    if [[ $(cat VERSION.txt) == 1.12.1 ]]; then
-        local file
-        grep -Fq 'id="visita-3d"' "$stage/body" || fail "Seção da visita"
-        grep -Fq 'property="og:title"' "$stage/body" || fail "Metadados"
-        for file in maquete-3d.webp primeira-pessoa.webp; do
-            grep -Fq "src=\"/assets/$file?v=1.12.1\"" "$stage/body" || fail "Prévia ausente: $file"
-        done
-        for file in maquete-3d.webp primeira-pessoa.webp; do
-            https "https://$domain/assets/$file?v=1.12.1"
-            cmp -s "$stage/body" "public/assets/$file" || fail "Imagem divergente: $file"
-        done
-        echo "HTTPS OK | página pública, maquete e primeira pessoa"
+    local file v module
+    v=$(cat VERSION.txt)
+    grep -Fq 'id="visita-3d"' "$stage/body" || fail "Seção da visita"
+    grep -Fq 'property="og:title"' "$stage/body" || fail "Metadados"
+    if [[ $v == 1.13.0 ]]; then
+        grep -Fq 'data-login=""' "$stage/body" || fail "Sessão inesperada"
+        if grep -Eq 'data-model=|id="planner"|name="csrf"' "$stage/body"; then fail "Dados privados na página pública"; fi
+        [[ $(grep -Fc 'data-demo-tour' "$stage/body") == 2 ]] || fail "Botões da demonstração"
+        [[ $(grep -Fc '<dialog id="tour"' "$stage/body") == 1 ]] || fail "Diálogo da demonstração"
+        module=$(sha256sum < public/assets/visita.js)
+        grep -Fq "data-module=\"/assets/visita.${module%% *}.js\"" "$stage/body" || fail "Módulo da visita"
+        echo "HTTPS OK | demonstração 3D pública | visitante, botões e módulo"
     fi
+    for file in maquete-3d.webp primeira-pessoa.webp; do
+        grep -Fq "src=\"/assets/$file?v=$v\"" "$stage/body" || fail "Prévia ausente: $file"
+    done
+    for file in maquete-3d.webp primeira-pessoa.webp; do
+        https "https://$domain/assets/$file?v=$v"
+        cmp -s "$stage/body" "public/assets/$file" || fail "Imagem divergente: $file"
+    done
+    echo "HTTPS OK | página pública, maquete e primeira pessoa"
     echo "HTTPS OK | CasaPlanejada $(cat VERSION.txt) | demonstração, login e foto protegida"
     menu html a276fea5125e70e9f6748fdbb5bd23a4275faabf78be229624468e418fef4c66
     menu css c4a796815d2ca871ab6ade13d48b14cc8071dc07789a2a252965c8c46fe33ffa
@@ -175,7 +187,7 @@ verify_runtime "$version"
 web
 git archive "$target" | tar -x -C "$stage"
 (cd "$stage"; sha256sum -c - <<< "$checks")
-for p in public/index.php public/manifest.php app/projects-view.php bin/testar-site.php ops/main.php; do
+for p in public/index.php app/workspace-view.php app/tour-view.php bin/testar-site.php ops/main.php; do
     php8.3 -l "$stage/$p"
 done
 for file in site.css site.js editor.js visita.js maquete-3d.webp primeira-pessoa.webp; do
@@ -198,9 +210,9 @@ verify_main
 activate
 sha256sum -c - <<< "$checks"
 git cat-file blob "$target:ops/main.php" | cmp - ops/main.php
-verify_runtime 1.12.1
+verify_runtime 1.13.0
 web
-echo "HTTPS OK | 1.12.1 | editor 2D e visita 3D"
+echo "HTTPS OK | 1.13.0 | editor 2D e visita 3D"
 clean
 verify_main
 [[ $(git ls-remote --exit-code origin "$ref") == "$target"$'\t'"$ref" ]] || fail "Branch mudou."

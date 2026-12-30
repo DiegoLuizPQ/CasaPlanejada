@@ -58,7 +58,7 @@ Usar as escolhas explícitas, inclusive zero, antes de qualquer sugestão. Para 
 
 ### Renderização local
 
-O [renderizador](../editor/projecao.ts) usa WebGL 2 e oferece um modo leve em Canvas 2D com buffer de profundidade. A resolução se adapta ao movimento. Há um limite de 60 mil triângulos. O módulo da visita é distribuído com a aplicação, sem CDN. A página pública mostra exemplos estáticos sem transferir a cena de nenhum usuário.
+O [renderizador](../editor/projecao.ts) usa WebGL 2 e oferece um modo leve em Canvas 2D com buffer de profundidade. A resolução se adapta ao movimento. Há um limite de 60 mil triângulos. O módulo da visita é distribuído com a aplicação, sem CDN. Na página pública, **Testar em 3D** abre o mesmo diálogo com uma cena fictícia gerada no navegador. O exemplo reutiliza as medidas da demonstração 2D com acabamentos de exemplo, sem ler a implantação de uma conta, enviar alterações ou persistir a visita. Fechar a visita descarta a cena.
 
 | Caminho | Benefícios | Custo e decisão |
 | --- | --- | --- |

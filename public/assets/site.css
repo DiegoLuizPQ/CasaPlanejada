@@ -840,7 +840,17 @@ html:has(#floor-editor[open],#lot-editor[open]) {overflow:hidden}
 /* Exemplos públicos da visita. O módulo 3D só é necessário dentro do projeto. */
 @media(min-width:761px) and (max-width:900px){#nav{gap:16px}#nav a{font-size:.89rem}}
 .tour-preview {padding-block:clamp(44px,6vw,88px);border-bottom:1px solid var(--border)}
-.tour-preview h2 {margin:14px 0 32px;text-wrap:balance}
+.tour-preview h2 {margin:0 0 8px;text-wrap:balance}
+.demo-invite {display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin:14px 0 32px}
+.demo-invite p {max-width:62ch}
+.demo-invite .button {gap:10px}
+[data-demo-tour][hidden] {display:none!important}
+.hero .actions {flex-wrap:wrap;gap:12px}
+.actions [data-demo-tour] {display:inline-flex;gap:8px;align-items:center;justify-content:center;color:var(--green);border:1px solid #87a59b;border-radius:12px;min-height:56px;padding:0 18px;font-weight:650}
+.actions [data-demo-tour]:hover {background:var(--sage);border-color:var(--green)}
+@media(max-width:1130px){.actions [data-demo-tour]{font-size:.94rem;padding:0 12px}}
+@media(max-width:900px){.actions [data-demo-tour]{min-height:50px}}
+@media(max-width:375px){.hero .actions{gap:8px}.actions [data-demo-tour]{font-size:.86rem;padding:0 9px;gap:5px}}
 .tour-views {display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,3vw,48px)}
 .tour-views figure {margin:0;min-width:0}
 .tour-views img {display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:contain;background:#eff3e9;border-radius:20px;border:1px solid var(--border)}
@@ -852,6 +862,10 @@ html:has(#floor-editor[open],#lot-editor[open]) {overflow:hidden}
 .lot-actions .tour-open {background:var(--green);color:white;border-color:var(--green)}
 .lot-actions .tour-open:hover {background:#0d372c}
 html:has(#tour[open]) {overflow:hidden}
+/* Em tela cheia o navegador pode elevar a raiz acima do diálogo. Preservar a rolagem. */
+body:not(.workspace):has(#tour[open]) > :not(main),
+body:not(.workspace):has(#tour[open]) > main > :not(#tour) {visibility:hidden}
+@media(max-width:350px){.hero .actions .button svg{display:none}}
 #tour {
     position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;
     margin:0;border-radius:0;overflow:hidden;background:var(--paper);padding:0;

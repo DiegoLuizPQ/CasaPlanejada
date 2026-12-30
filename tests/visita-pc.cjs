@@ -2,7 +2,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const read=file=>readFileSync(__dirname+'/../'+file,'utf8');
-const dialog=read('app/workspace-view.php').match(/<dialog id="tour"[\s\S]*?<\/dialog>/)[0].replace(/<\?=.*?\?>/,'');
+const dialog=read('app/tour-view.php').match(/<dialog id="tour"[\s\S]*?<\/dialog>/)[0].replace(/<\?=.*?\?>/,'');
 async function check(browser,mode){
     const page=await browser.newPage({viewport:{width:1050,height:720}});
     page.setDefaultTimeout(5000);

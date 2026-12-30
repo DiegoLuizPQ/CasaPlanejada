@@ -204,6 +204,51 @@ function startToast(toast) {
 }
 document.querySelectorAll('.toast').forEach(startToast);
 
+// Compartilha apenas o ciclo de vida do diálogo. A origem da cena é definida pelo chamador.
+async function presentTour(dialog,source) {
+    if (dialog.open) return;
+    const byId=id=>dialog.querySelector('#'+id);
+    const controller=new AbortController();
+    const {signal}=controller;
+    const close=()=>{
+        controller.abort();
+        if(dialog.open) dialog.close();
+    };
+    stopTour=close;
+    byId('tour-close').onclick=close;
+    dialog.addEventListener('close',()=>{if(!dialog.open) close();},{signal});
+    dialog.addEventListener('cancel',e=>{e.preventDefault();close();},{signal});
+    window.addEventListener('pagehide',close,{signal});
+    signal.addEventListener('abort',()=>{
+        stopTour=null;
+        byId('tour-close').onclick=null;
+        byId('tour-hint').textContent='';
+        byId('tour-view').replaceChildren();
+    },{once:true});
+    const tools=byId('tour-tools'),bottom=byId('tour-bottom');
+    tools.hidden=bottom.hidden=true;
+    const message=document.createElement('p');
+    message.className='tour-message';
+    message.setAttribute('role','status');
+    message.textContent='Preparando a visita…';
+    byId('tour-view').replaceChildren(message);
+    dialog.showModal();
+    try {
+        const {visit}=await import(dialog.dataset.module);
+        if(signal.aborted) return;
+        const scene=source();
+        if(!scene) return close();
+        tools.hidden=bottom.hidden=false;
+        visit(dialog,scene.lot,scene.items,signal);
+    } catch (err) {
+        if(signal.aborted) return;
+        tools.hidden=bottom.hidden=true;
+        message.textContent=err instanceof RangeError ? err.message :
+            'Não foi possível abrir o 3D. Volte e recarregue a página para tentar novamente.';
+        byId('tour-view').replaceChildren(message);
+    }
+}
+
 function initPlanning() {
     const byId = id => document.getElementById(id);
     const panel = byId('planner');
@@ -853,40 +898,8 @@ function initPlanning() {
     async function openTour(land) {
         const dialog=byId('tour');
         if (!dialog || dialog.open || !await flush() || dialog.open || !page.dataset.login) return;
-        const controller=new AbortController();
-        const {signal}=controller;
-        const close=()=>{
-            controller.abort();
-            if(dialog.open) dialog.close();
-        };
-        stopTour=close;
-        byId('tour-close').onclick=close;
-        dialog.addEventListener('close',close,{once:true,signal});
-        dialog.addEventListener('cancel',e=>{e.preventDefault();close();},{signal});
-        window.addEventListener('pagehide',close,{signal});
-        signal.addEventListener('abort',()=>{
-            stopTour=null;
-            byId('tour-close').onclick=null;
-            byId('tour-hint').textContent='';
-            byId('tour-view').replaceChildren();
-        },{once:true});
-        const tools=byId('tour-tools'),bottom=byId('tour-bottom');
-        tools.hidden=bottom.hidden=true;
-        const message=element('p','tour-message','Preparando a visita…');
-        byId('tour-view').replaceChildren(message);
-        dialog.showModal();
-        try {
-            const {visit}=await import(dialog.dataset.module);
-            if(signal.aborted || !page.dataset.login) return;
-            tools.hidden=bottom.hidden=false;
-            visit(dialog,land,siteItems(),signal);
-        } catch (err) {
-            if(signal.aborted) return;
-            tools.hidden=bottom.hidden=true;
-            message.textContent=err instanceof RangeError ? err.message :
-                'Não foi possível abrir o 3D. Volte ao terreno e recarregue a página.';
-            byId('tour-view').replaceChildren(message);
-        }
+        // Revalidar a sessão depois do carregamento antes de ler a implantação privada.
+        return presentTour(dialog,()=>page.dataset.login ? {lot:land,items:siteItems()} : null);
     }
     async function openSite(land,addNow=false) {
         if(!window.Casa2D?.terrain) return failure('Editor indisponível. Recarregue a página.');
@@ -1454,7 +1467,7 @@ function initPlanning() {
 }
 
 // A mesma projeção do editor, apenas com dados fictícios em milímetros.
-function showExample(host) {
+function examplePlan() {
     const size = (w, h) => ({width:{value:w}, depth:{value:h}});
     const annex = (id,name,w,h) => ({id,name,measures:size(w,h)});
     const room = (id,name,index,x,y,w,h,fill) =>
@@ -1481,12 +1494,37 @@ function showExample(host) {
     const lot = {name:'Terreno',boundary:[[0,0,1000],[18000,0,1000],[18000,16000,2000],[0,16000,1000]],
         measures:{setbacks:{}},buildings:[place('house',7000,2000),place('leisure',1000,1000),
             place('gym',1000,5000),place('garage',1000,9000)]};
+    return {lot,items,size,place};
+}
+
+// Não recebe parâmetros da URL, do usuário ou do editor. Cada abertura cria outra cena.
+function exampleTour() {
+    const {lot,items}=examplePlan();
+    const [home,leisure,gym,garage]=items;
+    // Começar na sala e manter os índices de piso e as referências da planta.
+    home.plan.unshift(home.plan.pop());
+    home.plan.find(r=>r.id==='a').name='Quarto 1';
+    home.plan.find(r=>r.id==='c').name='Quarto 2';
+    home.floor={saved:true}; // Planta definida, sem sugestão de distribuição.
+    home.skins=[{id:'d',side:'e',mode:'half',height:1100}];
+    leisure.canopy=true;
+    gym.skins=['e','s'].map(side=>({id:'frame',side,mode:'glass'}));
+    gym.openings=[{id:'frame',side:'e',kind:'glassSlide',offset:1000,width:1500}];
+    garage.openings=[
+        {id:'frame',side:'s',kind:'gateSection',offset:550,width:3400},
+        {id:'frame',side:'e',kind:'passage',offset:400,width:3800}
+    ];
+    return {lot,items};
+}
+
+function showExample(host) {
+    const {lot,items,size,place}=examplePlan();
     const sample = host.querySelector('.sample');
     const buttons = sample.querySelectorAll('button');
     function render(detail) {
         const land = detail ? {name:'Planta da casa',measures:{...size(10000,10000),setbacks:{}},
             buildings:[place('house',0,0)]} : lot;
-        const svg = window.Casa2D.terrain.thumbnail(land,[home,...items.slice(1)],true);
+        const svg = window.Casa2D.terrain.thumbnail(land,items,true);
         sample.querySelector('.drawing').replaceChildren(svg);
         buttons.forEach((button,i) => button.setAttribute('aria-pressed',String(Boolean(i) === detail)));
         sample.querySelector('p').textContent = detail
@@ -1499,4 +1537,15 @@ function showExample(host) {
     sample.hidden = false;
 }
 const exampleHost = document.querySelector('[data-example]');
-if (exampleHost && window.Casa2D) showExample(exampleHost);
+if (exampleHost && !page.dataset.login) {
+    const demo=document.getElementById('tour');
+    if (demo?.showModal) {
+        demo.querySelector('#tour-title').textContent='Casa de exemplo';
+        demo.querySelector('#tour-close').setAttribute('aria-label','Fechar visita e voltar à página inicial');
+        for (const button of document.querySelectorAll('[data-demo-tour]')) {
+            button.addEventListener('click',()=>presentTour(demo,exampleTour));
+            button.hidden=false;
+        }
+    }
+    if (window.Casa2D) showExample(exampleHost);
+}
