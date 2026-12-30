@@ -53,7 +53,7 @@ export function symbol(pen:Pen,kind:Kind,w:number,limit:number,weight:number,out
         return;
     }
     switch(kind) {
-        case 'slideDoor': case 'gateSlide': slide();break;
+        case 'glassSlide': case 'slideDoor': case 'gateSlide': slide();break;
         case 'foldDoor': line(0,0,w*.25,depth,w*.5,0,w*.75,depth,w,0);break;
         case 'gateRoll': case 'gateSection': case 'gateLift': {
             pen.rect(0,-d,w,weight);

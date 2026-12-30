@@ -527,7 +527,7 @@ function initPlanning() {
         const initial=item.layout??{wall:0,places:pack(blocks.filter(b=>b.box).map(b=>({...b.box,id:b.id})),0)};
         const options={
             land,frame,inset,name:item.name,rooms:blocks,limit:capacity(m),arrange:pack,
-            initial:{wall:initial.wall,places:initial.places,sizes:[],openings:initial.openings??[],
+            initial:{skins:initial.skins??[],canopy:initial.canopy??false,wall:initial.wall,places:initial.places,sizes:[],openings:initial.openings??[],
                 bathMoves:blocks.filter(r=>r.bath).map(r=>({id:r.id,...r.bath}))},
             save:async layout=>{
                 if(!await write({action:'plan',op:'layout',house:item.id,layout:JSON.stringify(layout)}))
@@ -563,13 +563,13 @@ function initPlanning() {
         if(projections.has(model)) return projections.get(model);
         const items=model.houses.map(h=>{
             if(!h.floor) return h;
-            const {parts,saved,wall,openings}=h.floor;
+            const {parts,saved,wall,openings,skins,canopy}=h.floor;
             const frame=shape(h.measures,true);
             if(!frame) return h;
             const placed=saved?parts:arrange(frame,parts).placed;
             const plan=placed.map(r=>({...r,turn:!!r.turn,w:r.turn?r.h:r.w,h:r.turn?r.w:r.h,
                 bath:r.bath && Casa2D.orientBath(r.bath,r.h,!!r.turn),colors:palette[r.index%palette.length]}));
-            return {...h,plan,wall,openings};
+            return {...h,plan,wall,openings,skins,canopy};
         });
         projections.set(model,items);
         return items;
@@ -588,7 +588,7 @@ function initPlanning() {
         return list;
     }
     function diagram(item,land=false,enlarged=false) {
-        const openings=enlarged && !land?item.layout?.openings??[]:[];
+        const openings=(enlarged || item.layout?.skins?.length) && !land?item.layout?.openings??[]:[];
         const m=item.measures,frame=shape(m,true);
         if(land && window.Casa2D?.terrain){
             const map=Casa2D.terrain.thumbnail(item,siteItems(),enlarged);
@@ -624,13 +624,13 @@ function initPlanning() {
                 side.setAttribute('transform','rotate(-90 '+(x-14)+' '+(y+h/2)+')');
                 drawing.append(side);
             }
-            const t=(item.layout?.wall??0)*scale;
+            const t=item.layout?.canopy?0:(item.layout?.wall??0)*scale;
             const rooms=placed.map(r=>{
                 const room=item.rooms[r.index];
                 const bath=room.bath && Casa2D.orientBath(room.bath,r.turn?r.w:r.h,r.turn);
                 return {...r,id:room.id,bath};
             });
-            const marks=openings.length?Casa2D.openingPreview(openings,rooms,frame,x,y,scale,t):[];
+            const marks=!item.layout?.canopy&&openings.length?Casa2D.openingPreview(openings,rooms,frame,x,y,scale,t):[];
             const blocked=marks.map(m=>m.blocked);
             if(land && available(m)) {
                 const [fw,fh]=available(m);
@@ -652,7 +652,7 @@ function initPlanning() {
                 const rx=x+r.x*scale,ry=y+r.y*scale,rw=r.w*scale,rh=r.h*scale;
                 const group=vector('g',{'data-room':r.index+1});
                 group.append(vector('title',{},r.name+' · '+areaLabel(r.area)),
-                    block(rx,ry,rw,rh,fill,line,1.35,r.free));
+                    block(rx,ry,rw,rh,fill,line,1.35,r.free||item.layout?.canopy));
                 const b=r.bath;
                 if(b) bathSymbol(group,b,rx,ry,scale,blocked);
                 const areaBox=b?Casa2D.labelSpace(r.w,r.h,b):{x:0,y:0,w:r.w,h:r.h};
@@ -673,7 +673,9 @@ function initPlanning() {
                 }
                 drawing.append(group);
             }
-            drawing.append(block(x,y,w,h,'none',ink,2.3,frame.free));
+            drawing.append(block(x,y,w,h,'none',ink,2.3,frame.free||item.layout?.canopy));
+            if(item.layout?.canopy||item.layout?.skins?.length)
+                drawing.append(Casa2D.finishesSVG(item.layout,rooms,frame,x,y,scale));
             addOpenings(drawing,marks);
             box.append(drawing);
         }

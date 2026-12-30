@@ -926,3 +926,17 @@ html:has(#tour[open]) {overflow:hidden}
 #tour #tour-resume {margin-top:6px;background:var(--green);color:white;border-color:var(--green)}
 #tour #tour-exit {color:var(--clay)}
 #tour-shade button:hover {filter:brightness(.94)}
+
+#floor-editor #ed-finish {width:100%;margin-top:8px;background:#e6eee4;color:var(--green)}
+#finish-dialog {width:min(94vw,450px);padding:20px;max-height:92dvh;overflow:auto}
+#finish-dialog h2 {font-size:1.25rem;margin:0}
+#finish-dialog [hidden] {display:none!important}
+#finish-dialog label {display:grid;min-width:0;gap:5px;margin:13px 0 0;font-size:.9rem}
+#finish-dialog :is(input:not([type=checkbox]),select) {box-sizing:border-box;min-width:0;width:100%;border:1px solid #afbaaf;border-radius:9px;background:#fffefa;color:#173e33;font-size:16px;padding:9px 6px}
+#finish-dialog .finish-row {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#finish-dialog .finish-check {display:flex;align-items:center;gap:8px}
+#finish-dialog p {font-size:.9rem;line-height:1.4;margin:12px 0 0}
+#finish-error {color:#97271b}
+#finish-dialog .form-actions {margin-top:16px}
+#finish-dialog #finish-gap {width:18px;height:18px;flex:none;accent-color:var(--green);margin:0}
+@media (max-width:460px){#finish-dialog {padding:14px}#finish-dialog .finish-row {gap:7px}}

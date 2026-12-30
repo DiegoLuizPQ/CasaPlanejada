@@ -5,7 +5,7 @@ export type Box = {w:number,h:number,free:boolean};
 export type Place = XY & {id:string,turn:boolean};
 export type Rect = Place & Box & {bath?:Area};
 export type Size = {id:string,width:number,depth:number,unlock:true};
-export type Layout = {openings?:Opening[],wall:number,places:Place[],sizes:Size[],bathMoves:(Area & {id:string})[]};
+export type Layout = {skins?:import('./acabamento').Skin[],canopy?:boolean,openings?:Opening[],wall:number,places:Place[],sizes:Size[],bathMoves:(Area & {id:string})[]};
 export type Room = {
     id:string,name:string,box:Box|null,color:string[],index:number,
     area:number,resize:boolean,bath?:Area

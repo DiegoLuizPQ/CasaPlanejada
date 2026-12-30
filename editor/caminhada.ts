@@ -1,3 +1,4 @@
+import {perimeter} from './muro';
 import {clamp,contains,hits,local,type Point,type World} from './volumes';
 import {advance,aim,createDoors,fixed,surfaces,thresholds,toggle,type Door,type Layer} from './esquadrias';
 import {catalog} from './symbols';
@@ -9,6 +10,11 @@ export function simulation(scene:Scene,world:World){
     const cam:Camera={x:0,y:1.65,z:0,distance:0,pitch:0,yaw:0};
     const doors=createDoors(world);
     thresholds(world,scene.all.corners);
+    const span=scene.all.radius*2+20;
+    world.ground={x:scene.all.x,y:-.08,z:scene.all.z,c:1,s:0,w:span,h:.10,d:span,tilt:0};
+    const fence=perimeter(world,scene.all.corners);
+    world.fence=fence;
+    let enclosed=true;
     let flying=false,target:Door|undefined,layer:Layer|undefined,lastSafe:Point|undefined;
     let landing:{from:Point,to:Point,t:number}|undefined;
     let warning='',delay=0;
@@ -17,11 +23,11 @@ export function simulation(scene:Scene,world:World){
         return scene.homes.some(h=>contains(p,h.corners))?1.735:1.65;
     }
     function clear(p:Point,fly:boolean){
-        if(!fly && !contains(p,scene.all.corners) && !world.pads.some(b=>{
+        if(enclosed && !fly && !contains(p,scene.all.corners) && !world.pads.some(b=>{
             const q=local(b,p);return Math.abs(q.x)<b.w/2&&Math.abs(q.z)<b.d/2;
         })) return false;
-        if(fly&&Math.hypot(p.x-scene.all.x,p.z-scene.all.z)>scene.all.radius+6) return false;
-        return !world.walls.some(b=>hits(b,p,fly))&&!doors.some(d=>d.panels.some(b=>hits(b,p,fly)));
+        if((fly||!enclosed)&&Math.hypot(p.x-scene.all.x,p.z-scene.all.z)>scene.all.radius+6) return false;
+        return !world.fence.some(b=>hits(b,p,fly))&&!world.walls.some(b=>hits(b,p,fly))&&!doors.some(d=>d.panels.some(b=>hits(b,p,fly)));
     }
     function safe(at:Point){
         const point=(x:number,z:number)=>{const p={x,z,y:0};p.y=floor(p);return p;};
@@ -33,6 +39,19 @@ export function simulation(scene:Scene,world:World){
         if(lastSafe&&clear(lastSafe,false)) return lastSafe;
         for(const h of scene.homes) for(const s of h.stops){
             const p=point(s.x,s.z);if(clear(p,false)) return p;
+        }
+    }
+    function setFence(on:boolean){
+        if(on===enclosed) return;
+        enclosed=on;world.fence=on?fence:[];
+        target=undefined;layer=undefined;
+        if(on){
+            if(landing) {landing=undefined;flying=false;}
+            if(!clear(cam,flying)){
+                const dest=safe(cam);
+                if(dest) Object.assign(cam,dest);
+                else {flying=true;cam.y=3.6;}
+            }
         }
     }
     function place(stop:Stop){
@@ -101,6 +120,6 @@ export function simulation(scene:Scene,world:World){
             label+' · E ou clique para '+(hit.open?'fechar':'abrir');
         return {layer,hint,active:!!landing||animate||delay>0,mode:landing?'Pousando…':flying?'Voo livre':'A pé'};
     }
-    return {cam,place,gravity,look,update,doors,clear,get flying(){return flying;},
+    return {cam,place,setFence,gravity,look,update,doors,clear,get flying(){return flying;},
         use(){if(target&&!landing) toggle(target,cam);}};
 }

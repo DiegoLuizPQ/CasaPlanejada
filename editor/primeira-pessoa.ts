@@ -6,6 +6,7 @@ export function desktop(dialog:HTMLDialogElement,scene:Scene,world:World,signal:
     canvas:()=>HTMLCanvasElement,request:()=>void,clear:()=>void){
     const find=<T extends HTMLElement=HTMLButtonElement>(id:string)=>dialog.querySelector<T>('#tour-'+id)!;
     const game=find('game'),shade=find('shade'),pauseButton=find('pause'),resumeButton=find('resume');
+    const fence=find<HTMLInputElement>('fence');
     const gravity=find<HTMLInputElement>('gravity'),slab=find<HTMLInputElement>('slab');
     const home=find<HTMLSelectElement>('home'),stop=find<HTMLSelectElement>('stop');
     const hint=find('target'),aim=find('aim'),state=find('state'),controls=find('controls'),input=find('input');
@@ -101,7 +102,7 @@ export function desktop(dialog:HTMLDialogElement,scene:Scene,world:World,signal:
         reset();active=true;paused=false;slab.checked=true;
         home.replaceChildren(...scene.homes.map(h=>new Option(h.name)));
         home.selectedIndex=Math.max(0,index);
-        rooms();relocate();gravity.checked=!sim.flying;
+        fence.checked=true;sim.setFence(true);rooms();relocate();gravity.checked=!sim.flying;
         hud.hidden=false;shade.hidden=true;game.hidden=false;dialog.dataset.fps='';
         capture();request();
     }
@@ -123,6 +124,7 @@ export function desktop(dialog:HTMLDialogElement,scene:Scene,world:World,signal:
     gravity.addEventListener('change',explain,on);
     home.addEventListener('change',()=>{rooms();relocate();},on);
     stop.addEventListener('change',relocate,on);
+    fence.addEventListener('change',()=>{sim.setFence(fence.checked);request();},on);
     slab.addEventListener('change',request,on);
     pauseButton.addEventListener('click',pause,on);
     resumeButton.addEventListener('click',resume,on);

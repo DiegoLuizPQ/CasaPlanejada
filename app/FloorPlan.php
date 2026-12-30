@@ -80,7 +80,13 @@ final class FloorPlan
         RoomPlan::moveBaths($house,$data['bathMoves']??[]);
         $openings=array_key_exists('openings',$data)?$data['openings']:($house['layout']['openings']??[]);
         self::check(is_array($openings) && array_is_list($openings) && count($openings)<=600);
+        // Clientes anteriores podem salvar outra medida sem enviar os acabamentos.
+        $skins=$data['skins']??($house['layout']['skins']??[]);
+        $canopy=$data['canopy']??($house['layout']['canopy']??false);
+        self::check(is_bool($canopy) && is_array($skins) && array_is_list($skins) && count($skins)<=404);
         $house['layout']=['version'=>1,'wall'=>self::mm($data['wall'] ?? null,500),'places'=>$data['places']];
+        if ($canopy) $house['layout']['canopy']=true;
+        if ($skins) $house['layout']['skins']=$skins;
         if ($openings) $house['layout']['openings']=$openings;
         self::validate($house);
     }
@@ -95,6 +101,26 @@ final class FloorPlan
         self::check(!$frame || min($frame)>2*$gap || $reconcile,'As paredes ocupam todo o contorno.');
         if($reconcile && $frame && min($frame)<=2*$gap) $gap=$house['layout']['wall']=0;
         $rooms=array_column($house['rooms'],'measures','id');
+        if (isset($plan['skins'])) {
+            $sides=[];
+            foreach ($plan['skins'] as $skin) {
+                $id=$skin['id']??null;
+                $side=$skin['side']??null;
+                $mode=$skin['mode']??null;
+                if ($reconcile && $id!=='frame' && is_string($id) && !isset($rooms[$id])) continue;
+                self::check(is_string($id) && ($id==='frame'||isset($rooms[$id]))
+                    && in_array($side,['n','e','s','w'],true) && in_array($mode,['half','glass'],true)
+                    && !isset($sides[$id.':'.$side]),'Confira o acabamento da parede.');
+                $spec=compact('id','side','mode');
+                if ($mode==='half') {
+                    $height=self::mm($skin['height']??null,2000);
+                    self::check($height>=400,'Use uma altura de 0,40 a 2 m.');
+                    $spec['height']=$height;
+                }
+                $sides[$id.':'.$side]=$spec;
+            }
+            $house['layout']['skins']=array_values($sides);
+        }
         $rects=$places=[];
         if ($last!==null) {
             usort($plan['places'],static fn($a,$b)=>($a['id']===$last)<=>($b['id']===$last));

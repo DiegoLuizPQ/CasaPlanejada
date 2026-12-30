@@ -1,3 +1,4 @@
+import {editFinish,finishesSVG} from './acabamento';
 import {terrain} from './terrain';
 import {openingPreview} from './preview';
 import {labelPosition} from './labels';
@@ -52,7 +53,7 @@ function open(opt:Options) {
         const rectangles=list(trial??state);
         const bad=trial || pending()?conflicts(rectangles,opt.frame,state.wall):new Set<string>();
         if(invalid) bad.add(selected);
-        return {rectangles,wall:state.wall,selected,bathSelected,bad,openings:state.openings??[],
+        return {rectangles,skins:state.skins,canopy:state.canopy,wall:state.wall,selected,bathSelected,bad,openings:state.openings??[],
             handle:canResize(),grid:enabled('grid')?step():0,
             dims:enabled('dims'),dragging:!!trial};
     },el('fit'));
@@ -111,7 +112,9 @@ function open(opt:Options) {
         picker.disabled=!options.length;
         el('selection').hidden=!room;
         el('actions').hidden=!room?.box;
-        el('openings').hidden=!(r || (!selected && frame)) || !!opt.site || opt.land;
+        el('finish').hidden=!frame;
+        el('finish').textContent=state.canopy?'Aberta · colunas e teto':state.skins?.length?'Paredes e cobertura · '+state.skins.length:'Paredes e cobertura';
+        el('openings').hidden=!!state.canopy || !(r || (!selected && frame)) || !!opt.site || opt.land;
         el('apply').textContent=r?'Aplicar':'Posicionar';
         el('rotate').hidden=el('remove').hidden=!r || bathSelected;
         const b=active??(room && box(room,state));
@@ -270,6 +273,10 @@ function open(opt:Options) {
     click('frame',()=>finish('frame'));
     click('undo',()=>back(past,future));
     click('redo',()=>back(future,past));
+    click('finish',()=>{
+        if(pending()) return feedback('Ajuste as posições antes de editar as paredes.');
+        if(frame) editFinish(state,frame,list(),rooms,selected,next=>commit(next));
+    });
     click('openings',()=>{
         if(pending()) return feedback('Ajuste as posições antes de editar as aberturas.');
         const r=selected?current():frame;
@@ -520,8 +527,9 @@ function open(opt:Options) {
     shutdown=()=>{
         clearTimeout(countdown);clearTimeout(timer);clearTimeout(messageTimer);
         document.querySelector<HTMLDialogElement>('#openings-dialog')?.close();
+        document.querySelector<HTMLDialogElement>('#finish-dialog')?.close();
         observer.disconnect();events.abort();view.stage.destroy();dlg.close();
         shutdown=()=>{};
     };
 }
-Object.assign(window,{Casa2D:{terrain,open,openingPreview,labelPosition,suggest,standard,bathroom,orientBath,labelSpace,lock:()=>{terrain.lock();shutdown();}}});
+Object.assign(window,{Casa2D:{terrain,open,finishesSVG,openingPreview,labelPosition,suggest,standard,bathroom,orientBath,labelSpace,lock:()=>{terrain.lock();shutdown();}}});

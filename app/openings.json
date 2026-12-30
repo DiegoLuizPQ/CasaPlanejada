@@ -2,6 +2,7 @@
     "door": {"group":"Portas","name":"Porta de abrir","width":800},
     "doubleDoor": {"group":"Portas","name":"Porta dupla","width":1600},
     "slideDoor": {"group":"Portas","name":"Porta de correr","width":1600},
+    "glassSlide": {"group":"Portas","name":"Porta de vidro de correr","width":1600},
     "pivotDoor": {"group":"Portas","name":"Porta pivotante","width":1100},
     "foldDoor": {"group":"Portas","name":"Porta camarão","width":900},
     "gateLift": {"group":"Portões de garagem","name":"Portão basculante","width":2600},

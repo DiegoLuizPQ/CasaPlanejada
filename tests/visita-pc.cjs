@@ -41,12 +41,13 @@ async function check(browser,mode){
         }
         d.showModal();
         const measures=(w,h)=>({width:{value:w},depth:{value:h},setbacks:{}});
-        if(mode==='shared'){
+        if((mode==='shared'||mode==='glass')){
             const room={x:150,w:3700,h:3000};
             visit(d,{name:'Lote',measures:measures(8000,9000),buildings:[{id:'a',x:0,y:0}]},[
                 {id:'a',name:'Casa',measures:measures(4000,6600),wall:150,
+                    skins:mode==='glass'?[{id:'n',side:'s',mode:'glass'}]:[],
                     plan:[{...room,id:'s',name:'Sala',index:0,y:3450},{...room,id:'n',name:'Quarto',index:1,y:150}],
-                    openings:[{id:'n',bath:false,side:'s',offset:2100,width:900,kind:'door'},
+                    openings:[{id:'n',bath:false,side:'s',offset:2100,width:900,kind:mode==='glass'?'glassSlide':'door'},
                         {id:'n',bath:false,side:'n',offset:1900,width:1300,kind:'fixedWindow'}]}],controller.signal);
             return;
         }
@@ -65,20 +66,24 @@ async function check(browser,mode){
     await page.click('#tour-mode');await page.waitForSelector('#tour-state');
     await wait(260);
     console.log(mode,'mouse / tela cheia',await status());
-    if(mode==='shared'){
+    if((mode==='shared'||mode==='glass')){
         // A câmera começa na sala. Centralizar no vão cadastrado só no quarto.
         await page.evaluate(()=>document.dispatchEvent(new MouseEvent('mousemove',{
             movementX:Math.round(Math.atan2(3700,3000)/.0026),movementY:-46})));
         const hint=text=>page.waitForFunction(s=>document.querySelector('#tour-target').textContent.includes(s),text);
         await hint('abrir');
+        if(mode==='glass'){
+            await hint('Porta de vidro de correr');
+            await shot('glass-closed');
+        }
         await page.keyboard.down('w');await wait(1900);await page.keyboard.up('w');
         await hint('abrir');
         await page.keyboard.press('e');await hint('fechar');await wait(750);
         await page.keyboard.down('w');
         // A janela fixa da outra extremidade só entra no alcance dentro do quarto.
         await hint('Sem abertura');await page.keyboard.up('w');
-        await shot('shared');assert.deepEqual(errors,[]);
-        console.log('OK · pacote compilado, porta fechada, E e travessia a pé da sala ao quarto');
+        await shot(mode);assert.deepEqual(errors,[]);
+        console.log(mode,'OK · pacote compilado, porta fechada, E e travessia a pé da sala ao quarto');
         await page.close();return;
     }
     if(mode!=='native'){
@@ -110,12 +115,16 @@ async function check(browser,mode){
     await page.keyboard.press('Escape');
     await page.waitForSelector('#tour-resume');await shot('pause');
     assert.ok(await page.locator('dialog[open]').count());
+    assert.ok(await page.isChecked('#tour-fence'));
+    await page.uncheck('#tour-fence');
     await page.uncheck('#tour-gravity');await page.click('#tour-resume');
     await page.waitForFunction(()=>document.querySelector('#tour-state').textContent==='Voo livre');
     await page.keyboard.down('Space');await wait(900);await page.keyboard.up('Space');await wait(190);
     if(mode==='mock') await page.evaluate(()=>document.exitPointerLock());
     else await page.keyboard.press('Escape');
     await page.waitForSelector('#tour-resume');
+    assert.ok(!await page.isChecked('#tour-fence'));
+    await page.check('#tour-fence');
     await page.check('#tour-gravity');await page.click('#tour-resume');
     await page.waitForFunction(()=>document.querySelector('#tour-state').textContent==='A pé');
     if(mode==='mock') await page.evaluate(()=>document.exitFullscreen());
@@ -131,6 +140,6 @@ async function check(browser,mode){
 }
 (async()=>{
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--disable-gpu']});
-    try{for(const mode of ['shared','mock','denied','no-full','native']) await check(browser,mode);}
+    try{for(const mode of ['shared','glass','mock','denied','no-full','native']) await check(browser,mode);}
     finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

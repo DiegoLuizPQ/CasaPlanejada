@@ -310,7 +310,7 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
     assert.ok(problem(outer,{...opt,frame:null},index));
     assert.ok(problem({...outer,openings:[gate,{...gate,kind:'passage'}]},opt,index));
     assert.ok(openingError({...gate,kind:'toString'},b,[]));
-    console.log('OK · 19 tipos nas quatro paredes, folhas, desenho, toque e contorno');
+    console.log('OK · 20 tipos nas quatro paredes, folhas, desenho, toque e contorno');
     const {openingPreview}=await lib('preview.ts');
     const suite={id:'suite',x:1000,y:2000,w:3000,h:4500,turn:true,bath:{x:1400,y:300,w:1600,h:1000}};
     const refs=[
@@ -337,7 +337,7 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
         assert.equal(Boolean(mark.dash),kind==='arch');
         assert.equal(mark.span,width*.08);
     }
-    console.log('OK · Ampliar em SVG, 19 tipos, quatro paredes, contorno, suíte girada e banheiro');
+    console.log('OK · Ampliar em SVG, 20 tipos, quatro paredes, contorno, suíte girada e banheiro');
 
 }
 
@@ -359,6 +359,11 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
     assert(!shapeError(notch) && !valid(a,notch,[]));
     assert(shapeError([[0,0,0],[80,85,0],[90,0,0],[0,90,0]]));
     assert(valid(a,rect(6000,4000),[]));
+    const service=box({id:"service",angle:0,x:0,y:11600},{w:4300,h:2050});
+    const leisure=box({id:"leisure",angle:0,x:0,y:6300},{w:4300,h:5300});
+    assert(valid(service,rect(14400,19450),[leisure]));
+    assert(!valid(service,rect(14400,19450,100),[leisure]));
+    assert(!valid({...service,cy:service.cy-10},rect(14400,19450),[leisure]));
     assert(!valid(a,rect(6000,4000,1),[]));
     const narrow=rect(5000,7000,500);
     const [turn]=suggest(narrow,[],a);

@@ -105,7 +105,7 @@ for(const kind of Object.keys(catalog)){
     assert.equal(aim({...data,walls:[{...g,x:g.x-g.s/2,z:g.z+g.c/2}]},[d],p,{x:g.s,y:0,z:-g.c}),undefined);
     assert.equal(aim(data,[d],{x:g.x-4*g.s,y:g.y,z:g.z+4*g.c},{x:g.s,y:0,z:-g.c}),undefined);
 }
-console.log('OK · 19 tipos, folhas e vãos, colisão, mira, giro, pouso e portão na divisa');
+console.log('OK · 20 tipos, folhas e vãos, colisão, mira, giro, pouso e portão na divisa');
 {
     const entrance={kind:'door',side:'s',offset:1000,width:900,bath:false,id:'frame'};
     const a={id:'a',name:'Casa',measures:box(3000,4000),wall:150,openings:[entrance]};
@@ -269,3 +269,81 @@ console.log('OK · travessia bilateral, malha, peitoril, verga, aberturas antiga
     assert.ok(blocked(partial.scene,3.15,1.6),'Fim do recorte na parede comum');
 }
 console.log('OK · divisória lateral, giro livre, vãos vizinhos e larguras divergentes');
+
+// 1.12.0. A passagem tem de funcionar mesmo quando não há um par de
+// cadastros perfeitamente simétrico ou um único eixo físico na planta.
+function setup(options={}){
+    return walkThrough([{id:'a',name:'Sala e cozinha',wall:150,measures:box(4000,6700),
+        plan:[north,south],openings:[door],...options}],[{id:'a',x:0,y:0}]);
+}
+for(const wall of [100,150,200]) for(const drift of [0,1,20,50]){
+    for(const opening of [door,mirror]){
+        const v=setup({wall,plan:[{...north,y:3150-north.h},{...south,y:3150+2*wall+drift}],openings:[opening]});
+        cross(v);
+    }
+}
+for(const offset of [950,1250,1500,1950]){
+    const other={...mirror,kind:'passage',offset};
+    for(const openings of [[other,door],[door,other]]){
+        const v=setup({openings});
+        assert.equal(v.data.portals.length,1);
+        assert.ok(!blocked(v.scene,.15+offset/1000+.45,1.7));
+        cross(v);
+    }
+}
+for(const side of ['e','w']){
+    const id=side==='e'?'a':'b';
+    for(const angle of [0,37,90,180,270]){
+        const a={...north,id:'a',w:3000,h:3700},b={...a,id:'b',x:3460};
+        const obj={id:'c',name:'Casa',wall:150,plan:[a,b],measures:box(6610,4000),
+            openings:[{...door,id,side}]};
+        const {sim,step,scene}=walkThrough([obj],[{id:'c',x:1000,y:1000,angle}]);
+        const {x,z}=scene.homes[0],rad=angle*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
+        Object.assign(sim.cam,{x:x+c,z:z+s,yaw:Math.PI/2-rad});
+        step('w');assert.ok((sim.cam.x-x)*c+(sim.cam.z-z)*s>0);
+        sim.use();step();step('w');assert.ok((sim.cam.x-x)*c+(sim.cam.z-z)*s<-.5);
+    }
+}
+{
+    const v=setup({plan:[north,{...south,w:1775},{...south,id:'r',x:2075,w:1775}]});
+    v.start(2,2,Math.PI);v.step('',1);v.sim.use();v.step();v.step('w',36);
+    assert.ok(v.sim.cam.z>3.7&&!blocked(v.scene,2,1.65),'Entrar no encontro em T');
+    v.step('a',13);v.step('w',15);
+    assert.ok(v.sim.cam.z>4.3,'Contornar a ponta do T');
+    assert.ok(!v.sim.clear({x:2,y:1.7,z:5},false),'Divisória longe da passagem permanece');
+}
+console.log('OK · matriz norte/sul/leste/oeste, juntas, sobreposições e T');
+{
+    for(const height of [900,1100,1500]){
+        const v=setup({skins:[{id:'n',side:'s',mode:'half',height}],openings:[{...door,kind:'passage'}]});
+        assert.ok(!blocked(v.scene,1,.08+height/1000+.04)&&blocked(v.scene,1,.08+height/1000-.04));
+        assert.ok(!blocked(v.scene,2,.7));
+        v.start(1);v.step('w');assert.ok(v.sim.cam.z>3.55);
+        v.start();v.step('w');assert.ok(v.sim.cam.z<3);
+    }
+    const v=setup({skins:[{id:'s',side:'n',mode:'glass'}],openings:[{...door,kind:'glassSlide',width:1600,offset:1050}]});
+    assert.ok(v.scene.staticGlass>0&&v.scene.panes.length>v.scene.staticGlass&&v.scene.panes.every(Number.isFinite));
+    assert.ok(!blocked(v.scene,.7,1.6),'Não há alvenaria atrás do vidro');
+    v.start(.7);v.step('w');assert.ok(v.sim.cam.z>3.4);
+    const {layer}=v.step('',1);
+    assert.ok(layer.mesh.length/6>layer.glass,'Folha translúcida');
+    cross(v);
+    assert.ok(!v.sim.clear({x:3.3,y:1.5,z:3.3},true),'Vidro sólido mesmo em voo');
+}
+{
+    const v=setup({canopy:true});
+    assert.equal(v.sim.doors.length,0);assert.ok(v.scene.roof.length);
+    assert.equal(v.data.walls.length,6,'Cantos e dois apoios intermediários');
+    assert.ok(!v.sim.clear({x:.1,y:1.7,z:3.35},false));
+    v.start(2,5.8,Math.PI);v.step('w');assert.ok(v.sim.cam.z>7);
+    v.start(2,1);v.step('w');assert.ok(v.sim.cam.z>.2,'Muro inicial ligado');
+    const original=v.step('',1).layer.mesh.length;
+    v.sim.setFence(false);assert.equal(v.data.fence.length,0);
+    assert.ok(v.step('',1).layer.mesh.length<original);
+    v.step('w',15);assert.ok(v.sim.cam.z<0,'Sair pela divisa livre');
+    v.step('s',20);assert.ok(v.sim.cam.z>.2,'Voltar sem colisão invisível');
+    v.sim.setFence(true);v.step('w',15);assert.ok(v.sim.cam.z>.2);
+    v.sim.setFence(false);v.step('w',20);v.sim.setFence(true);
+    assert.ok(v.sim.cam.z>0&&v.sim.clear(v.sim.cam,false),'Religar do lado de fora');
+}
+console.log('OK · meia parede, passagem, vidro e porta de vidro, colunas, laje e muro');

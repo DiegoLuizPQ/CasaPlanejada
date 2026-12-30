@@ -70,3 +70,21 @@ Cadastre a abertura uma vez. Ao reconstruir a visita, a posição vem da planta 
 3. Cadastros sobrepostos no mesmo trecho usam uma das aberturas existentes na prévia. Priorizar a base mais baixa, depois a esquadria sobre o vão livre, a maior altura e a maior largura. Desempatar pela posição e pelo tipo. Não combinar as medidas para inventar um vão maior. Vãos que apenas se tocam continuam independentes.
 
 O teste de regressão usa dois cômodos com paredes de 15 cm em contato. A sala começa sem abertura cadastrada. A porta pertence ao quarto. No Chromium, a câmera caminha com W contra a porta fechada, abre com E e avança até alcançar a janela do outro lado do quarto. A suíte de geometria também verifica o caminho inverso, os triângulos da parede, a colisão, espessuras diferentes, contato parcial, rotações, projetos sem espessura e a recomposição da parede após edição.
+
+## 1.12.0 · Paredes e cobertura
+
+Na planta da construção, selecione **Paredes e cobertura**. Escolha o cômodo ou o contorno, depois o lado conforme aparece na planta. A indicação de vizinhos ajuda a conferir a escolha. O azul identifica vidro e o tracejado terracota identifica meia parede. Use **Aplicar** para cada lado. A edição participa do histórico normal da planta.
+
+- **Meia parede** começa com 1,10 m. Aceita de 0,40 a 2 m. A passagem livre é uma abertura comum do catálogo, com início e largura em metros. Se já houver passagem do outro lado, ajuste-a no cômodo em que foi cadastrada. Desmarcar a passagem neste formulário remove a primeira passagem cadastrada no lado escolhido. As demais continuam em Aberturas.
+- **Vidro** cria painéis com montantes. Para substituir uma porta, em **Aberturas**, selecione a porta existente e troque seu tipo para **Porta de vidro de correr**. O vidro bloqueia a circulação até abrir a folha.
+- **Aberta · só colunas e teto** conserva a planta anterior e omite suas paredes e aberturas na visita. A maquete usa pilares ilustrativos de 20 cm e vãos de até 4 m entre eixos. A laje acompanha o botão de cobertura. O espaçamento é visual e não é dimensionamento estrutural.
+- **Muro do terreno** começa marcado em primeira pessoa. Esc permite ocultar o muro de 2,10 m e sair do lote para observá-lo. O cenário externo é limitado. A opção só vale para a visita e preserva paredes, pilares, recuos e portas das construções. As aberturas alinhadas à divisa também recortam o muro.
+- **Ampliar uma construção** continua sendo uma edição de medidas em Construções e de posição em Terreno. Com recuo zero, a implantação aceita contato com a divisa. Respeitar o polígono e as construções já posicionadas.
+
+### Geometria, compatibilidade e verificação
+
+A regra abaixo atualiza a de 1.11.1. Pequenas juntas de desenho de até 50 mm entre camadas paralelas são tratadas como uma divisória. Aberturas sobrepostas com a mesma base usam a união dos intervalos na visita, com um único mecanismo. Uma janela não deve unir portas independentes. Nas pontas em T que invadem um vão, a visita recua a ponta transversal até 65 cm para permitir contornar a parede. O corpo da divisória permanece. A simulação não corrige a planta original nem garante circulação em espaços menores que o corpo de 40 cm ou obstruídos por pilares.
+
+O layout cifrado recebe os campos opcionais `skins` e `canopy`. A ausência deles preserva a planta convencional. A posição do acabamento usa o lado anterior ao giro, como as aberturas. O servidor valida o proprietário, a orientação, o tipo e a altura, mantém campos omitidos por clientes antigos e envia a projeção ao terreno. Uma planta aberta pode voltar ao modelo anterior. Nenhuma tabela ou chave precisa mudar.
+
+Execute `npm run build && npm test` em editor e `node tests/visita-pc.cjs` com Chromium e Playwright na raiz. A suíte de integração com MariaDB usa uma base de testes isolada. Os casos incluem travessia dos dois lados, pilares, transparência, giro livre, altura, sobreposições, reabertura de plantas antigas, muro e contato com a divisa.

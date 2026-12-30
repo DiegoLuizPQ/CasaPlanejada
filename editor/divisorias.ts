@@ -1,18 +1,21 @@
 import type {Box} from './parcel';
 import type {Kind} from './symbols';
 
+type Finish={a:number,b:number,mode:'half'|'glass',height?:number};
 type Cut={a:number,b:number,low:number,high:number,kind:Kind};
-export type Run={vertical:boolean,axis:number,t:number,spans:number[][],cuts:Cut[]};
+export type Run={vertical:boolean,axis:number,t:number,spans:number[][],cuts:Cut[],styles:Finish[]};
 type Depth={near:number,far:number};
 type Opening=Cut & Depth & {reverse:boolean};
-type Strip=Depth & {a:number,b:number,cuts:Opening[]};
-type Layer=Depth & {cuts:Opening[]};
+type Strip=Depth & {a:number,b:number,cuts:Opening[],style?:Finish};
+type Layer=Depth & {cuts:Opening[],styles:Finish[]};
 type Event={u:number,layer:Layer,delta:number};
 type Plane={c:number,s:number,events:Event[]};
 
 // Coordenadas do terreno em mm. Remover só o ruído numérico das rotações.
 // u percorre a parede e v mede sua profundidade na direção perpendicular.
 const snap=(mm:number)=>Math.round(mm*1e6)/1e6;
+// Juntas de desenho de até 5 cm, em mm. Preservar os corredores.
+const seam=50;
 export function partitions(){
     const planes=new Map<number,Plane>();
     function add(box:Box,lines:Run[]){
@@ -30,7 +33,9 @@ export function partitions(){
             });
             const limits={near:snap(v-line.t/2),far:snap(v+line.t/2)};
             const cuts=line.cuts.map(o=>({...o,...interval(o.a,o.b),...limits,reverse:sign<0}));
-            const layer={...limits,cuts};
+            const styles=line.styles.map(o=>({...o,...interval(o.a,o.b)}));
+            const layer={...limits,cuts,styles};
+            for(const {a,b} of styles) plane.events.push({u:a,layer,delta:0},{u:b,layer,delta:0});
             for(const span of line.spans){
                 const {a,b}=interval(span[0],span[1]);
                 plane.events.push({u:a,layer,delta:1},{u:b,layer,delta:-1});
@@ -52,10 +57,13 @@ export function partitions(){
             if(a===b) continue;
             let strip:Strip|undefined;
             for(const part of [...active.keys()].sort((x,y)=>x.near-y.near)){
-                if(!strip||part.near>strip.far){
+                if(!strip||part.near>strip.far+seam){
                     strip={a,b,near:part.near,far:part.far,cuts:[]};
                     strips.push(strip);
                 }else strip.far=Math.max(strip.far,part.far);
+                for(const style of part.styles){
+                    if(style.a<=a&&style.b>=b&&(!strip.style||style.mode==='half')) strip.style=style;
+                }
                 for(const cut of part.cuts){
                     if(cut.a>=b||cut.b<=a) continue;
                     openings.add(cut);
@@ -70,20 +78,36 @@ export function partitions(){
                 }
             }
         }
-        // Cadastros espelhados inconsistentes: manter um único recorte real,
-        // sem inventar altura/largura nem deixar duas folhas independentes.
-        const hidden=new Set<Opening>();
+        // Resolver por patamar. Uma janela não pode unir duas portas
+        // independentes só porque se sobrepõe aos dois cadastros.
+        const aliases=new Map<Opening,Opening>();
         const free=(o:Opening)=>Number(['passage','arch','hatch'].includes(o.kind));
         const ordered=[...openings].sort((x,y)=>x.low-y.low || free(x)-free(y) || y.high-x.high ||
             (y.b-y.a)-(x.b-x.a) || x.a-y.a || x.near-y.near ||
             x.kind.localeCompare(y.kind));
         for(const cut of ordered){
-            if(!hidden.has(cut)) for(const other of conflicts.get(cut)??[]) hidden.add(other);
+            if(aliases.has(cut)) continue;
+            // Percorrer a componente inteira. Um par desencontrado deixa de
+            // perder as pontas do vão quando o outro cadastro é mais curto.
+            const common={...cut},todo=[cut];
+            while(todo.length){
+                const o=todo.pop()!;
+                if(aliases.has(o)) continue;
+                aliases.set(o,common);
+                if(o.low===common.low){
+                    common.a=Math.min(common.a,o.a);common.b=Math.max(common.b,o.b);
+                    common.high=Math.max(common.high,o.high);
+                }
+                for(const next of conflicts.get(o)??[]) if(!aliases.has(next)){
+                    if(next.low===common.low) todo.push(next);
+                    else aliases.set(next,common);
+                }
+            }
         }
         // A moldura atravessa a espessura comum a toda a largura do vão.
         const frames=new Map<Opening,Depth>();
         for(const strip of strips){
-            strip.cuts=strip.cuts.filter(o=>!hidden.has(o));
+            strip.cuts=[...new Set(strip.cuts.map(o=>aliases.get(o)!))].filter(o=>o.a<strip.b&&o.b>strip.a);
             for(const o of strip.cuts){
                 const prev=frames.get(o);
                 frames.set(o,{near:Math.max(prev?.near??-Infinity,strip.near),
@@ -93,11 +117,11 @@ export function partitions(){
         return {c:plane.c,s:plane.s,strips,frames};
     }
     // Não fragmentar paredes distantes a cada vértice de outra construção.
-    function* resolve(){
+    function* groups(){
         for(const {c,s,events} of planes.values()){
             let group:Event[]=[],far=-Infinity;
             for(const event of events.sort((x,y)=>x.layer.near-y.layer.near)){
-                if(group.length && event.layer.near>far){
+                if(group.length && event.layer.near>far+seam){
                     yield sections({c,s,events:group});
                     group=[];
                 }
@@ -106,6 +130,30 @@ export function partitions(){
             }
             if(group.length) yield sections({c,s,events:group});
         }
+    }
+    function resolve(){
+        const planes=[...groups()];
+        // No encontro em T a ponta da divisória transversal pode ocupar o
+        // miolo do vão. Recortar só a ponta ligada à abertura, nunca o corpo
+        // de uma parede que atravessa o conjunto ou um canto fora da largura.
+        for(const p of planes){
+            if(!p.frames.size) continue;
+            for(const q of planes){
+                if(Math.abs(p.c*q.c+p.s*q.s)>1e-7) continue;
+                const sign=Math.sign(p.c*q.s-p.s*q.c);
+                for(const [o,depth] of p.frames){
+                    const [lo,hi]=sign>0?[depth.near,depth.far]:[-depth.far,-depth.near];
+                    for(const t of q.strips){
+                        const center=-sign*(t.near+t.far)/2;
+                        if(center<=o.a||center>=o.b||t.b<lo-.001||t.a>hi+.001) continue;
+                        const room=o.low?0:650;
+                        if(t.a>=lo-.001&&t.a<=hi+.001) t.a=Math.min(t.b,hi+room);
+                        if(t.b>=lo-.001&&t.b<=hi+.001) t.b=Math.max(t.a,lo-room);
+                    }
+                }
+            }
+        }
+        return planes;
     }
     return {add,resolve};
 }

@@ -3,8 +3,8 @@ import type {Kind} from './symbols';
 export type Point={x:number,y:number,z:number};
 export type Solid=Point & {c:number,s:number,w:number,h:number,d:number,tilt:number};
 export type Portal=Solid & {kind:Kind};
-export type World={walls:Solid[],portals:Portal[],pads:Solid[]};
-export const world=():World=>({walls:[],portals:[],pads:[]});
+export type World={ground?:Solid,free:Portal[],fence:Solid[],walls:Solid[],portals:Portal[],pads:Solid[]};
+export const world=():World=>({free:[],fence:[],walls:[],portals:[],pads:[]});
 export const clamp=(a:number,b:number,c:number)=>Math.max(b,Math.min(a,c));
 
 export function solid(a:number[],b:number[],height:number,depth:number):Solid {

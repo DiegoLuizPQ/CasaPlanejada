@@ -268,8 +268,8 @@ final class Planning
             if ($place) $part+=['x'=>$place['x'],'y'=>$place['y'],'turn'=>$place['turn']];
             $parts[]=$part;
         }
-        if ($parts || !empty($layout['openings'])) $item['floor']=['parts'=>$parts,'saved'=>$layout!==null,'wall'=>$layout['wall']??0,
-            'openings'=>$layout['openings']??[]];
+        if ($parts || !empty($layout['openings']) || !empty($layout['skins']) || !empty($layout['canopy'])) $item['floor']=['parts'=>$parts,'saved'=>$layout!==null,'wall'=>$layout['wall']??0,
+            'openings'=>$layout['openings']??[]]+array_intersect_key($layout??[],['canopy'=>true,'skins'=>true]);
         return $item;
     }
 

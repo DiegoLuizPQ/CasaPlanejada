@@ -174,6 +174,7 @@ $areas = [
                 <label class="fps-check"><input type="checkbox" id="tour-gravity" checked> Gravidade</label>
                 <p id="tour-explain"></p>
                 <label class="fps-check"><input type="checkbox" id="tour-slab" checked> Mostrar laje</label>
+                <label class="fps-check"><input type="checkbox" id="tour-fence" checked> Muro do terreno</label>
                 <button id="tour-resume" type="button">Continuar</button>
                 <button id="tour-exit" type="button">Sair da primeira pessoa</button>
             </section>
@@ -356,11 +357,47 @@ $areas = [
             </div>
         </div>
         <button id="ed-openings" type="button">Aberturas</button>
+        <button id="ed-finish" type="button">Paredes e cobertura</button>
         <form id="ed-walls">
             <label>Parede (cm)<input id="ed-gap" inputmode="decimal" required maxlength="5"></label>
             <button>Organizar</button>
         </form>
     </div>
+</dialog>
+<dialog id="finish-dialog" aria-labelledby="finish-title">
+    <form id="finish-form" autocomplete="off">
+        <h2 id="finish-title">Paredes e cobertura</h2>
+        <label>Construção inteira<select id="finish-canopy">
+            <option value="closed">Com paredes</option>
+            <option value="open">Aberta · só colunas e teto</option>
+        </select></label>
+        <p id="finish-note" hidden>Os cômodos e as aberturas ficam guardados. Para voltar a usá-los, escolha “Com paredes”. O muro do terreno é independente.</p>
+        <section id="finish-wall">
+            <label>Onde aplicar<select id="finish-room"></select></label>
+            <div class="finish-row">
+                <label>Lado na planta<select id="finish-side">
+                    <option value="n">Superior</option><option value="e">Direita</option>
+                    <option value="s">Inferior</option><option value="w">Esquerda</option>
+                </select></label>
+                <label>Tipo de parede<select id="finish-kind">
+                    <option value="normal">Padrão</option><option value="half">Meia parede</option>
+                    <option value="glass">Vidro</option>
+                </select></label>
+            </div>
+            <p id="finish-hint"></p>
+            <section id="finish-half" hidden>
+                <label>Altura da meia parede (m)<input id="finish-height" inputmode="decimal" maxlength="6"></label>
+                <label class="finish-check"><input id="finish-gap" type="checkbox"> Passagem livre</label>
+                <div class="finish-row" id="finish-fields">
+                    <label>Início (m)<input id="finish-offset" inputmode="decimal" maxlength="9"></label>
+                    <label>Largura (m)<input id="finish-width" inputmode="decimal" maxlength="9"></label>
+                </div>
+            </section>
+        </section>
+        <p id="finish-error" role="alert" hidden></p>
+        <div class="form-actions"><button id="finish-cancel" type="button">Cancelar</button>
+            <button type="submit" class="button small">Aplicar</button></div>
+    </form>
 </dialog>
 <dialog id="openings-dialog" aria-labelledby="openings-title">
     <form id="openings-form" autocomplete="off">

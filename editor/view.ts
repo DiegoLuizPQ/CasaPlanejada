@@ -1,3 +1,4 @@
+import {marks,type Skin} from './acabamento';
 import {labelPosition,openingBounds,pixels} from './labels';
 import type {Area} from './suggestions';
 import {drawOpening,placedOpenings,type Opening} from './openings';
@@ -5,7 +6,7 @@ import Konva from 'konva/lib/Core.js';
 import {bathRect,labelSpace,meters, type Corner,type Options,type Rect,type XY} from './geometry';
 
 const gutter=26,ink='#173e33',accent='#b95431';
-type Scene={rectangles:Rect[],openings:Opening[],selected:string,bathSelected:boolean,handle:boolean,bad:Set<string>,wall:number,
+type Scene={skins?:Skin[],canopy?:boolean,rectangles:Rect[],openings:Opening[],selected:string,bathSelected:boolean,handle:boolean,bad:Set<string>,wall:number,
     grid:number,dims:boolean,dragging:boolean};
 const interval=(n:number)=>{
     const base=10**Math.floor(Math.log10(n));
@@ -95,7 +96,7 @@ export class View {
     }
     private paint(c:CanvasRenderingContext2D) {
         if(!this.width) return;
-        const {rectangles,openings,wall,selected,bathSelected,bad,handle,grid,dims,dragging}=this.scene();
+        const {canopy,skins,rectangles,openings,wall,selected,bathSelected,bad,handle,grid,dims,dragging}=this.scene();
         const {frame,inset,rooms}=this.opt;
         const w=this.width,h=this.height,s=this.scale,x=this.left,y=this.top;
         const line=(a:number,b:number,d:number,e:number,color:string,width=1)=>{
@@ -138,7 +139,7 @@ export class View {
             ticks(x,w,minor,(pos,v)=>line(pos,gutter,pos,h,color(v)));
             ticks(y,h,minor,(pos,v)=>line(gutter,pos,w,pos,color(v)));
         }
-        const t=wall*s;
+        const t=canopy?0:wall*s;
         if(frame) {
             const fw=frame.w*s,fh=frame.h*s;
             if(t) outline(x+t/2,y+t/2,fw-t,fh-t,'#596f64',false,t);
@@ -161,7 +162,7 @@ export class View {
             if(t) outline(x+r.x*s-t/2,y+r.y*s-t/2,r.w*s+t,r.h*s+t,'#596f64',false,t);
         }
         // Usar os mesmos vãos orientados para posicionar os textos e desenhar.
-        const symbols=placedOpenings(openings,rectangles,frame);
+        const symbols=placedOpenings(canopy?[]:openings,rectangles,frame);
         const obstacles=new Map<string,Area[]>();
         for(const {item,area} of symbols) {
             const blocked=obstacles.get(item.id)??[];
@@ -199,7 +200,7 @@ export class View {
             const isActive=r===active,conflict=bad.has(r.id);
             c.fillStyle=conflict?'#f7c6c4':fill;c.globalAlpha=conflict ? .64 : .88;c.fillRect(a,b,rw,rh);c.globalAlpha=1;
             const parentActive=isActive && !bathSelected;
-            outline(a,b,rw,rh,conflict?'#ae2d20':parentActive?accent:stroke,r.free||conflict,parentActive?3:1.4);
+            outline(a,b,rw,rh,conflict?'#ae2d20':parentActive?accent:stroke,!!canopy||r.free||conflict,parentActive?3:1.4);
             const area=pixels(labelSpace(r.w,r.h,r.bath),s,a,b);
             const blocked=[...(obstacles.get(r.id)??[]),...(obstacles.get('frame')??[])];
             if(handle && isActive && focus && this.corner) {
@@ -225,6 +226,19 @@ export class View {
             c.restore();
             if(isActive && bathSelected && focus) {
                 outline(x+focus.x*s,y+focus.y*s,focus.w*s,focus.h*s,conflict?'#ae2d20':accent,conflict,3);
+            }
+        }
+        if(frame&&(canopy||skins?.length)){
+            if(canopy) outline(x,y,frame.w*s,frame.h*s,ink,true,2);
+            for(const m of marks({canopy,skins},rectangles,frame)){
+                const px=x+m.x*s,py=y+m.y*s;
+                if(m.t){c.fillStyle=m.color;c.fillRect(px,py,Math.max(4,m.t*s),Math.max(4,m.t*s));continue;}
+                const u=x+m.u*s,v=y+m.v*s;
+                c.setLineDash(m.dash?[7,3]:[]);line(px,py,u,v,m.color,4);c.setLineDash([]);
+                if(Math.hypot(px-u,py-v)>145){
+                    c.save();c.translate((px+u)/2,(py+v)/2);if(px===u)c.rotate(-Math.PI/2);
+                    c.fillStyle='#fffefa';c.fillRect(-65,-9,130,18);text(m.label,0,0,11,m.color,true);c.restore();
+                }
             }
         }
         for(const {item,area} of symbols) {

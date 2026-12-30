@@ -124,7 +124,9 @@ final class RoomPlan
             $places[]=['id'=>$id,'x'=>$data['x']??null,'y'=>$data['y']??null,'turn'=>false];
         }
         $outer=array_values(array_filter($house['layout']['openings']??[],static fn($o)=>$o['id']==='frame'));
-        $house['layout']=['version'=>1,'wall'=>$house['layout']['wall']??0,'places'=>$places];
+        $style=array_intersect_key($house['layout']??[],['canopy'=>true,'skins'=>true]);
+        if(isset($style['skins'])) $style['skins']=array_values(array_filter($style['skins'],static fn($s)=>$s['id']==='frame'));
+        $house['layout']=['version'=>1,'wall'=>$house['layout']['wall']??0,'places'=>$places]+$style;
         if ($outer) $house['layout']['openings']=$outer;
         FloorPlan::validate($house);
         if ($copy) $doc['houses'][]=$house;

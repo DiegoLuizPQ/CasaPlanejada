@@ -76,7 +76,7 @@ export function openingGeometry(o:Opening,b:Box,x:number,y:number,s:number,wall:
     const weight=Math.min(7,Math.max(3,span*.16));
     const end=o.kind==='passage'?Math.max(3,weight/2):weight/2;
     const outer=o.kind==='passage'?Math.max(end,wall+1):end;
-    return {vertical,sign,left,top,span,limit:(vertical?b.w:b.h)*s,weight,outer,end,color:colors[catalog[o.kind].group]};
+    return {vertical,sign,left,top,span,limit:(vertical?b.w:b.h)*s,weight,outer,end,color:o.kind==='glassSlide'?'#007994':colors[catalog[o.kind].group]};
 }
 
 export function drawOpening(c:CanvasRenderingContext2D,o:Opening,b:Box,x:number,y:number,s:number,selected=false,wall=0) {

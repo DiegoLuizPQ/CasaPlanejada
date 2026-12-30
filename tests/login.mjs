@@ -492,8 +492,22 @@ try {
     await save(boundary([{...gate,kind:'constructor'}]),422);
     await save(boundary([{...gate,offset:2401}]),422);
     await save(boundary([gate,{...gate,kind:'passage',offset:2500,width:500}]),422);
+    const finish=(options,section='house')=>({...boundary([]),section,layout:JSON.stringify({
+        wall:150,places:[],openings:[{...gate,kind:'glassSlide'}],...options})});
+    const half={id:'frame',side:'w',mode:'half',height:1100};
+    const skins=[half,{id:'frame',side:'e',mode:'glass'}];
+    for(const skins of [[half,half],[{...half,height:2010}],[{...half,height:100}],
+        [{...half,side:'z'}],[{...half,id:'unknown'}],[{...half,mode:'unknown'}]])
+        await save(finish({skins}),422);
+    await save(finish({canopy:'false'}),422);
+    const styled=(await save(finish({skins,canopy:true},'land'))).houses.at(-1).floor;
+    assert.deepEqual(styled.skins,skins);assert.equal(styled.canopy,true);
+    assert.equal(styled.openings[0].kind,'glassSlide');
+    assert.deepEqual((await save(boundary([]))).houses.at(-1).layout.skins,skins);
+    await save(finish({skins:[],canopy:false},'land'));
+    console.log('OK · acabamentos, vidro, cobertura, validação e cliente legado');
     const catalog=JSON.parse(read('app/openings.json'));
-    assert.equal(Object.keys(catalog).length,19);
+    assert.equal(Object.keys(catalog).length,20);
     const samples=Object.keys(catalog).map((kind,i)=>({...gate,kind,offset:i*250,width:250}));
     const outer=(await save(boundary(samples))).houses.at(-1);
     assert.deepEqual(outer.layout.openings,samples);

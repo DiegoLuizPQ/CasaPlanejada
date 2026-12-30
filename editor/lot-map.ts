@@ -1,3 +1,4 @@
+import {finishesSVG} from './acabamento';
 import {labelSpace,type Rect} from './geometry';
 import {labelPosition,pixels} from './labels';
 import {openingPreview} from './preview';
@@ -7,7 +8,7 @@ import {area,bounds,box,type Edge,type Box,type Place,type State} from './parcel
 
 type Dimension={value:number|null,min:number|null,max:number|null};
 type Part=Rect & {index:number,name:string,colors:[string,string]};
-export type Item={plan?:Part[],wall?:number,openings?:Opening[],id:string,name:string,buildingType?:string,measures:{width:Dimension,depth:Dimension}};
+export type Item={skins?:import('./acabamento').Skin[],canopy?:boolean,plan?:Part[],wall?:number,openings?:Opening[],id:string,name:string,buildingType?:string,measures:{width:Dimension,depth:Dimension}};
 export type Land=Item & {measures:{setbacks:Record<string,number|null>},boundary?:Edge[],
     buildings?:(Omit<Place,'angle'> & {turn:boolean,angle?:number})[]};
 export const num=(v:number)=>String(Math.round(v)/1000).replace('.',',');
@@ -64,8 +65,12 @@ function planLayer(item:Item,r:Box,s:number) {
     const cached=layers.get(item);
     if(cached && cached.scale===s && cached.flip===flip) return cached.node.cloneNode(true);
     const w=r.w*s,h=r.h*s,wall=(item.wall??0)*s;
-    const rooms=item.plan!;
+    const rooms=item.plan??[];
     const layer=el('g',{'data-floor':rooms.length,'pointer-events':'none',transform:'translate('+(-w/2)+' '+(-h/2)+')'});
+    if(item.canopy){
+        layer.append(finishesSVG(item,rooms,r,0,0,s));
+        return layer;
+    }
     const marks=s>=.009?openingPreview(item.openings??[],rooms,{w:r.w,h:r.h,free:false},0,0,s,wall)
         .filter(m=>m.span>=7):[];
     const blocked=marks.map(m=>m.blocked);
@@ -109,6 +114,7 @@ function planLayer(item:Item,r:Box,s:number) {
         caption(g,pixels(labelSpace(room.w,room.h,room.bath),s,x,y),room.name,ink);
         layer.append(g);
     }
+    if(item.skins?.length) layer.append(finishesSVG(item,rooms,r,0,0,s));
     for(const m of marks) layer.append(el('rect',{x:0,y:-m.outside,width:m.span,height:m.inside+m.outside,
         transform:m.transform,stroke:'none',fill:'#fffefa'}));
     for(const m of marks){
@@ -173,11 +179,12 @@ export function paint(svg:SVGSVGElement,p:Edge[],buildings:Box[],items:Item[],v:
         const w=r.w*s,h=r.h*s;
         const title=item.name+' · '+num(r.w)+' × '+num(r.h)+' m';
         // Uma redução simulada não representa a planta interna original.
-        const plan=!!item.plan?.length && r.w===dimensions(item)?.w && r.h===dimensions(item)?.h;
+        const plan=!!(item.canopy||item.skins?.length||item.plan?.length||item.openings?.length) && r.w===dimensions(item)?.w && r.h===dimensions(item)?.h;
         g.append(el('title',{},title));
         const frame=el('rect',{x:-w/2,y:-h/2,width:w,height:h,stroke:color,'stroke-width':active?2.6:1.5,
             fill:ghost?'#d8edff':bad?'#ffdbcf':plan?'#fffefa':palette[i%palette.length],
             'stroke-dasharray':ghost?'6 4':'none','pointer-events':'all'});
+        if(item.canopy) frame.setAttribute('stroke-dasharray','6 4');
         if(plan){
             g.append(el('rect',{x:-w/2,y:-h/2,width:w,height:h,fill:'#fffefa',stroke:'none'}),planLayer(item,r,s));
             frame.setAttribute('fill',ghost?'#4398ed33':bad?'#f7553438':'none');

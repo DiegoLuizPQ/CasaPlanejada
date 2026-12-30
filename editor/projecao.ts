@@ -54,10 +54,12 @@ export function graphics(canvas:HTMLCanvasElement,scene:Scene):View|null {
         if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error('WebGL');
         gl.useProgram(program);
         gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-        gl.bufferData(gl.ARRAY_BUFFER,scene.body.byteLength+scene.roof.byteLength+scene.preview.byteLength,gl.STATIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER,scene.body.byteLength+scene.roof.byteLength+scene.preview.byteLength+scene.panes.byteLength,gl.STATIC_DRAW);
         gl.bufferSubData(gl.ARRAY_BUFFER,0,scene.body);
         if(scene.roof.length) gl.bufferSubData(gl.ARRAY_BUFFER,scene.body.byteLength,scene.roof);
         const start=(scene.body.length+scene.roof.length)/6;
+        const panes=start+scene.preview.length/6;
+        if(scene.panes.length) gl.bufferSubData(gl.ARRAY_BUFFER,panes*24,scene.panes);
         if(scene.preview.length) gl.bufferSubData(gl.ARRAY_BUFFER,start*24,scene.preview);
         const bind=(buf:WebGLBuffer)=>{
             gl.bindBuffer(gl.ARRAY_BUFFER,buf);
@@ -86,8 +88,14 @@ export function graphics(canvas:HTMLCanvasElement,scene:Scene):View|null {
                     previous=layer;
                 }
                 gl.drawArrays(gl.TRIANGLES,0,layer.glass);
+            }
+            if(layer||scene.panes.length){
                 gl.enable(gl.BLEND);gl.uniform1f(alpha,.32);
-                gl.drawArrays(gl.TRIANGLES,layer.glass,layer.mesh.length/6-layer.glass);
+                if(layer) gl.drawArrays(gl.TRIANGLES,layer.glass,layer.mesh.length/6-layer.glass);
+                if(scene.panes.length){
+                    bind(buffer);
+                    gl.drawArrays(gl.TRIANGLES,panes,(layer?scene.staticGlass:scene.panes.length)/6);
+                }
                 gl.disable(gl.BLEND);
             }
         }};
@@ -152,9 +160,11 @@ export function software(canvas:HTMLCanvasElement,scene:Scene):View{
         const meshes=roof?[scene.body,scene.roof]:[scene.body];
         if(layer) meshes.push(layer.mesh);
         else if(scene.preview.length) meshes.push(scene.preview);
+        if(scene.panes.length) meshes.push(scene.panes);
         for(const m of meshes){
-            for(let i=0;i<m.length;i+=18){
-                pane=!!layer&&m===layer.mesh&&i>=layer.glass*6;
+            const limit=layer&&m===scene.panes?scene.staticGlass:m.length;
+            for(let i=0;i<limit;i+=18){
+                pane=m===scene.panes||!!layer&&m===layer.mesh&&i>=layer.glass*6;
                 const a=point(m,i),b=point(m,i+6),c=point(m,i+12);
                 if(a.z>=near&&b.z>=near&&c.z>=near){triangle(a,b,c);continue;}
                 if(a.z<near&&b.z<near&&c.z<near) continue;

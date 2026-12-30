@@ -33,7 +33,7 @@ export function leaves(g:Portal,f:number,side:number):Solid[]{
             for(const i of [0,1]) panel(-w/2+(i+.5)*w/2*Math.cos(a),0,side*w/4*Math.sin(a),w/2,h,(i?-1:1)*side*a);
             break;
         }
-        case 'slideDoor':case 'gateSlide':
+        case 'glassSlide':case 'slideDoor':case 'gateSlide':
             panel(-f*w,0,0,w,h);break;
         case 'window':case 'slideWindow':
             panel(-w/4,0,-depth*.54,w/2,h);
@@ -86,6 +86,7 @@ export function advance(d:Door,seconds:number,eye:Point,fly:boolean){
 }
 export function aim(world:World,doors:Door[],eye:Point,dir:Point){
     let near=2.65,found:Door|undefined;
+    for(const b of world.fence) near=Math.min(near,ray(b,eye,dir));
     for(const b of world.walls) near=Math.min(near,ray(b,eye,dir));
     for(const d of doors){
         let t=ray(d.gap,eye,dir);
@@ -104,8 +105,8 @@ export function aim(world:World,doors:Door[],eye:Point,dir:Point){
 }
 // Uma soleira de acesso fora da divisa só onde há portão de uma construção alinhado à borda.
 export function thresholds(world:World,corners:number[][]){
-    for(const g of world.portals){
-        if(!g.kind.startsWith('gate')) continue;
+    for(const g of [...world.portals,...world.free]){
+        if(g.y-g.h/2>.1) continue;
         for(let i=0;i<corners.length;i++){
             const [x,,z]=corners[i],[u,,v]=corners[(i+1)%corners.length];
             const span=Math.hypot(u-x,v-z);
@@ -143,12 +144,20 @@ export function surfaces(world:World,doors:Door[],target?:Door):Layer{
             panel(b,0,s*(b.h-t)/2,b.w-2*t,t,b.d+.008,color);
         }
     }
+    if(world.ground){
+        const b=world.ground;
+        panel(b,0,0,b.w,b.h,b.d,0xc5c4ab);
+    }
+    for(const b of world.fence){
+        panel(b,0,0,b.w,b.h,b.d,0xd5c8ae);
+        panel(b,0,b.h/2-.04,b.w,.08,b.d+.024,0x486c60);
+    }
     for(const b of world.pads) panel(b,0,0,b.w,b.h,b.d,0xbab6ac);
     for(const d of doors){
         const k=d.gap.kind,gate=k.startsWith('gate'),window=catalog[k].group==='Janelas';
         if(d===target) rim({...d.gap,d:d.gap.d+.048},.025,0xffb647);
         for(const b of d.panels){
-            if(window){
+            if(window||k==='glassSlide'){
                 rim(b,.046,d===target?0xffb647:0x27534d);
                 panel(b,0,0,b.w,b.h,.005,0x82cbdf,0,true);
             }else{
