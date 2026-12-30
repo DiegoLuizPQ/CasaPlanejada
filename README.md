@@ -3,15 +3,16 @@
 </p>
 
 <h1 align="center">CasaPlanejada</h1>
-<p align="center"><strong>Desenhe a planta da casa e veja como ela cabe no terreno.</strong></p>
+<p align="center"><strong>Desenhe a planta em 2D e caminhe pela casa em 3D.</strong></p>
 <p align="center">
   <a href="https://casaplanejada.goootech.net/">Ver demonstração</a> ·
+  <a href="#visita-3d">Visita 3D</a> ·
   <a href="#arquitetura">Arquitetura</a> ·
   <a href="#segurança">Segurança</a> ·
   <a href="#execução-local">Execução local</a>
 </p>
 
-O **CasaPlanejada** é um editor 2D para quem está planejando construir. Com ele, você pode testar se a casa, a garagem e a área de lazer cabem no lote depois de descontar os recuos e ver quanto espaço sobra para o quintal.
+O **CasaPlanejada** ajuda a testar uma ideia de casa antes da obra. Distribua as construções no terreno, desenhe os ambientes e confira em primeira pessoa se o caminho da garagem até a cozinha funciona com as portas que você escolheu.
 
 Na [demonstração pública](https://casaplanejada.goootech.net/), alterne entre **Terreno** e **Planta 2D** sem criar uma conta. O exemplo mostra uma casa de 100 m² e três anexos em um lote de 288 m². As faixas em bege representam os recuos.
 
@@ -20,6 +21,21 @@ Na [demonstração pública](https://casaplanejada.goootech.net/), alterne entre
   <img src="docs/planta-2d.png" width="49%" alt="Planta da mesma casa, com dois quartos, banheiro, cozinha, sala, portas e janelas">
 </p>
 
+## Visita 3D
+
+Depois de entrar com o Quati, abra **Terreno → Ver em 3D**. A maquete usa a planta do projeto. Para testar outra distribuição, edite a planta em 2D, salve e abra a visita novamente.
+
+<p align="center">
+  <img src="public/assets/maquete-3d.webp" width="46%" alt="Maquete de exemplo sem laje, com casa, área de lazer, academia e garagem">
+  <img src="public/assets/primeira-pessoa.webp" width="52%" alt="Porta de vidro de correr em destaque na visita em primeira pessoa">
+</p>
+
+- **Maquete no computador e no celular** — gire, aproxime, escolha uma construção e alterne a laje para observar os ambientes. No toque, arraste para olhar e use as setas na tela ao entrar.
+- **Primeira pessoa no PC** — clique em **Entrar**, use o mouse para olhar e caminhe com WASD ou as setas. Aproxime-se de uma folha móvel e pressione **E** ou clique para abrir ou fechar. Uma porta fechada bloqueia a passagem.
+- **Pausa no PC** — com **Esc**, oculte o muro, alterne a gravidade para voar ou volte à maquete. As escolhas da visita são temporárias.
+
+Veja os [controles, regras de geometria e testes da visita](docs/ambiente-3d.md).
+
 ## Do terreno à planta
 
 | Etapa | O que a pessoa pode fazer |
@@ -27,20 +43,23 @@ Na [demonstração pública](https://casaplanejada.goootech.net/), alterne entre
 | Definir o terreno | Informar as medidas de um lote retangular ou editar os vértices de um lote irregular. Definir um recuo para cada divisa. |
 | Distribuir as construções | Posicionar e girar a casa e os anexos. Conferir se alguma construção invade um recuo ou se sobrepõe a outra. |
 | Organizar os ambientes | Experimentar sugestões de distribuição, mover e redimensionar cômodos e acompanhar a área disponível. |
-| Detalhar a planta | Escolher entre [19 tipos de abertura](app/openings.json), incluindo portas, janelas, passagens e portões. Ajustar a parede, a posição e a largura. |
+| Detalhar a planta | Escolher entre [20 tipos de abertura](app/openings.json), incluindo portas, janelas, passagens e portões. Ajustar a parede, a posição e a largura. |
+| Definir acabamentos | Em **Paredes e cobertura**, escolher vidro ou meia parede com altura e passagem ajustáveis. Uma construção aberta pode ter só colunas e teto. Em **Aberturas**, escolher uma porta de vidro de correr. |
+| Conferir a circulação | Cadastrar uma porta em uma face da divisória. A visita recorta as paredes em contato, inclusive em construções encostadas. |
 | Retomar o estudo | Salvar projetos na conta, registrar anotações e comparar a mesma construção em terrenos diferentes. |
 
 Os recuos são informados por quem desenha. O editor verifica a geometria do estudo. A análise das normas locais e o projeto executivo ficam a cargo do profissional responsável pela obra.
 
 ## Arquitetura
 
-**PHP 8.3+ · MariaDB · TypeScript · Konva · Canvas 2D**
+**PHP 8.3+ · MariaDB · TypeScript · Konva · Canvas 2D · WebGL 2**
 
 A planta pertence à construção. O terreno guarda a referência a essa construção, sua posição e seu giro. Assim, ao mover uma porta, a próxima visualização do terreno já usa a planta atualizada. O sistema evita manter uma segunda cópia dos cômodos.
 
 | Decisão | Implementação |
 | --- | --- |
 | Separar medida e escala visual | O modelo usa milímetros inteiros. O [editor](editor/index.ts) projeta a planta na tela com Konva. Mudar o zoom preserva as medidas. |
+| Gerar a visita sob demanda | A [maquete](editor/maquete.ts) deriva do mesmo desenho. O [renderizador](editor/projecao.ts) usa WebGL 2 ou Canvas 2D no navegador. A [visita](editor/visita.ts) não grava uma cópia 3D do projeto. |
 | Validar o desenho em duas etapas | O [navegador](editor/parcel.ts) dá retorno durante a edição. O PHP confere [divisas e recuos](app/Parcel.php), [posições e sobreposições](app/SitePlan.php) e [ambientes e aberturas](app/FloorPlan.php) antes de gravar. |
 | Evitar perda de alterações entre abas | [Projects.php](app/Projects.php) confere o proprietário e a revisão na escrita. Se outra aba já salvou uma revisão mais recente, a gravação antiga é recusada. |
 
@@ -53,14 +72,14 @@ A planta pertence à construção. O terreno guarda a referência a essa constru
 
 ## Como os três sistemas se conectam
 
-A [Goootech](https://goootech.net/) apresenta o produto. O [Quati](https://quati.goootech.net/entrar) autentica a pessoa e fornece o menu de conta comum aos sites. O [CasaPlanejada](https://casaplanejada.goootech.net/) controla o acesso aos projetos e executa a edição das plantas.
+A [Goootech](https://goootech.net/) apresenta o produto. O [Quati](https://quati.goootech.net/entrar) autentica a pessoa e fornece o menu de conta comum aos sites. O [CasaPlanejada](https://casaplanejada.goootech.net/) controla o acesso aos projetos e reúne o editor 2D e a visita 3D.
 
 ## Estrutura do projeto
 
 | Diretório | Responsabilidade |
 | --- | --- |
 | [public/](public/) | Entrada HTTP, demonstração, estilos, fontes e JavaScript compilado. |
-| [editor/](editor/) | Código TypeScript, geometria, interação com a planta e testes do editor. |
+| [editor/](editor/) | Código TypeScript, geometria da planta, maquete, primeira pessoa e testes. |
 | [app/](app/) | Regras de planejamento, integração com o Quati e persistência via PDO. |
 | [tests/](tests/) | Testes de integração, migração e verificação da publicação. |
 | [bin/](bin/) · [ops/](ops/) | Ferramentas de linha de comando e rotinas de publicação. |
@@ -88,7 +107,9 @@ npm test
 npm run build
 ```
 
-O build verifica os tipos e gera [public/assets/editor.js](public/assets/editor.js) com esbuild.
+O build verifica os tipos e gera [editor.js](public/assets/editor.js) e [visita.js](public/assets/visita.js) com esbuild. A página pública usa imagens locais para ilustrar o 3D. O módulo da visita só é carregado ao abrir a maquete do projeto.
+
+Com Playwright e Chromium disponíveis, execute `node tests/visita-pc.cjs` na raiz para testar a navegação com projetos fictícios. Defina `CHROMIUM` se precisar indicar o caminho do executável.
 
 <details>
 <summary><strong>Testes de integração com MariaDB e identidade simulada</strong></summary>

@@ -12,7 +12,7 @@
         <div class="empty">
             <div class="illustration"><img src="<?= asset('casa.webp') ?>" width="1536" height="1024" alt=""></div>
             <h2>Nenhum projeto ainda</h2>
-            <p>Escolha “Novo projeto” para começar.</p>
+            <p>Escolha “Novo projeto” para começar. Desenhe a planta e coloque a construção no terreno para visitá-la em 3D.</p>
         </div>
     <?php else: ?>
         <ul class="project-list">

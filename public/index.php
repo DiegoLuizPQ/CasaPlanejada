@@ -64,6 +64,8 @@ session_write_close();
 function icon(string $id): void
 {
     static $paths = [
+        'cube' => 'M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10',
+        'panels' => 'M3 4h18v16H3zM12 4v16M3 13h9m3-3 2-2m-2 6 3-3',
         'layers' => 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
         'plus' => 'M5 12h14M12 5v14',
         'close' => 'm6 6 12 12M18 6 6 18',
@@ -87,10 +89,10 @@ function brand(): void
     ?><a class="brand" href="#inicio" aria-label="CasaPlanejada, início"><img src="<?= asset('logo.svg') ?>" width="40" height="44" alt=""><span>Casa<b>Planejada</b></span></a><?php
 }
 $features = [
-    ['land','Terreno','Desenhe o lote e indique os recuos, as faixas que precisam ficar livres junto às divisas.'],
-    ['layers','Construções','Mova e gire a casa, a garagem, a academia e a área de lazer no mesmo terreno.'],
-    ['plan','Planta 2D','Ajuste as medidas dos cômodos e escolha onde ficam as portas, as janelas e os portões.'],
-    ['lock','Privacidade','Os dados de cada projeto são criptografados com uma chave própria.'],
+    ['land','Terreno','Marque os recuos junto às divisas. Mova e gire a casa, a garagem e a área de lazer para ver o que cabe.'],
+    ['plan','Planta 2D','Ajuste as medidas dos cômodos e escolha entre 20 tipos de abertura, de uma passagem livre a um portão.'],
+    ['panels','Acabamentos','Experimente uma meia parede na cozinha, uma porta de vidro de correr ou uma cobertura só com colunas.'],
+    ['cube','Visita 3D','Gire a maquete, esconda a laje para ver os cômodos por cima e entre na casa para conferir os caminhos.'],
 ];
 ?>
 <!doctype html>
@@ -98,9 +100,19 @@ $features = [
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CasaPlanejada | <?= $logged ? ($current ? 'Projeto' : 'Meus projetos') : 'Planeje sua casa' ?></title>
+<title>CasaPlanejada | <?= $logged ? ($current ? 'Projeto' : 'Meus projetos') : 'Planta 2D e visita 3D' ?></title>
 <meta name="theme-color" content="#fcfaf4">
-<meta name="description" content="Desenhe a planta em 2D, coloque portas e janelas e veja como a casa e a garagem cabem no terreno. Grátis com sua conta Quati.">
+<meta name="description" content="Planeje seu terreno, desenhe a planta em 2D e explore a casa em 3D. Teste portas, paredes de vidro e a circulação em primeira pessoa no PC.">
+<?php if (!$logged): ?>
+<link rel="canonical" href="https://casaplanejada.goootech.net/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:url" content="https://casaplanejada.goootech.net/">
+<meta property="og:title" content="CasaPlanejada | Planta 2D e visita 3D">
+<meta property="og:description" content="Veja o que cabe no terreno e percorra os ambientes da sua planta em primeira pessoa no PC.">
+<meta property="og:image" content="https://casaplanejada.goootech.net<?= asset('maquete-3d.webp') ?>">
+<meta property="og:image:alt" content="Maquete de exemplo com a casa e três anexos vistos de cima.">
+<?php endif ?>
 <link rel="icon" href="/favicon.ico?v=<?= VERSION ?>" sizes="any">
 <link rel="icon" type="image/svg+xml" href="<?= asset('favicon.svg') ?>">
 <link rel="apple-touch-icon" href="<?= asset('icon-180.png') ?>">
@@ -118,6 +130,7 @@ $features = [
 <nav id="nav" aria-label="Principal">
     <a href="#inicio" aria-current="location">Início</a>
     <a href="#planejamento">Como funciona</a>
+    <a href="#visita-3d">Visita 3D</a>
     <a href="#duvidas">Dúvidas</a>
 </nav>
 <?php else: ?>
@@ -134,9 +147,9 @@ $features = [
 <?php else: ?>
 <section class="wrap hero">
 <div class="intro">
-    <div class="kicker">Planejamento gratuito em 2D</div>
-    <h1>Veja sua casa<br><em>no terreno.<svg aria-hidden="true" viewBox="0 0 380 18" preserveAspectRatio="none"><path d="M2 15Q148 -5 377 8Q378 9 374 10Q183 3 4 17Z"/></svg></em></h1>
-    <p>Desenhe os cômodos, coloque portas e janelas e veja quanto espaço sobra para a garagem e a área de lazer.</p>
+    <div class="kicker">Planejamento gratuito</div>
+    <h1>Da planta 2D<br><em>à visita 3D.<svg aria-hidden="true" viewBox="0 0 380 18" preserveAspectRatio="none"><path d="M2 15Q148 -5 377 8Q378 9 374 10Q183 3 4 17Z"/></svg></em></h1>
+    <p>Desenhe sua casa, encaixe a garagem no terreno e explore a maquete. No computador, caminhe pelos cômodos e abra as portas como se estivesse lá.</p>
     <div class="actions"><a class="button" href="/entrar.php">Entrar com Quati <?php icon('arrow') ?></a><a href="#planejamento">Como funciona <?php icon('down') ?></a></div>
     <div class="hint"><?php icon('lock') ?> Cada projeto tem sua própria chave de criptografia.</div>
 </div>
@@ -151,16 +164,34 @@ $features = [
 </div>
 </section>
 <section id="planejamento" class="features"><div class="wrap">
-<div class="heading"><h2>Do lote à planta da casa</h2></div>
+<div class="heading"><h2>Como planejar sua casa</h2></div>
 <div class="grid">
 <?php foreach ($features as [$id,$title,$text]): ?>
 <article><div class="symbol"><?php icon($id) ?></div><h3><?= $title ?></h3><p><?= $text ?></p></article>
 <?php endforeach ?>
 </div>
 </div></section>
+<section class="wrap tour-preview" id="visita-3d" aria-labelledby="tour-title-public">
+<div class="kicker">Visita 3D</div>
+<h2 id="tour-title-public">Como é ir da sala até a cozinha?</h2>
+<div class="tour-views">
+    <figure>
+        <img src="<?= asset('maquete-3d.webp') ?>" width="1280" height="1029" alt="Maquete sem laje com cômodos, portas e janelas à direita e três anexos à esquerda." loading="lazy">
+        <figcaption><h3>Veja o conjunto</h3>
+        <p>Na aba Terreno do seu projeto, escolha <strong>Ver em 3D</strong>. No computador ou no celular, gire a maquete e aproxime a vista para conferir a distância entre as construções.</p></figcaption>
+    </figure>
+    <figure>
+        <img src="<?= asset('primeira-pessoa.webp') ?>" width="1050" height="720" alt="Vista em primeira pessoa com a porta de vidro de correr em destaque e a dica para abrir." loading="lazy">
+        <figcaption><h3>Caminhe por dentro no PC</h3>
+        <p>Selecione a construção e clique em <strong>Entrar</strong>. Ande com as setas ou WASD. Chegue perto de uma porta, mire e clique ou pressione <strong>E</strong> para abrir e fechar.</p></figcaption>
+    </figure>
+</div>
+</section>
 <section id="duvidas" class="wrap faq">
 <div><div class="kicker">Dúvidas frequentes</div><h2>Antes de começar</h2><img class="watercolor" src="<?= asset('casa.webp') ?>" width="1536" height="1024" alt="" loading="lazy"></div>
 <div>
+<details><summary>Como mudo as paredes e as portas?</summary><p>Na planta 2D, abra “Paredes e cobertura” para escolher o lado, ajustar a altura de uma meia parede com passagem ou usar vidro. Em “Aberturas”, escolha o tipo e a largura da porta. Salve a planta e volte ao terreno para conferir em 3D.</p></details>
+<details><summary>O que posso testar durante a visita?</summary><p>No PC, caminhe entre os ambientes e teste portas, portões e janelas móveis. Pressione Esc para mostrar ou ocultar o muro, desligar a gravidade para voar ou voltar à maquete. Esses testes não alteram a planta salva. No celular, use os gestos de toque para explorar a maquete e as setas na tela para se deslocar por dentro.</p></details>
 <details><summary>Posso comparar terrenos?</summary><p>Sim. Cadastre mais de um terreno no projeto e experimente posições diferentes para as mesmas construções. Ao editar a planta de uma construção, você atualiza todos os terrenos que usam essa planta.</p></details>
 <details><summary>Como entro ou crio uma conta?</summary><p>Escolha “Entrar” e siga para o Quati. Lá, use sua conta ou siga as etapas para criar uma. Depois de entrar, você volta ao CasaPlanejada. Se a solicitação expirar durante o cadastro, basta entrar novamente.</p></details>
 <details><summary>Preciso pagar ou ter uma empresa?</summary><p>Não. O CasaPlanejada é gratuito e foi pensado para quem quer planejar a própria casa.</p></details>

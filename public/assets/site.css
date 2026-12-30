@@ -837,6 +837,17 @@ html:has(#floor-editor[open],#lot-editor[open]) {overflow:hidden}
 @media(max-width:1000px){.sample-head{justify-content:center}.sample-head strong{font-size:.9rem}}
 @media(max-width:760px){.sample{margin:28px auto 0;max-width:510px}.drawing svg{height:auto;aspect-ratio:1}.watercolor{max-width:330px;margin:auto}.sample p{font-size:.78rem}.hero:has(.showcase) h1{font-size:clamp(2.6rem,12vw,4.3rem)}}
 
+/* Exemplos públicos da visita. O módulo 3D só é necessário dentro do projeto. */
+@media(min-width:761px) and (max-width:900px){#nav{gap:16px}#nav a{font-size:.89rem}}
+.tour-preview {padding-block:clamp(44px,6vw,88px);border-bottom:1px solid var(--border)}
+.tour-preview h2 {margin:14px 0 32px;text-wrap:balance}
+.tour-views {display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,3vw,48px)}
+.tour-views figure {margin:0;min-width:0}
+.tour-views img {display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:contain;background:#eff3e9;border-radius:20px;border:1px solid var(--border)}
+.tour-views figure:last-child img {object-fit:cover}
+.tour-views p {max-width:52ch;line-height:1.6}
+@media(max-width:760px){.tour-views{grid-template-columns:1fr;gap:32px}}
+
 /* Visita 3D. A barra de controles nunca cobre a maquete. */
 .lot-actions .tour-open {background:var(--green);color:white;border-color:var(--green)}
 .lot-actions .tour-open:hover {background:#0d372c}
