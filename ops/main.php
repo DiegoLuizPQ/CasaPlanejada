@@ -7,6 +7,7 @@ export HOME=/home/goootech GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
 export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
 repo=CasaPlanejada
 branch=feature/terreno-3d
+demo=5f81f9d71833c25fc1cb757d6ad1f93ce4f8197a
 parent=ba8384230d9443ca96391ab92771be5b249320f5
 finishes=4b80316451fc39cda26d7ee0d9b0df4660e4aba1
 shared=62b47717cfbd13cb776eaa8d068a31875d208689
@@ -69,7 +70,8 @@ ref=refs/heads/$branch
 [[ $(git ls-remote --exit-code origin "$ref") == "$target"$'\t'"$ref" ]] || fail "Branch divergente"
 git fetch --no-recurse-submodules --no-auto-maintenance --no-tags --no-prune origin "$ref:refs/remotes/origin/$branch"
 [[ $(git rev-parse "refs/remotes/origin/$branch") == "$target" ]] || fail "Destino divergente."
-[[ $(git rev-list --parents -1 "$target") == "$target $parent" &&
+[[ $(git rev-list --parents -1 "$target") == "$target $demo" &&
+   $(git rev-list --parents -1 "$demo") == "$demo $parent" &&
    $(git rev-list --parents -1 "$parent") == "$parent $finishes" &&
    $(git rev-list --parents -1 "$finishes") == "$finishes $shared" &&
    $(git rev-list --parents -1 "$shared") == "$shared $fps" &&
@@ -84,7 +86,7 @@ b4a9545a385e9701482be56a0efee678d467d9c586ec476f2c5986cfaa24e96c  VERSION.txt
 38daadf0c8e24421850ff3740c68ee41025ef610a48bbf1a76e79cc0ba67a098  app/tour-view.php
 dbfdc8dc1c227f94c4d537a72670f70e7fc15ea1c052f1f924408af2ee6d6f9b  app/workspace-view.php
 47cb2e5d0534155c4512ffeb1c1855df2a763ead9992ae437b1adf2f428b165b  docs/ambiente-3d.md
-2a060fc8097d47e473abed8797044b9551d85edbb74c761aade7f5687f80d54e  public/assets/site.css
+b9b9df75a42505f2ceba4abd74d62c73729cb3c56844d6dadd9efa38ddbbe790  public/assets/site.css
 8b257f89129df6096576c37da3e95e5c96db5ad53cdd1e45d9c1d0db8ca689ea  public/assets/site.js
 5f7f09d435e5ca5b5e81fa41ac16fc3e1dcabdfbfde7688528e732a6c53b2be2  public/index.php
 66ea9e59c45ae2c709a5c6d4b079bbd455709a22c4322fc3c775a09f15bc118a  tests/login.mjs

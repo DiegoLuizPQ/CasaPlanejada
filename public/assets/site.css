@@ -863,8 +863,8 @@ html:has(#floor-editor[open],#lot-editor[open]) {overflow:hidden}
 .lot-actions .tour-open:hover {background:#0d372c}
 html:has(#tour[open]) {overflow:hidden}
 /* Em tela cheia o navegador pode elevar a raiz acima do diálogo. Preservar a rolagem. */
-body:not(.workspace):has(#tour[open]) > :not(main),
-body:not(.workspace):has(#tour[open]) > main > :not(#tour) {visibility:hidden}
+body:has(> main > #tour[open]):has([data-demo-tour]) > :not(main),
+body:has(> main > #tour[open]):has([data-demo-tour]) > main > :not(#tour) {visibility:hidden}
 @media(max-width:350px){.hero .actions .button svg{display:none}}
 #tour {
     position:fixed;inset:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;
