@@ -8,7 +8,8 @@ export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
 repo=CasaPlanejada
 branch=feature/terreno-3d
 demo=5f81f9d71833c25fc1cb757d6ad1f93ce4f8197a
-parent=ba8384230d9443ca96391ab92771be5b249320f5
+parent=a518b1ddc15fad582bd4bff468db209199341193
+landing=ba8384230d9443ca96391ab92771be5b249320f5
 finishes=4b80316451fc39cda26d7ee0d9b0df4660e4aba1
 shared=62b47717cfbd13cb776eaa8d068a31875d208689
 fps=94840c69ba00521abdd2f5392d337a39ceaa6e58
@@ -55,11 +56,11 @@ old=$(git rev-parse HEAD)
 previous=$(git branch --show-current)
 echo "INÍCIO | $repo | $old | ${previous:-destacado}"
 if [[ $old == "$parent" && -z $previous ]]; then
-    version=1.12.1
-elif [[ $old == "$target" && -z $previous ]]; then
     version=1.13.0
+elif [[ $old == "$target" && -z $previous ]]; then
+    version=1.13.1
 else
-    fail "Esperava a revisão destacada 1.12.1 publicada ou o destino já ativo."
+    fail "Esperava a revisão destacada 1.13.0 publicada ou o destino já ativo."
 fi
 verify_main(){
     [[ $(git rev-parse refs/heads/main) == "$base" ]] || fail "Main local divergente."
@@ -70,28 +71,23 @@ ref=refs/heads/$branch
 [[ $(git ls-remote --exit-code origin "$ref") == "$target"$'\t'"$ref" ]] || fail "Branch divergente"
 git fetch --no-recurse-submodules --no-auto-maintenance --no-tags --no-prune origin "$ref:refs/remotes/origin/$branch"
 [[ $(git rev-parse "refs/remotes/origin/$branch") == "$target" ]] || fail "Destino divergente."
-[[ $(git rev-list --parents -1 "$target") == "$target $demo" &&
-   $(git rev-list --parents -1 "$demo") == "$demo $parent" &&
-   $(git rev-list --parents -1 "$parent") == "$parent $finishes" &&
+[[ $(git rev-list --parents -1 "$target") == "$target $parent" &&
+   $(git rev-list --parents -1 "$parent") == "$parent $demo" &&
+   $(git rev-list --parents -1 "$demo") == "$demo $landing" &&
+   $(git rev-list --parents -1 "$landing") == "$landing $finishes" &&
    $(git rev-list --parents -1 "$finishes") == "$finishes $shared" &&
    $(git rev-list --parents -1 "$shared") == "$shared $fps" &&
    $(git rev-list --parents -1 "$fps") == "$fps $first" &&
    $(git rev-list --parents -1 "$first") == "$first $fullscreen" &&
    $(git rev-list --parents -1 "$fullscreen") == "$fullscreen $base" ]] || fail "Histórico divergente."
-[[ $(git diff --no-renames --name-status "$parent" "$target") == $'M\tREADME.md\nM\tVERSION.txt\nA\tapp/tour-view.php\nM\tapp/workspace-view.php\nM\tdocs/ambiente-3d.md\nM\tops/main.php\nM\tpublic/assets/site.css\nM\tpublic/assets/site.js\nM\tpublic/index.php\nM\ttests/login.mjs\nM\ttests/visita-pc.cjs\nA\ttests/visita-publica.cjs' ]] || fail "Mudança fora do escopo."
+[[ $(git diff --no-renames --name-status "$parent" "$target") == $'M\tVERSION.txt\nM\tops/main.php\nM\tpublic/assets/site.css\nM\tpublic/assets/site.js\nM\tpublic/index.php\nM\ttests/visita-publica.cjs' ]] || fail "Mudança fora do escopo."
 git diff --check "$base" "$target"
-[[ $(git ls-tree "$target" README.md VERSION.txt app/tour-view.php app/workspace-view.php docs/ambiente-3d.md ops/main.php public/assets/site.css public/assets/site.js public/index.php tests/login.mjs tests/visita-pc.cjs tests/visita-publica.cjs | grep -c '^100644 blob ') == 12 ]] || fail "Modo inválido."
-checks='fe88ddb8b7067e63901b59031561b2e78976da9c5ecf40416dd7c5b9e0ec8530  README.md
-b4a9545a385e9701482be56a0efee678d467d9c586ec476f2c5986cfaa24e96c  VERSION.txt
-38daadf0c8e24421850ff3740c68ee41025ef610a48bbf1a76e79cc0ba67a098  app/tour-view.php
-dbfdc8dc1c227f94c4d537a72670f70e7fc15ea1c052f1f924408af2ee6d6f9b  app/workspace-view.php
-47cb2e5d0534155c4512ffeb1c1855df2a763ead9992ae437b1adf2f428b165b  docs/ambiente-3d.md
-b9b9df75a42505f2ceba4abd74d62c73729cb3c56844d6dadd9efa38ddbbe790  public/assets/site.css
-8b257f89129df6096576c37da3e95e5c96db5ad53cdd1e45d9c1d0db8ca689ea  public/assets/site.js
-5f7f09d435e5ca5b5e81fa41ac16fc3e1dcabdfbfde7688528e732a6c53b2be2  public/index.php
-66ea9e59c45ae2c709a5c6d4b079bbd455709a22c4322fc3c775a09f15bc118a  tests/login.mjs
-610ebab0a0e3da26670466cbcc498cc5e3a0d096377ae97a0a6ccdde46044065  tests/visita-pc.cjs
-91c9534fc3f4c8b1e09a68487f548ac7c511d138be9e686fd2eb445d70734057  tests/visita-publica.cjs'
+[[ $(git ls-tree "$target" VERSION.txt ops/main.php public/assets/site.css public/assets/site.js public/index.php tests/visita-publica.cjs | grep -c '^100644 blob ') == 6 ]] || fail "Modo inválido."
+checks='ca0bc79c4cde0ad64e1ec9df2882425197b5ba85704a4ac6bd67f8f99936eb25  VERSION.txt
+7b6d68147bda9d8ceb16801621affcf2e62631bb425980962b6774400c3a6f7f  public/assets/site.css
+9d278df88b9e767f9bfdd52a17be43402df7a5d251418b9079e4aba437f4beca  public/assets/site.js
+c6e08063caf8e3d9932661dcc7dc91623ce785befe4e672dd85374cdc41c6a65  public/index.php
+5d28cb794b6bce220ca93e392578a9444d932de78ad9c0b64fa32db4d8b1ec96  tests/visita-publica.cjs'
 stage=$(mktemp -d "$HOME/.publish-$repo.XXXXXXXX")
 active=0
 finish(){
@@ -154,13 +150,19 @@ web(){
     php8.3 bin/testar-site.php --publicacao
     https "https://$domain/?v=$target"
     grep -Fq 'data-example' "$stage/body" || fail "Demonstracao"
-    grep -Fq 'Entrar com Quati' "$stage/body" || fail "Entrada"
+    grep -Fq '<a class="button small" href="/entrar.php">' "$stage/body" || fail "Entrada"
     if grep -Fq 'data-account-menu' "$stage/body"; then fail "Menu privado no visitante"; fi
-    local file v module
+    local file v module controls
     v=$(cat VERSION.txt)
     grep -Fq 'id="visita-3d"' "$stage/body" || fail "Seção da visita"
     grep -Fq 'property="og:title"' "$stage/body" || fail "Metadados"
-    if [[ $v == 1.13.0 ]]; then
+    if [[ $v == 1.13.1 ]]; then
+        controls=$(grep -F -A6 '<div class="sample-controls">' "$stage/body") || fail "Controles ausentes"
+        [[ $controls == *'Terreno</button>'*'Planta 2D</button>'*'data-demo-tour'*'Testar em 3D</button>'* ]] || fail "Controles da demonstração"
+        [[ $(grep -Fo 'href="/entrar.php"' "$stage/body" | wc -l) == 1 ]] || fail "Entrada duplicada"
+        echo "HTTPS OK | Terreno, Planta 2D e Testar em 3D | Entrar no topo"
+    fi
+    if [[ $v == 1.13.0 || $v == 1.13.1 ]]; then
         grep -Fq 'data-login=""' "$stage/body" || fail "Sessão inesperada"
         if grep -Eq 'data-model=|id="planner"|name="csrf"' "$stage/body"; then fail "Dados privados na página pública"; fi
         [[ $(grep -Fc 'data-demo-tour' "$stage/body") == 2 ]] || fail "Botões da demonstração"
@@ -212,9 +214,9 @@ verify_main
 activate
 sha256sum -c - <<< "$checks"
 git cat-file blob "$target:ops/main.php" | cmp - ops/main.php
-verify_runtime 1.13.0
+verify_runtime 1.13.1
 web
-echo "HTTPS OK | 1.13.0 | editor 2D e visita 3D"
+echo "HTTPS OK | 1.13.1 | editor 2D e visita 3D"
 clean
 verify_main
 [[ $(git ls-remote --exit-code origin "$ref") == "$target"$'\t'"$ref" ]] || fail "Branch mudou."

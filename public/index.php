@@ -150,14 +150,21 @@ $features = [
     <div class="kicker">Planejamento gratuito</div>
     <h1>Da planta 2D<br><em>à visita 3D.<svg aria-hidden="true" viewBox="0 0 380 18" preserveAspectRatio="none"><path d="M2 15Q148 -5 377 8Q378 9 374 10Q183 3 4 17Z"/></svg></em></h1>
     <p>Desenhe sua casa, encaixe a garagem no terreno e explore a maquete. No computador, caminhe pelos cômodos e abra as portas como se estivesse lá.</p>
-    <div class="actions"><a class="button" href="/entrar.php">Entrar com Quati <?php icon('arrow') ?></a><button type="button" data-demo-tour aria-haspopup="dialog" aria-controls="tour" hidden><?php icon('cube') ?> Testar em 3D</button></div>
     <div class="hint"><?php icon('lock') ?> Cada projeto tem sua própria chave de criptografia.</div>
 </div>
 <div class="showcase" data-example>
     <div class="illustration"><img src="<?= asset('casa.webp') ?>" width="1536" height="1024" alt="Aquarela de uma casa com telhado de barro, jardim e varanda."></div>
     <div class="sample" hidden>
-        <div class="sample-head"><strong>Projeto de exemplo</strong>
-        <div role="group" aria-label="Visualização do exemplo"><button type="button" aria-pressed="true">Terreno</button><button type="button" aria-pressed="false">Planta 2D</button></div></div>
+        <div class="sample-head">
+            <strong>Projeto de exemplo</strong>
+            <div class="sample-controls">
+                <div role="group" aria-label="Visualização do exemplo">
+                    <button type="button" aria-pressed="true">Terreno</button>
+                    <button type="button" aria-pressed="false">Planta 2D</button>
+                </div>
+                <button type="button" data-demo-tour aria-haspopup="dialog" aria-controls="tour" hidden><?php icon('cube') ?> Testar em 3D</button>
+            </div>
+        </div>
         <div class="drawing"></div>
         <p aria-live="polite"></p>
     </div>

@@ -1520,7 +1520,7 @@ function exampleTour() {
 function showExample(host) {
     const {lot,items,size,place}=examplePlan();
     const sample = host.querySelector('.sample');
-    const buttons = sample.querySelectorAll('button');
+    const buttons = sample.querySelectorAll('button[aria-pressed]');
     function render(detail) {
         const land = detail ? {name:'Planta da casa',measures:{...size(10000,10000),setbacks:{}},
             buildings:[place('house',0,0)]} : lot;

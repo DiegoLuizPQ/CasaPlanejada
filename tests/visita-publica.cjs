@@ -22,16 +22,40 @@ async function check(browser,origin,touch) {
     // Mesmo com parâmetros de projeto na URL a visita sempre usa a casa de exemplo.
     await page.goto(origin+'/?area=land&projeto='+'a'.repeat(32)+'&construcao=outra');
     const canvas=page.locator('#tour-view canvas');
-    const open=page.locator('.actions [data-demo-tour]');
+    const open=page.locator('.sample-controls [data-demo-tour]');
     const close=page.locator('#tour-close');
     const mode=page.locator('#tour-mode');
     const moduleCount=()=>requests.filter(p=>p==='/assets/visita.js').length;
     assert.equal(await page.locator('#planner,[data-model],[name=csrf],form.notes').count(),0);
     assert.equal(await page.locator('html').getAttribute('data-login'),'');
-    assert.equal(await page.locator('.actions a').getAttribute('href'),'/entrar.php');
-    await page.locator('.sample button').nth(1).click();
+    const login=page.locator('header a[href="/entrar.php"]');
+    assert.ok(await login.isVisible());
+    assert.equal((await login.innerText()).trim(),'Entrar');
+    assert.equal(await page.locator('.hero a[href="/entrar.php"]').count(),0);
+    await open.waitFor();
+    await page.evaluate(()=>document.fonts.ready);
+    const controls=page.locator('.sample-controls button');
+    assert.deepEqual(await controls.allInnerTexts().then(texts=>texts.map(t=>t.trim())),
+        ['Terreno','Planta 2D','Testar em 3D']);
+    for (const width of touch?[320,360,375,390]:[768,1050,1440,1050]) {
+        await page.setViewportSize({width,height:touch?800:720});
+        const aligned=await controls.evaluateAll(buttons=>{
+            const box=buttons[0].closest('.sample').getBoundingClientRect();
+            const rects=buttons.map(b=>b.getBoundingClientRect());
+            return rects.every((r,i)=>r.height>=44 && Math.abs(r.top-rects[0].top)<1 &&
+                r.left>=box.left && r.right<=box.right && (!i || r.left>=rects[i-1].right) &&
+                buttons[i].scrollWidth<=buttons[i].clientWidth+1);
+        });
+        assert.ok(aligned,'Controles em uma linha dentro do exemplo em '+width+'px');
+    }
+    const tabs=page.locator('.sample-controls [aria-pressed]');
+    assert.equal(await tabs.count(),2);
+    await tabs.nth(1).click();
+    await tabs.first().click();
+    assert.equal(await tabs.first().getAttribute('aria-pressed'),'true');
+    await tabs.nth(1).click();
     assert.equal(moduleCount(),0);
-    await open.click();
+    if(touch) await open.tap(); else await open.click();
     await canvas.waitFor();
     assert.equal(moduleCount(),1);
     assert.deepEqual(await page.locator('#tour-place option').allTextContents(),
@@ -64,6 +88,8 @@ async function check(browser,origin,touch) {
     assert.equal(await canvas.count(),0);
     assert.equal(await page.locator('header').isVisible(),true);
     assert.equal(await page.locator('.sample [aria-pressed=true]').textContent(),'Planta 2D');
+    assert.equal(await open.getAttribute('aria-pressed'),null);
+    assert.equal(await tabs.count(),2);
     await page.locator('.demo-invite [data-demo-tour]').click();
     await canvas.waitFor();
     assert.equal(await page.getAttribute('#tour-roof','aria-pressed'),'false');
@@ -89,21 +115,21 @@ async function interrupted(browser,origin){
     });
     await page.goto(origin);
     const pending=page.waitForRequest(r=>r.url().includes('/assets/visita.js'));
-    await page.click('.actions [data-demo-tour]');
+    await page.click('.sample-controls [data-demo-tour]');
     await pending;
     await page.click('#tour-close');
     const done=page.waitForResponse(r=>r.url().includes('/assets/visita.js'));
     release();await done;
-    await page.click('.actions [data-demo-tour]');
+    await page.click('.sample-controls [data-demo-tour]');
     await page.waitForSelector('#tour-view canvas');
     assert.equal(await page.locator('#tour-view canvas').count(),1);
     await page.click('#tour-close');
     fail=true;
     await page.reload();
-    await page.click('.actions [data-demo-tour]');
+    await page.click('.sample-controls [data-demo-tour]');
     await page.getByText('Não foi possível abrir o 3D.',{exact:false}).waitFor();
     await page.click('#tour-close');
-    assert.ok(await page.locator('.actions a').isVisible());
+    assert.ok(await page.locator('header a[href="/entrar.php"]').isVisible());
     await page.close();
     console.log('OK · fechar durante a importação e voltar após falha de rede');
 }
