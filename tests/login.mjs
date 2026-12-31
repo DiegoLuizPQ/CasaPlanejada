@@ -445,6 +445,15 @@ try {
     assert.equal(withHall.layout.places.length,2);
     assert.deepEqual(withHall.layout.places[0],placedSuite.layout.places[0]);
     assert.deepEqual(withHall.rooms[0].bath,bath);
+    const piece={id:withHall.rooms[0].id,bath:true,kind:'tank',x:100,y:200,w:380,d:640,z:780,q:1};
+    const fixed=(fixtures,section='house')=>({op:'layout',section,house:spare.id,
+        layout:JSON.stringify({...withHall.layout,fixtures})});
+    for(const change of [{bath:1},{kind:'other'},{id:suiteID},{x:-1},{y:4000},{q:4},{z:2700},{d:0},{w:'380'}])
+        await save(fixed([{...piece,...change}]),422);
+    await save(fixed(Array(101).fill(piece)),422);
+    assert.deepEqual((await save(fixed([piece]))).houses.at(-1).layout.fixtures,[piece]);
+    assert.deepEqual((await save(fixed(undefined,'land'))).houses.at(-1).floor.fixtures,[piece]);
+    assert.equal((await save(fixed([]))).houses.at(-1).layout.fixtures,undefined);
     const door={id:withHall.rooms[0].id,bath:false,kind:'door',side:'n',offset:100,width:800};
     const windowBath={...door,bath:true,kind:'window',width:1000};
     const apertures=openings=>({op:'layout',house:spare.id,layout:JSON.stringify({...withHall.layout,openings})});

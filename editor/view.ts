@@ -1,3 +1,4 @@
+import {drawFixtures,type Fixture} from './itens';
 import {marks,type Skin} from './acabamento';
 import {labelPosition,openingBounds,pixels} from './labels';
 import type {Area} from './suggestions';
@@ -6,7 +7,7 @@ import Konva from 'konva/lib/Core.js';
 import {bathRect,labelSpace,meters, type Corner,type Options,type Rect,type XY} from './geometry';
 
 const gutter=26,ink='#173e33',accent='#b95431';
-type Scene={skins?:Skin[],canopy?:boolean,rectangles:Rect[],openings:Opening[],selected:string,bathSelected:boolean,handle:boolean,bad:Set<string>,wall:number,
+type Scene={fixtures?:Fixture[],skins?:Skin[],canopy?:boolean,rectangles:Rect[],openings:Opening[],selected:string,bathSelected:boolean,handle:boolean,bad:Set<string>,wall:number,
     grid:number,dims:boolean,dragging:boolean};
 const interval=(n:number)=>{
     const base=10**Math.floor(Math.log10(n));
@@ -96,7 +97,7 @@ export class View {
     }
     private paint(c:CanvasRenderingContext2D) {
         if(!this.width) return;
-        const {canopy,skins,rectangles,openings,wall,selected,bathSelected,bad,handle,grid,dims,dragging}=this.scene();
+        const {canopy,skins,fixtures,rectangles,openings,wall,selected,bathSelected,bad,handle,grid,dims,dragging}=this.scene();
         const {frame,inset,rooms}=this.opt;
         const w=this.width,h=this.height,s=this.scale,x=this.left,y=this.top;
         const line=(a:number,b:number,d:number,e:number,color:string,width=1)=>{
@@ -228,6 +229,7 @@ export class View {
                 outline(x+focus.x*s,y+focus.y*s,focus.w*s,focus.h*s,conflict?'#ae2d20':accent,conflict,3);
             }
         }
+        if(fixtures?.length) drawFixtures(c,fixtures,rectangles,x,y,s);
         if(frame&&(canopy||skins?.length)){
             if(canopy) outline(x,y,frame.w*s,frame.h*s,ink,true,2);
             for(const m of marks({canopy,skins},rectangles,frame)){

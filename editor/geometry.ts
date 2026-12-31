@@ -1,3 +1,4 @@
+import {itemFits,type Fixture} from './itens';
 import {openingError,type Opening} from './openings';
 import type {Area} from './suggestions';
 export type XY = {x:number,y:number};
@@ -5,7 +6,7 @@ export type Box = {w:number,h:number,free:boolean};
 export type Place = XY & {id:string,turn:boolean};
 export type Rect = Place & Box & {bath?:Area};
 export type Size = {id:string,width:number,depth:number,unlock:true};
-export type Layout = {skins?:import('./acabamento').Skin[],canopy?:boolean,openings?:Opening[],wall:number,places:Place[],sizes:Size[],bathMoves:(Area & {id:string})[]};
+export type Layout = {fixtures?:Fixture[],skins?:import('./acabamento').Skin[],canopy?:boolean,openings?:Opening[],wall:number,places:Place[],sizes:Size[],bathMoves:(Area & {id:string})[]};
 export type Room = {
     id:string,name:string,box:Box|null,color:string[],index:number,
     area:number,resize:boolean,bath?:Area
@@ -87,6 +88,13 @@ export function measureProblem(plan:Layout,opt:Options,rooms:Map<string,Room>) {
             return 'Medidas ou posição do banheiro inválidas.';
         if(b && r && (b.x+b.w>r.w || b.y+b.h>r.h || b.w*b.h>=r.w*r.h))
             return 'O banheiro precisa caber na suíte e deixar espaço para o quarto.';
+    }
+    for(const item of plan.fixtures??[]) {
+        const owner=rooms.get(item.id);
+        if(!owner) return 'Confira o cômodo do item fixo.';
+        const bath=localBath(owner,plan),area=item.bath?bath:box(owner,plan);
+        if(!area || !itemFits(item,area,item.bath?undefined:bath))
+            return 'Um item fixo não cabe. Mova ou ajuste a peça antes de reduzir o cômodo.';
     }
     for(const o of plan.openings??[]) {
         const owner=rooms.get(o.id);

@@ -1,3 +1,5 @@
+import {projected} from './itens';
+import {drawItem} from './itens-3d';
 import {columns,visibleSide} from './acabamento';
 import {partitions,type Run} from './divisorias';
 import {solid, type World} from './volumes';
@@ -166,6 +168,9 @@ export function buildScene(land:Land,items:Item[],world?:World):Scene{
                 tile(bath.x,bath.y,bath.w,bath.h,91,0x9fcac6);
                 stop(bath,'Banho · '+r.name);
             }
+        }
+        for(const f of projected(item.fixtures??[],item.plan??[])){
+            drawItem(f,point,block,face,(...args)=>{ mesh=panes;face(...args);mesh=body; },world);
         }
         if(!home.stops.length) stop({x:0,y:0,w,h},item.name);
         if(item.canopy){

@@ -1,3 +1,4 @@
+import {fixtureSVG,type Fixture} from './itens';
 import {finishesSVG} from './acabamento';
 import {labelSpace,type Rect} from './geometry';
 import {labelPosition,pixels} from './labels';
@@ -8,7 +9,7 @@ import {area,bounds,box,type Edge,type Box,type Place,type State} from './parcel
 
 type Dimension={value:number|null,min:number|null,max:number|null};
 type Part=Rect & {index:number,name:string,colors:[string,string]};
-export type Item={skins?:import('./acabamento').Skin[],canopy?:boolean,plan?:Part[],wall?:number,openings?:Opening[],id:string,name:string,buildingType?:string,measures:{width:Dimension,depth:Dimension}};
+export type Item={fixtures?:Fixture[],skins?:import('./acabamento').Skin[],canopy?:boolean,plan?:Part[],wall?:number,openings?:Opening[],id:string,name:string,buildingType?:string,measures:{width:Dimension,depth:Dimension}};
 export type Land=Item & {measures:{setbacks:Record<string,number|null>},boundary?:Edge[],
     buildings?:(Omit<Place,'angle'> & {turn:boolean,angle?:number})[]};
 export const num=(v:number)=>String(Math.round(v)/1000).replace('.',',');
@@ -68,6 +69,7 @@ function planLayer(item:Item,r:Box,s:number) {
     const rooms=item.plan??[];
     const layer=el('g',{'data-floor':rooms.length,'pointer-events':'none',transform:'translate('+(-w/2)+' '+(-h/2)+')'});
     if(item.canopy){
+        if(item.fixtures?.length) layer.append(fixtureSVG(item.fixtures,rooms,0,0,s));
         layer.append(finishesSVG(item,rooms,r,0,0,s));
         return layer;
     }
@@ -114,6 +116,7 @@ function planLayer(item:Item,r:Box,s:number) {
         caption(g,pixels(labelSpace(room.w,room.h,room.bath),s,x,y),room.name,ink);
         layer.append(g);
     }
+    if(item.fixtures?.length) layer.append(fixtureSVG(item.fixtures,rooms,0,0,s));
     if(item.skins?.length) layer.append(finishesSVG(item,rooms,r,0,0,s));
     for(const m of marks) layer.append(el('rect',{x:0,y:-m.outside,width:m.span,height:m.inside+m.outside,
         transform:m.transform,stroke:'none',fill:'#fffefa'}));

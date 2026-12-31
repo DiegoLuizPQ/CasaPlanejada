@@ -959,3 +959,39 @@ body:has(> main > #tour[open]):has([data-demo-tour]) > main > :not(#tour) {visib
 #finish-dialog .form-actions {margin-top:16px}
 #finish-dialog #finish-gap {width:18px;height:18px;flex:none;accent-color:var(--green);margin:0}
 @media (max-width:460px){#finish-dialog {padding:14px}#finish-dialog .finish-row {gap:7px}}
+
+/* Planta de detalhe dos itens fixos */
+#floor-editor #ed-items {width:100%;margin-top:8px;color:white;background:var(--green);min-height:44px}
+#items-dialog {width:min(96vw,1000px);height:min(94dvh,710px);max-height:100dvh;max-width:100vw;padding:0;color:var(--green);background:#fffefa}
+#items-dialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr)}
+#items-dialog [hidden] {display:none!important}
+.fx-head {display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);padding:12px 18px}
+#fx-title {margin:0 auto 0 0;font-size:1.3rem}
+.fx-body {display:grid;grid-template-columns:minmax(0,1fr) 335px;min-height:0}
+.fx-tools,.fx-plan {min-width:0;padding:18px;overflow:auto}
+.fx-plan {display:grid;grid-template-rows:auto minmax(160px,1fr) auto;gap:12px;background:#eff3eb}
+#fx-plot {width:100%;height:100%;touch-action:none;user-select:none;cursor:grab;stroke:none;fill:none;overflow:visible}
+#fx-plot:active {cursor:grabbing}
+#items-dialog label {display:grid;gap:4px;min-width:0;font-size:13px;font-weight:650}
+#items-dialog :is(button,input,select) {min-width:0;min-height:44px;font-size:16px;padding:7px 10px;border-radius:10px;border:1px solid #bfcabc;background:white;color:#184b3e;box-sizing:border-box}
+#items-dialog :is(select,input) {width:100%}
+#items-dialog button {font-size:14px;font-weight:650}
+#items-dialog :is(#fx-save,#fx-add) {background:var(--green);color:white;border:0}
+#items-dialog #fx-add {width:100%;margin-top:10px}
+#items-dialog #fx-remove {color:#993d24}
+#items-dialog p {font-size:14px;line-height:1.4;margin:0}
+#items-dialog #fx-message {color:#914223;margin:9px 0}
+#fx-options {border-top:1px solid var(--border);padding-top:12px}
+.fx-row {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+#items-dialog #fx-note {margin-top:10px}
+@media(max-width:740px){
+    #items-dialog {width:100vw;height:100dvh;border-radius:0}
+    .fx-head {padding:7px 9px;gap:5px}
+    #fx-title {font-size:1rem}
+    #items-dialog button {padding-inline:8px}
+    .fx-body {display:block;overflow:auto}
+    .fx-plan {grid-template-rows:auto clamp(195px,32dvh,360px) auto;gap:7px}
+    .fx-plan,.fx-tools {padding:10px 14px;overflow:visible}
+    #items-dialog #fx-help {font-size:13px}
+    .fx-tools {padding-bottom:max(24px,env(safe-area-inset-bottom))}
+}

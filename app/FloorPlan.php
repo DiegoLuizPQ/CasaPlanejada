@@ -82,9 +82,12 @@ final class FloorPlan
         self::check(is_array($openings) && array_is_list($openings) && count($openings)<=600);
         // Clientes anteriores podem salvar outra medida sem enviar os acabamentos.
         $skins=$data['skins']??($house['layout']['skins']??[]);
+        $fixtures=array_key_exists('fixtures',$data)?$data['fixtures']:($house['layout']['fixtures']??[]);
+        self::check(is_array($fixtures) && array_is_list($fixtures) && count($fixtures)<=100,'Limite de 100 itens por construção.');
         $canopy=$data['canopy']??($house['layout']['canopy']??false);
         self::check(is_bool($canopy) && is_array($skins) && array_is_list($skins) && count($skins)<=404);
         $house['layout']=['version'=>1,'wall'=>self::mm($data['wall'] ?? null,500),'places'=>$data['places']];
+        if ($fixtures) $house['layout']['fixtures']=$fixtures;
         if ($canopy) $house['layout']['canopy']=true;
         if ($skins) $house['layout']['skins']=$skins;
         if ($openings) $house['layout']['openings']=$openings;
@@ -156,6 +159,47 @@ final class FloorPlan
         if (isset($plan['openings'])) {
             $house['layout']['openings']=self::openings($house,$plan['openings'],$reconcile);
         }
+        if (isset($plan['fixtures'])) {
+            $fixed=self::fixtures($house,$plan['fixtures'],$reconcile);
+            if ($fixed) $house['layout']['fixtures']=$fixed;
+            else unset($house['layout']['fixtures']);
+        }
+    }
+
+    // Medidas locais antes do giro, sem duplicar o item no terreno.
+    private static function fixtures(array $house,array $items,bool $reconcile): array
+    {
+        $models=json_decode(file_get_contents(__DIR__.'/fixtures.json'),true,4,JSON_THROW_ON_ERROR);
+        $rooms=array_column($house['rooms'],null,'id');
+        $result=[];
+        foreach ($items as $entry) {
+            self::check(is_array($entry));
+            $id=$entry['id']??null;
+            $bath=$entry['bath']??null;
+            $kind=$entry['kind']??null;
+            self::check(is_string($id) && is_bool($bath) && is_string($kind) && isset($models[$kind]),'Item fixo inválido.');
+            $room=$rooms[$id]??null;
+            if (!$room || ($bath && !isset($room['bath']))) {
+                if ($reconcile) continue;
+                self::check(false,'Confira o cômodo do item fixo.');
+            }
+            $size=$bath?[$room['bath']['w'],$room['bath']['h']]:self::shape($room['measures'],false);
+            $x=self::mm($entry['x']??null);
+            $y=self::mm($entry['y']??null);
+            $w=self::mm($entry['w']??null,10000);
+            $d=self::mm($entry['d']??null,10000);
+            $z=self::mm($entry['z']??null,2600);
+            $q=self::mm($entry['q']??null,3);
+            self::check(min($w,$d)>=40 && ($models[$kind][4]===0?$z===0:$z>=100),'Confira as medidas do item.');
+            [$width,$depth]=$q%2?[$d,$w]:[$w,$d];
+            self::check($size && $x+$width<=$size[0] && $y+$depth<=$size[1],
+                'Um item fixo não cabe mais. Mova ou ajuste a peça antes de reduzir o cômodo.');
+            $b=$room['bath']??null;
+            self::check($bath || !$b || $x+$width<=$b['x'] || $x>=$b['x']+$b['w']
+                || $y+$depth<=$b['y'] || $y>=$b['y']+$b['h'],'Um item do quarto ocupa o banho da suíte.');
+            $result[]=compact('id','bath','kind','x','y','w','d','z','q');
+        }
+        return $result;
     }
 
     // Coordenadas da parede antes do giro. Aberturas acompanham o cômodo.

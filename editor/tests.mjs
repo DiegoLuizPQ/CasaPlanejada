@@ -428,3 +428,4 @@ console.log('OK · alça de redimensionamento, bordas, zoom e centro livre nos c
     console.log('OK · visita 3D, giros, vãos compartilhados, recuos, lote côncavo, imutabilidade e limite de '+maxTriangles);
 }
 await import('./visita.test.mjs');
+await import('./itens.test.mjs');

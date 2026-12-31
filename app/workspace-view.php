@@ -306,11 +306,47 @@ $areas = [
             </div>
         </div>
         <button id="ed-openings" type="button">Aberturas</button>
+        <button id="ed-items" type="button">Itens fixos</button>
         <button id="ed-finish" type="button">Paredes e cobertura</button>
         <form id="ed-walls">
             <label>Parede (cm)<input id="ed-gap" inputmode="decimal" required maxlength="5"></label>
             <button>Organizar</button>
         </form>
+    </div>
+</dialog>
+<dialog id="items-dialog" aria-labelledby="fx-title">
+    <div class="fx-head">
+        <h2 id="fx-title">Itens fixos</h2>
+        <button type="button" id="fx-cancel">Cancelar</button>
+        <button type="button" id="fx-save">Aplicar</button>
+    </div>
+    <div class="fx-body">
+        <div class="fx-plan">
+            <label>Ambiente<select id="fx-room"></select></label>
+            <svg id="fx-plot" role="img" aria-label="Planta do cômodo. Selecione uma peça e arraste ou edite suas medidas."></svg>
+            <p id="fx-help"></p>
+        </div>
+        <div class="fx-tools">
+            <label>Catálogo<select id="fx-model"></select></label>
+            <button id="fx-add" type="button">+ Adicionar à planta</button>
+            <p id="fx-message" role="status"></p>
+            <button type="button" id="fx-adapt" hidden></button>
+            <div id="fx-options" hidden>
+                <label>Na planta<select id="fx-list"></select></label>
+                <div class="fx-row">
+                    <button type="button" id="fx-turn">Girar 90°</button>
+                    <button type="button" id="fx-remove">Remover</button>
+                </div>
+                <div class="fx-row">
+                    <label>Largura (cm)<input inputmode="decimal" id="fx-w" maxlength="7"></label>
+                    <label>Profund. (cm)<input inputmode="decimal" id="fx-d" maxlength="7"></label>
+                    <label>Da esquerda (cm)<input inputmode="decimal" id="fx-x" maxlength="8"></label>
+                    <label>De cima (cm)<input inputmode="decimal" id="fx-y" maxlength="8"></label>
+                </div>
+                <label id="fx-alt"><span id="fx-level"></span><input inputmode="decimal" id="fx-z" maxlength="6"></label>
+                <p id="fx-note"></p>
+            </div>
+        </div>
     </div>
 </dialog>
 <dialog id="finish-dialog" aria-labelledby="finish-title">

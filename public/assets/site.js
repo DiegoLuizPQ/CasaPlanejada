@@ -572,7 +572,7 @@ function initPlanning() {
         const initial=item.layout??{wall:0,places:pack(blocks.filter(b=>b.box).map(b=>({...b.box,id:b.id})),0)};
         const options={
             land,frame,inset,name:item.name,rooms:blocks,limit:capacity(m),arrange:pack,
-            initial:{skins:initial.skins??[],canopy:initial.canopy??false,wall:initial.wall,places:initial.places,sizes:[],openings:initial.openings??[],
+            initial:{fixtures:initial.fixtures??[],skins:initial.skins??[],canopy:initial.canopy??false,wall:initial.wall,places:initial.places,sizes:[],openings:initial.openings??[],
                 bathMoves:blocks.filter(r=>r.bath).map(r=>({id:r.id,...r.bath}))},
             save:async layout=>{
                 if(!await write({action:'plan',op:'layout',house:item.id,layout:JSON.stringify(layout)}))
@@ -608,13 +608,13 @@ function initPlanning() {
         if(projections.has(model)) return projections.get(model);
         const items=model.houses.map(h=>{
             if(!h.floor) return h;
-            const {parts,saved,wall,openings,skins,canopy}=h.floor;
+            const {parts,saved,wall,openings,skins,canopy,fixtures}=h.floor;
             const frame=shape(h.measures,true);
             if(!frame) return h;
             const placed=saved?parts:arrange(frame,parts).placed;
             const plan=placed.map(r=>({...r,turn:!!r.turn,w:r.turn?r.h:r.w,h:r.turn?r.w:r.h,
                 bath:r.bath && Casa2D.orientBath(r.bath,r.h,!!r.turn),colors:palette[r.index%palette.length]}));
-            return {...h,plan,wall,openings,skins,canopy};
+            return {...h,plan,wall,openings,skins,canopy,fixtures};
         });
         projections.set(model,items);
         return items;
@@ -721,6 +721,7 @@ function initPlanning() {
             drawing.append(block(x,y,w,h,'none',ink,2.3,frame.free||item.layout?.canopy));
             if(item.layout?.canopy||item.layout?.skins?.length)
                 drawing.append(Casa2D.finishesSVG(item.layout,rooms,frame,x,y,scale));
+            if(item.layout?.fixtures?.length) drawing.append(Casa2D.fixtureSVG(item.layout.fixtures,rooms,x,y,scale));
             addOpenings(drawing,marks);
             box.append(drawing);
         }

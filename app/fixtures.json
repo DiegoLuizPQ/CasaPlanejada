@@ -1,0 +1,23 @@
+{
+    "pedestal": ["Pia de banheiro","Lavatório com coluna",500,400,850],
+    "vanity": ["Pia de banheiro","Bancada com cuba de apoio",800,500,850],
+    "wallSink": ["Pia de banheiro","Suspensa compacta",450,350,850],
+    "single": ["Pia de cozinha","Inox com escorredor",1200,500,900],
+    "double": ["Pia de cozinha","Balcão com duas cubas",1800,600,900],
+    "left": ["Pia de cozinha","Bancada longa · cuba à esquerda",2400,600,900],
+    "right": ["Pia de cozinha","Bancada longa · cuba à direita",2400,600,900],
+    "tank": ["Vaso sanitário","Caixa acoplada",380,640,780],
+    "flush": ["Vaso sanitário","Convencional",370,550,400],
+    "hung": ["Vaso sanitário","Suspenso",360,520,420],
+    "square": ["Ralo","Quadrado",100,100,0],
+    "round": ["Ralo","Redondo",150,150,0],
+    "linear": ["Ralo","Linear",700,70,0],
+    "electric": ["Chuveiro","Elétrico de parede",180,300,2100],
+    "rain": ["Chuveiro","Ducha de teto",220,220,2200],
+    "lowTap": ["Torneira","Mesa · bica baixa",50,140,850],
+    "tallTap": ["Torneira","Mesa · bica alta",55,210,900],
+    "wallTap": ["Torneira","Parede",65,200,1150],
+    "screen": ["Box","Frontal · entrada à direita",1200,800,1900],
+    "corner": ["Box","Canto · entrada à direita",900,900,1900],
+    "mirror": ["Box","Canto · entrada à esquerda",900,900,1900]
+}

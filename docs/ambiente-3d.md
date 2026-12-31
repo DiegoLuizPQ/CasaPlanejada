@@ -78,3 +78,13 @@ Teste também com o mouse físico e em telas de toque nas duas orientações. Co
 ## Possibilidades futuras
 
 Edição direta na cena, pintura por face, revestimentos de piso e objetos decorativos ficam para etapas posteriores. O ponto de partida para essas extensões é manter a planta como única fonte de dados e reutilizar as validações e o histórico de edição.
+
+## Itens fixos
+
+Em **Construções → Editar planta → Itens fixos**, selecione o cômodo ou o banho da suíte. No celular, abra **Opções**. Adicione a peça, arraste ou digite as distâncias a partir do canto superior esquerdo do ambiente. **Girar 90°** muda a orientação da peça. **Aplicar** incorpora o conjunto como uma etapa no histórico de desfazer e refazer. Cancelar descarta o rascunho.
+
+- As dimensões iniciais do [catálogo](../app/fixtures.json) são referências para estudo. Confirme as medidas com a ficha do fabricante antes de comprar. A largura e a profundidade das pias incluem a bancada quando presente.
+- Adicione a torneira com a pia selecionada para sugerir uma posição sobre ela. No box, adicione a ducha e o ralo. As peças permanecem independentes. Mover uma pia depois não arrasta a torneira.
+- Os boxes representam painéis fixos de vidro com entrada livre. Na primeira pessoa no PC, os painéis, as pias e os vasos impedem atravessar. Ralos e peças aéreas não bloqueiam o piso. As peças são representações de escala e posição, sem simulação hidráulica.
+- A planta mostra as aberturas cadastradas no ambiente em azul. Avisos de proximidade ajudam a revisar a circulação, mas não verificam todas as interferências, o giro completo das portas ou normas de instalação.
+- O campo opcional `layout.fixtures` mantém posição, dimensões em milímetros e giro em quartos de volta, relativos ao cômodo antes do giro. Há até 100 itens por construção e permanece o limite de complexidade da visita. A projeção no terreno só usa os cômodos posicionados. O mesmo documento criptografado guarda a planta e os itens.

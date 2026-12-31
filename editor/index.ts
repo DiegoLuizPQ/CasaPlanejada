@@ -1,3 +1,5 @@
+import {editItems} from './itens-painel';
+import {fixtureSVG} from './itens';
 import {editFinish,finishesSVG} from './acabamento';
 import {terrain} from './terrain';
 import {openingPreview} from './preview';
@@ -53,7 +55,7 @@ function open(opt:Options) {
         const rectangles=list(trial??state);
         const bad=trial || pending()?conflicts(rectangles,opt.frame,state.wall):new Set<string>();
         if(invalid) bad.add(selected);
-        return {rectangles,skins:state.skins,canopy:state.canopy,wall:state.wall,selected,bathSelected,bad,openings:state.openings??[],
+        return {rectangles,fixtures:state.fixtures,skins:state.skins,canopy:state.canopy,wall:state.wall,selected,bathSelected,bad,openings:state.openings??[],
             handle:canResize(),grid:enabled('grid')?step():0,
             dims:enabled('dims'),dragging:!!trial};
     },el('fit'));
@@ -112,6 +114,8 @@ function open(opt:Options) {
         picker.disabled=!options.length;
         el('selection').hidden=!room;
         el('actions').hidden=!room?.box;
+        el('items').hidden=!!opt.site||opt.land;
+        el('items').textContent='Itens fixos'+(state.fixtures?.length?' · '+state.fixtures.length:'');
         el('finish').hidden=!frame;
         el('finish').textContent=state.canopy?'Aberta · colunas e teto':state.skins?.length?'Paredes e cobertura · '+state.skins.length:'Paredes e cobertura';
         el('openings').hidden=!!state.canopy || !(r || (!selected && frame)) || !!opt.site || opt.land;
@@ -273,6 +277,11 @@ function open(opt:Options) {
     click('frame',()=>finish('frame'));
     click('undo',()=>back(past,future));
     click('redo',()=>back(future,past));
+    click('items',()=>{
+        if(pending()) return feedback('Ajuste as posições antes de editar os itens fixos.');
+        if(!list().length) return feedback('Posicione um cômodo na planta primeiro.');
+        editItems(state,list(),rooms,selected,bathSelected,next=>commit(next));
+    });
     click('finish',()=>{
         if(pending()) return feedback('Ajuste as posições antes de editar as paredes.');
         if(frame) editFinish(state,frame,list(),rooms,selected,next=>commit(next));
@@ -527,9 +536,10 @@ function open(opt:Options) {
     shutdown=()=>{
         clearTimeout(countdown);clearTimeout(timer);clearTimeout(messageTimer);
         document.querySelector<HTMLDialogElement>('#openings-dialog')?.close();
+        document.querySelector<HTMLDialogElement>('#items-dialog')?.close();
         document.querySelector<HTMLDialogElement>('#finish-dialog')?.close();
         observer.disconnect();events.abort();view.stage.destroy();dlg.close();
         shutdown=()=>{};
     };
 }
-Object.assign(window,{Casa2D:{terrain,open,finishesSVG,openingPreview,labelPosition,suggest,standard,bathroom,orientBath,labelSpace,lock:()=>{terrain.lock();shutdown();}}});
+Object.assign(window,{Casa2D:{terrain,open,fixtureSVG,finishesSVG,openingPreview,labelPosition,suggest,standard,bathroom,orientBath,labelSpace,lock:()=>{terrain.lock();shutdown();}}});
