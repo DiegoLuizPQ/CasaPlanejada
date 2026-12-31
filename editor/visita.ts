@@ -1,3 +1,4 @@
+import {simulation} from './caminhada';
 import {desktop} from './primeira-pessoa';
 import {world} from './volumes';
 import {buildScene} from './maquete';
@@ -7,7 +8,7 @@ import type {Land,Item} from './lot-map';
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:AbortSignal){
     const pc=matchMedia('(pointer: fine)').matches||navigator.maxTouchPoints===0;
-    const geometry=pc?world():undefined;
+    const geometry=world();
     const scene=buildScene(land,items,geometry);
     const find=<T extends HTMLElement=HTMLButtonElement>(name:string)=>dialog.querySelector<T>('#tour-'+name)!;
     const on={signal};
@@ -23,7 +24,12 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
     const moving=()=>keys.size>0||fingers.size>0;
     const clear=()=>{keys.clear();fingers.clear();};
     const request=()=>{if(!frame&&!signal.aborted) frame=requestAnimationFrame(draw);};
-    const fps=geometry?desktop(dialog,scene,geometry,signal,()=>canvas,request,clear):undefined;
+    const fps=pc?desktop(dialog,scene,geometry,signal,()=>canvas,request,clear):undefined;
+    const touch=pc?undefined:simulation(scene,geometry);
+    const action=document.createElement('button'),dot=document.createElement('span');
+    action.type='button';action.className='tour-action';action.hidden=true;
+    dot.className='tour-dot';dot.hidden=true;dot.setAttribute('aria-hidden','true');
+    action.addEventListener('click',()=>{if(inside){touch?.use();request();}},on);
     const cleanup=()=>{
         clear();cancelAnimationFrame(frame);
         observer.disconnect();view?.dispose();panel.replaceChildren();
@@ -37,6 +43,8 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
         canvas.tabIndex=0;
         canvas.setAttribute('aria-label','Maquete 3D. Use as setas para navegar ou os controles da tela.');
         panel.replaceChildren(canvas);
+        if(touch) panel.append(dot,action);
+        let tap:{id:number,x:number,y:number}|undefined;
         if(!cpu) {
             try{view=graphics(canvas,scene)??undefined;}catch{view=undefined;}
             if(!view) return attach(true);
@@ -52,6 +60,7 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
             if(fps?.active) return;
             if(e.button!==0 && e.button!==2) return;
             canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
+            tap=inside&&!fingers.size&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:undefined;
             fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
         },on);
         const pair=()=>{
@@ -61,6 +70,7 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
         canvas.addEventListener('pointermove',e=>{
             const old=fingers.get(e.pointerId);
             if(!old) return;
+            if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>7) tap=undefined;
             const before=fingers.size===2?pair():null;
             fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
             if(before){
@@ -74,7 +84,19 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
             }
             request();
         },on);
-        const up=(e:PointerEvent)=>{if(fingers.delete(e.pointerId)) request();};
+        const up=(e:PointerEvent)=>{
+            if(!fingers.delete(e.pointerId)) return;
+            if(inside&&touch&&tap?.id===e.pointerId&&e.type==='pointerup'&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=7){
+                // Desprojetar o toque pelos mesmos eixos usados na renderização.
+                const rect=canvas.getBoundingClientRect(),axes=basis(touch.cam,rect.width/rect.height);
+                const u=(e.clientX-rect.left)*2/rect.width-1,v=1-(e.clientY-rect.top)*2/rect.height;
+                const a=u/Math.hypot(...axes.right)**2,b=v/Math.hypot(...axes.up)**2;
+                const dir=axes.front.map((f,i)=>f+a*axes.right[i]+b*axes.up[i]);
+                const length=Math.hypot(...dir);
+                touch.useAt({x:dir[0]/length,y:dir[1]/length,z:dir[2]/length});
+            }
+            tap=undefined;request();
+        };
         canvas.addEventListener('pointerup',up,on);
         canvas.addEventListener('pointercancel',up,on);
         canvas.addEventListener('lostpointercapture',up,on);
@@ -88,10 +110,12 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
         },{...on,passive:false});
     }
     function turn(dx:number,dy:number){
-        cam.yaw-=dx*.008;
-        cam.pitch=inside?clamp(cam.pitch-dy*.006,-1.25,1.4):clamp(cam.pitch+dy*.006,.12,1.565);
+        const camera=inside?touch!.cam:cam;
+        camera.yaw-=dx*.008;
+        camera.pitch=inside?clamp(camera.pitch-dy*.006,-1.25,1.4):clamp(camera.pitch+dy*.006,.12,1.565);
     }
     function move(side:number,forward:number){
+        if(inside){touch?.move(side,forward);return;}
         const c=Math.cos(cam.yaw),s=Math.sin(cam.yaw);
         cam.x+=side*c-forward*s;cam.z-=side*s+forward*c;
         const {x,z,radius}=scene.all,edge=radius+4;
@@ -125,18 +149,25 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
         if(keys.size){
             const n=(k:string)=>+keys.has(k);
             const side=n('d')-n('a'),ahead=n('w')-n('s');
-            if(inside) move(side*dt*2.1,ahead*dt*2.1);
-            else turn(side*dt*200,ahead*dt*180);
+            if(!inside) turn(side*dt*200,ahead*dt*180);
             request();
         }
-        const layer=fps?.active?fps.draw(dt):undefined;
-        const active=fps?.active?fps.moving:moving();
+        const mobile=inside?touch?.update(dt,keys):undefined;
+        const layer=fps?.active?fps.draw(dt):mobile?.layer;
+        if(mobile){
+            if(mobile.active) request();
+            action.hidden=!mobile.action;
+            if(action.textContent!==mobile.action) action.textContent=mobile.action;
+            const text=mobile.warning||'Arraste para olhar. Use as setas para andar. Toque na porta para abrir ou fechar.';
+            if(hint.textContent!==text) hint.textContent=text;
+        }
+        const active=fps?.active?fps.moving:moving()||mobile?.active;
         const pixels=light?(active?155000:680000):(active?900000:2100000);
         const ratio=Math.min(devicePixelRatio,light?1:1.75,Math.sqrt(pixels/(w*h)))*(slow&&active?.72:1);
         const width=Math.max(1,Math.round(w*ratio)),height=Math.max(1,Math.round(h*ratio));
         if(canvas.width!==width || canvas.height!==height){canvas.width=width;canvas.height=height;}
         const start=performance.now();
-        try{if(fps?.active) view.draw(fps.cam,fps.roof,layer);else view.draw(cam,covered);}catch{
+        try{if(fps?.active) view.draw(fps.cam,fps.roof,layer);else view.draw(mobile?touch!.cam:cam,covered,layer);}catch{
             if(!light){fps?.pause();view.dispose();clear();attach(true);request();}
             else {find('status').textContent='Falha ao desenhar. Volte à planta 2D.';clear();}
         }
@@ -146,7 +177,7 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
         clear();zoom=1;
         if(inside){
             const stop=focus.stops[room.selectedIndex];
-            Object.assign(cam,{x:stop.x,z:stop.z,y:1.65,distance:0,pitch:.29,yaw:stop.yaw});
+            touch!.place(stop);touch!.cam.pitch=.29;
         }else Object.assign(cam,{x:focus.x,z:focus.z,y:1.2,yaw:.48,pitch:focus===scene.all?.86:1.13});
         request();
     }
@@ -158,7 +189,8 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
         roof.setAttribute('aria-pressed',String(covered));
         roof.textContent=covered?'Ocultar laje':'Ver laje';
         roof.hidden=!scene.homes.length;
-        hint.textContent=inside?'Arraste para olhar. Use as setas para andar. A câmera atravessa paredes.':
+        dot.hidden=!inside;action.hidden=true;
+        hint.textContent=inside?'Arraste para olhar. Toque na porta para abrir ou fechar.':
             !scene.homes.length?'Terreno vazio. Insira construções no editor 2D.':
             'Arraste para girar. Use a pinça ou a roda do mouse para aproximar.';
         reset();
@@ -189,6 +221,7 @@ export function visit(dialog:HTMLDialogElement,land:Land,items:Item[],signal:Abo
     const key=(e:KeyboardEvent)=>arrows[e.key.toLowerCase()]??e.key.toLowerCase();
     dialog.addEventListener('keydown',e=>{
         if(fps?.active||e.altKey||e.ctrlKey||e.metaKey||e.target instanceof HTMLSelectElement) return;
+        if(inside&&key(e)==='e'&&!e.repeat){touch?.use();request();return;}
         if(!/^[wasd]$/.test(key(e))) return;
         e.preventDefault();keys.add(key(e));request();
     },on);

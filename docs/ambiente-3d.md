@@ -12,7 +12,7 @@ Na aba **Terreno**, use **Ver em 3D** em um lote com contorno ou lados definidos
 | Aproximar ou afastar | Roda do mouse | Pinça |
 | Deslocar a maquete | Arrastar com o botão direito ou Shift | Arrastar com dois dedos |
 
-No celular, **Entrar** abre uma câmera de inspeção livre. Arraste para olhar e use as setas na tela para se mover. A câmera pode atravessar paredes. Use **Vista aérea** para voltar à maquete. Para testar bloqueios físicos e acionar esquadrias, use um PC com mouse e teclado.
+No celular, toque em **Entrar**. Arraste para olhar, ande com as setas e toque na folha móvel próxima ou no botão que aparece ao mirar nela. Paredes, vidros e portas fechadas bloqueiam a caminhada. Se preferir, use a lista para ir direto a outro ambiente. **Vista aérea** retorna à maquete.
 
 ## Caminhar no PC
 
@@ -85,6 +85,12 @@ Em **Construções → Editar planta → Itens fixos**, selecione o cômodo ou o
 
 - As dimensões iniciais do [catálogo](../app/fixtures.json) são referências para estudo. Confirme as medidas com a ficha do fabricante antes de comprar. A largura e a profundidade das pias incluem a bancada quando presente.
 - Adicione a torneira com a pia selecionada para sugerir uma posição sobre ela. No box, adicione a ducha e o ralo. As peças permanecem independentes. Mover uma pia depois não arrasta a torneira.
-- Os boxes representam painéis fixos de vidro com entrada livre. Na primeira pessoa no PC, os painéis, as pias e os vasos impedem atravessar. Ralos e peças aéreas não bloqueiam o piso. As peças são representações de escala e posição, sem simulação hidráulica.
+- Selecione o box frontal ou de canto e escolha **Entrada do box → Porta de vidro de correr**. O vidro fixo e as duas folhas ocupam a frente. A seta mostra para onde as folhas recolhem. Deixe a traseira junto da parede. No frontal, as laterais precisam de paredes existentes. No canto, apoie o lado sem painel na segunda parede.
+- Novos boxes usam porta quando há espaço. A entrada anterior continua livre sem o campo opcional `slider`. Para instalar a porta, use pelo menos 70 × 45 cm e 100 cm de altura no editor. Dois terços da largura ficam livres ao abrir. São limites de simulação. A visita não dimensiona a instalação real.
+- Na primeira pessoa, aproxime-se e use **E**, clique ou toque. Saia do vão antes de fechar. A visita só guarda a posição das folhas enquanto estiver aberta. Os painéis, pias e vasos bloqueiam a caminhada. Ralos e peças aéreas deixam o piso livre.
+- Para mudar uma porta existente, selecione-a em **Aberturas** e escolha **Tipo → Porta de correr**. O início e a largura permanecem iguais. Em um vão cadastrado nas duas faces, confira os dois registros para os símbolos coincidirem no 2D. O 3D usa uma única folha e prioriza a de correr nos vãos coincidentes.
+- **Pia de cozinha → Pedra preta · inox e bica branca** começa com 180 × 60 cm e 90 cm de altura. A cuba rebaixada e a torneira giram junto com a peça. Posicione a borda traseira sob a janela e confira a folga da bica no 3D. As peças são representações de escala e posição, sem simulação hidráulica.
+- Para montar um L, abra **Paredes e cobertura**, escolha a divisa perpendicular à pia e selecione **Meia parede → Balcão de pedra preta**. A altura em metros inclui o tampo de 3 cm. A profundidade em centímetros começa em 40 e aceita de 20 a 100. A parede determina o comprimento. O recorte da passagem interrompe a pedra e a colisão.
+- **Alargar passagem em 10 cm** tenta distribuir 5 cm de cada lado e respeita a extremidade da parede. Ajuste o início e a largura manualmente se preciso. Se a passagem pertence ao cômodo vizinho, ajuste a largura em **Aberturas** desse cômodo em vez de criar uma segunda passagem.
 - A planta mostra as aberturas cadastradas no ambiente em azul. Avisos de proximidade ajudam a revisar a circulação, mas não verificam todas as interferências, o giro completo das portas ou normas de instalação.
 - O campo opcional `layout.fixtures` mantém posição, dimensões em milímetros e giro em quartos de volta, relativos ao cômodo antes do giro. Há até 100 itens por construção e permanece o limite de complexidade da visita. A projeção no terreno só usa os cômodos posicionados. O mesmo documento criptografado guarda a planta e os itens.

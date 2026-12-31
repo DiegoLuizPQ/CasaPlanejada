@@ -9,6 +9,7 @@ export function perimeter(world:World,corners:number[][]){
         if(!edge.w) continue;
         const gaps:number[][]=[];
         for(const g of [...world.portals,...world.free]){
+            if(g.box) continue;
             if(Math.abs(edge.c*g.s-edge.s*g.c)>1e-6) continue;
             const p=local(edge,g);
             if(Math.abs(p.z)>g.d/2+.002) continue;

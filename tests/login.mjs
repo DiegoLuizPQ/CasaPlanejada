@@ -450,6 +450,16 @@ try {
         layout:JSON.stringify({...withHall.layout,fixtures})});
     for(const change of [{bath:1},{kind:'other'},{id:suiteID},{x:-1},{y:4000},{q:4},{z:2700},{d:0},{w:'380'}])
         await save(fixed([{...piece,...change}]),422);
+    const granite={...piece,kind:'granite',w:1000,d:600,z:900};
+    await save(fixed([{...granite,d:250}]),422);
+    assert.deepEqual((await save(fixed([granite]))).houses.at(-1).layout.fixtures,[granite]);
+    const box={...piece,kind:'corner',w:800,d:800,z:1900};
+    for(const invalid of [{...piece,slider:true},{...box,slider:1},{...box,slider:true,w:500}])
+        await save(fixed([invalid]),422);
+    for(const entry of [box,{...box,slider:true},box]){
+        assert.deepEqual((await save(fixed([entry]))).houses.at(-1).layout.fixtures,[entry]);
+        assert.deepEqual((await save(fixed(undefined,'land'))).houses.at(-1).floor.fixtures,[entry]);
+    }
     await save(fixed(Array(101).fill(piece)),422);
     assert.deepEqual((await save(fixed([piece]))).houses.at(-1).layout.fixtures,[piece]);
     assert.deepEqual((await save(fixed(undefined,'land'))).houses.at(-1).floor.fixtures,[piece]);
@@ -507,8 +517,8 @@ try {
     const finish=(options,section='house')=>({...boundary([]),section,layout:JSON.stringify({
         wall:150,places:[],openings:[{...gate,kind:'glassSlide'}],...options})});
     const half={id:'frame',side:'w',mode:'half',height:1100};
-    const skins=[half,{id:'frame',side:'e',mode:'glass'}];
-    for(const skins of [[half,half],[{...half,height:2010}],[{...half,height:100}],
+    const skins=[{...half,counter:400},{id:'frame',side:'e',mode:'glass'}];
+    for(const skins of [[{...half,counter:199}],[{...half,counter:1001}],[{...half,mode:'glass',counter:400}],[half,half],[{...half,height:2010}],[{...half,height:100}],
         [{...half,side:'z'}],[{...half,id:'unknown'}],[{...half,mode:'unknown'}]])
         await save(finish({skins}),422);
     await save(finish({canopy:'false'}),422);

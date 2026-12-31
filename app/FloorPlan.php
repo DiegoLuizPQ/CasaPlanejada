@@ -114,11 +114,17 @@ final class FloorPlan
                 self::check(is_string($id) && ($id==='frame'||isset($rooms[$id]))
                     && in_array($side,['n','e','s','w'],true) && in_array($mode,['half','glass'],true)
                     && !isset($sides[$id.':'.$side]),'Confira o acabamento da parede.');
+                self::check($mode==='half' || !array_key_exists('counter',$skin),'O balcão requer uma meia parede.');
                 $spec=compact('id','side','mode');
                 if ($mode==='half') {
                     $height=self::mm($skin['height']??null,2000);
                     self::check($height>=400,'Use uma altura de 0,40 a 2 m.');
                     $spec['height']=$height;
+                    if (array_key_exists('counter',$skin)) {
+                        $depth=self::mm($skin['counter'],1000);
+                        self::check($depth>=200,'Use um tampo de 20 a 100 cm de profundidade.');
+                        $spec['counter']=$depth;
+                    }
                 }
                 $sides[$id.':'.$side]=$spec;
             }
@@ -191,13 +197,23 @@ final class FloorPlan
             $z=self::mm($entry['z']??null,2600);
             $q=self::mm($entry['q']??null,3);
             self::check(min($w,$d)>=40 && ($models[$kind][4]===0?$z===0:$z>=100),'Confira as medidas do item.');
+            if ($kind==='granite') {
+                self::check($w>=600 && $d>=400 && $z>=500 && $z<=2200,'Confira o tamanho da bancada com cuba e torneira.');
+            }
             [$width,$depth]=$q%2?[$d,$w]:[$w,$d];
             self::check($size && $x+$width<=$size[0] && $y+$depth<=$size[1],
                 'Um item fixo não cabe mais. Mova ou ajuste a peça antes de reduzir o cômodo.');
             $b=$room['bath']??null;
             self::check($bath || !$b || $x+$width<=$b['x'] || $x>=$b['x']+$b['w']
                 || $y+$depth<=$b['y'] || $y>=$b['y']+$b['h'],'Um item do quarto ocupa o banho da suíte.');
-            $result[]=compact('id','bath','kind','x','y','w','d','z','q');
+            $fixture=compact('id','bath','kind','x','y','w','d','z','q');
+            // Sem a chave, preserva a passagem livre dos boxes da 1.14.
+            if (array_key_exists('slider',$entry)) {
+                self::check($entry['slider']===true && $models[$kind][0]==='Box'
+                    && $w>=700 && $d>=450 && $z>=1000,'Confira as medidas e a porta do box.');
+                $fixture['slider']=true;
+            }
+            $result[]=$fixture;
         }
         return $result;
     }

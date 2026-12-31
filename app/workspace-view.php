@@ -343,6 +343,12 @@ $areas = [
                     <label>Da esquerda (cm)<input inputmode="decimal" id="fx-x" maxlength="8"></label>
                     <label>De cima (cm)<input inputmode="decimal" id="fx-y" maxlength="8"></label>
                 </div>
+                <label id="fx-entry" hidden>Entrada do box
+                    <select id="fx-door">
+                        <option value="slide">Porta de vidro de correr</option>
+                        <option value="free">Passagem livre</option>
+                    </select>
+                </label>
                 <label id="fx-alt"><span id="fx-level"></span><input inputmode="decimal" id="fx-z" maxlength="6"></label>
                 <p id="fx-note"></p>
             </div>
@@ -372,11 +378,17 @@ $areas = [
             <p id="finish-hint"></p>
             <section id="finish-half" hidden>
                 <label>Altura da meia parede (m)<input id="finish-height" inputmode="decimal" maxlength="6"></label>
+                <label class="finish-check"><input id="finish-counter" type="checkbox"> Balcão de pedra preta</label>
+                <label id="finish-stone" hidden>Profundidade do tampo (cm)
+                    <input id="finish-depth" inputmode="decimal" maxlength="5">
+                    <small>A altura inclui o tampo. Ele fica centralizado na parede e termina onde começa a passagem.</small>
+                </label>
                 <label class="finish-check"><input id="finish-gap" type="checkbox"> Passagem livre</label>
                 <div class="finish-row" id="finish-fields">
                     <label>Início (m)<input id="finish-offset" inputmode="decimal" maxlength="9"></label>
                     <label>Largura (m)<input id="finish-width" inputmode="decimal" maxlength="9"></label>
                 </div>
+                <button type="button" id="finish-widen">Alargar passagem em 10 cm</button>
             </section>
         </section>
         <p id="finish-error" role="alert" hidden></p>

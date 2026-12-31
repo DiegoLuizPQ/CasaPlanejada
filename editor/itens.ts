@@ -1,7 +1,7 @@
 import models from '../app/fixtures.json';
 import type {Rect,XY} from './geometry';
 export type Model=keyof typeof models;
-export type Fixture=XY & {id:string,bath:boolean,kind:Model,w:number,d:number,z:number,q:number};
+export type Fixture=XY & {id:string,bath:boolean,kind:Model,w:number,d:number,z:number,q:number,slider?:true};
 type Area=XY & {w:number,h:number};
 export const kinds=Object.keys(models) as Model[];
 export const category=(kind:Model)=>String(models[kind][0]);
@@ -47,11 +47,21 @@ export function at(f:Fixture,u:number,v:number){
 export const isBox=(k:Model)=>category(k)==='Box';
 export const isSink=(k:Model)=>category(k).startsWith('Pia');
 export const isHeavy=(k:Model)=>isSink(k)||category(k)==='Vaso sanitário';
+// Duas folhas telescópicas recolhem sobre o vidro fixo, inclusive no box de 90.
+export function boxFront(f:Fixture){
+    const gap=f.slider?f.w*2/3:Math.min(f.w*.58,650),left=f.kind==='mirror';
+    return {gap,left,x:left?0:f.w-gap};
+}
 export function glass(f:Fixture){
-    const gap=Math.min(f.w*.58,650),left=f.kind==='mirror';
+    const {gap,left}=boxFront(f);
     const panels=[{x:left?gap:0,y:f.d-15,w:f.w-gap,h:15}];
     if(f.kind!=='screen') panels.push({x:left?f.w-15:0,y:0,w:15,h:f.d});
     return panels;
+}
+// A cuba fica um pouco à direita do centro para deixar área de apoio.
+export function inset(f:Fixture){
+    const a=Math.min(520,f.w*.68),b=Math.min(355,f.d*.57);
+    return {cx:f.w*.55,cy:f.d*.55,a,b};
 }
 // Traços em milímetros compartilhados entre SVG e canvas.
 export function glyph(f:Fixture){
@@ -61,13 +71,24 @@ export function glyph(f:Fixture){
     const body=box(0,0,w,d),circle=oval(w/2,d/2,w/2,d/2);
     const bowl=(x:number)=>oval(x*w,d*.54,Math.min(w*.18,220),d*.32);
     const grid=Array.from({length:k==='linear'?12:4},(_,i)=>'M'+(w*(i+1)/(k==='linear'?13:5))+' '+d*.23+'v'+d*.54).join('');
-    if(isBox(k)) return glass(f).map(b=>box(b.x,b.y,b.w,b.h)).join('');
+    if(isBox(k)){
+        const panes=glass(f).map(b=>box(b.x,b.y,b.w,b.h)).join('');
+        if(!f.slider) return panes;
+        const {x,gap,left}=boxFront(f),mid=x+gap/2,s=left?1:-1;
+        return panes+box(x,d-(left?44:24),gap/2,18)+box(mid,d-(left?24:44),gap/2,18)
+            +'M'+(mid-s*gap*.23)+' '+(d-105)+'h'+s*gap*.46+'m'+(-s*65)+' -42l'+s*65+' 42l'+(-s*65)+' 42';
+    }
     if(category(k)==='Vaso sanitário') return oval(w/2,d*.6,w/2,d*.4)+oval(w/2,d*.6,w*.32,d*.27)+box(0,0,w,d*.2);
     if(k==='round'||k==='rain') return circle+oval(w/2,d/2,w*.31,d*.31);
     if(k==='square'||k==='linear') return body+grid;
     if(k==='electric') return box(.4*w,0,.2*w,d*.4)+oval(w/2,.65*d,w/2,d*.35);
     if(category(k)==='Torneira') return box(w*.3,d*.12,w*.4,d*.88)+oval(w/2,d*.12,w*.5,d*.12);
     if(category(k)==='Pia de banheiro') return body+oval(w/2,d*.54,Math.min(w*.42,200),d*.38);
+    if(k==='granite'){
+        const {cx,cy,a,b}=inset(f);
+        return body+box(cx-a/2,cy-b/2,a,b)+oval(cx,cy,29,29)+box(cx-16,75,32,cy-112)
+            +'M0 30h'+w;
+    }
     if(k==='double') return body+bowl(.29)+bowl(.71);
     return body+bowl(k==='right'?.76:.24)+(k==='single'?[.28,.43,.58,.73].map(y=>'M'+.52*w+' '+d*y+'h'+.4*w).join(''):'');
 }
@@ -80,7 +101,8 @@ export function symbol(f:Fixture,active=false){
     const pos=origin(f);
     const path=svgNode('path',{d:glyph(f),transform:'translate('+pos.x+' '+pos.y+') rotate('+90*f.q+')',
         'vector-effect':'non-scaling-stroke',stroke:active?'#bc4b23':'#17524d','stroke-width':active?2.3:1.2,
-        'stroke-linejoin':'round','fill-opacity':category(f.kind)==='Chuveiro'?0.35:1,fill:active?'#fce2c7':isBox(f.kind)?'#80cfcf':'#fffefa'});
+        'stroke-linejoin':'round','fill-opacity':category(f.kind)==='Chuveiro'?0.35:1,'fill-rule':f.kind==='granite'?'evenodd':'nonzero',
+        fill:active?'#fce2c7':f.kind==='granite'?'#303339':isBox(f.kind)?'#80cfcf':'#fffefa'});
     const t=svgNode('title',{});t.textContent=title(f.kind);path.append(t);
     return path;
 }
@@ -93,7 +115,7 @@ export function drawFixtures(c:CanvasRenderingContext2D,items:Fixture[],rooms:Re
     for(const f of projected(items,rooms)){
         const o=origin(f);
         c.save();c.translate(x+o.x*s,y+o.y*s);c.rotate(f.q*Math.PI/2);c.scale(s,s);
-        c.lineWidth=1.3/s;c.lineJoin='round';c.fillStyle='#fffefa';c.strokeStyle='#17524d';
-        const path=new Path2D(glyph(f));if(category(f.kind)!=='Chuveiro') c.fill(path);c.stroke(path);c.restore();
+        c.lineWidth=1.3/s;c.lineJoin='round';c.fillStyle=f.kind==='granite'?'#303339':'#fffefa';c.strokeStyle='#17524d';
+        const path=new Path2D(glyph(f));if(category(f.kind)!=='Chuveiro') c.fill(path,f.kind==='granite'?'evenodd':'nonzero');c.stroke(path);c.restore();
     }
 }

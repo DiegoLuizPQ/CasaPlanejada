@@ -1,5 +1,5 @@
-import {at,category,glass,isBox,isHeavy,type Fixture} from './itens';
-import {solid,type World} from './volumes';
+import {at,boxFront,category,inset,glass,isBox,isHeavy,type Fixture} from './itens';
+import {solid,type Portal,type World} from './volumes';
 
 type V=[number,number,number];
 type Face=(a:V,b:V,c:V,d:V,color:number,light?:number,shade?:number)=>void;
@@ -9,7 +9,7 @@ const ice=0xf5f6ef,water=0xa2cbd1,metal=0xa8b7bc,dark=0x415d63,oak=0xaf835d;
 // Geometria paramétrica de baixo custo. Primeiro o giro do item e do cômodo,
 // depois a transformação da construção (inclusive ângulos livres no terreno).
 export function drawItem(f:Fixture,point:(x:number,h:number,z:number)=>V,block:Block,
-    face:Face,glassFace:Face,world?:World){
+    face:Face,glassFace:Face,world?:World,display?:Portal[]){
     const {w,d,z,kind:k}=f,base=f.bath?91:88;
     const p=(u:number,v:number,h:number)=>{
         const {x,y}=at(f,u,v);
@@ -40,6 +40,15 @@ export function drawItem(f:Fixture,point:(x:number,h:number,z:number)=>V,block:B
             part(x,y,a,b,0,18,dark);part(x,y,a,b,z-22,z,metal);
             part(x,y,15,15,0,z,dark);part(x+a-15,y+b-15,15,15,0,z,dark);
             obstacle(x,y,a,b,z);
+        }
+        if(f.slider){
+            const {x,gap,left}=boxFront(f);
+            const a=p(left?x+gap:x,d-30,0),b=p(left?x:x+gap,d-30,0);
+            const door:Portal={...solid(a,b,z/1000,.018),box:true,kind:'glassSlide'};
+            world?.portals.push(door);
+            display?.push(door);
+            part(x,d-45,gap,42,z-18,z,metal);
+            part(x,d-45,gap,42,0,8,dark);
         }
         return;
     }
@@ -94,6 +103,55 @@ export function drawItem(f:Fixture,point:(x:number,h:number,z:number)=>V,block:B
             return;
         }
         case 'Pia de cozinha':{
+            if(k==='granite'){
+                const {a,b,cx,cy}=inset(f),x=cx-a/2,y=cy-b/2;
+                const slab=0x303339,edge=0x16191d;
+                // Quatro faixas deixam o recorte aberto sob a borda da pedra.
+                part(0,0,w,y,z-35,z,edge,slab);
+                part(0,y+b,w,d-y-b,z-35,z,edge,slab);
+                part(0,y,x,b,z-35,z,edge,slab);
+                part(x+a,y,w-x-a,b,z-35,z,edge,slab);
+                part(0,0,w,24,z,z+85,edge,slab);
+                part(0,d-7,w,7,z-6,z,0x53555a);
+                // Cuba inox rebaixada, com cantos arredondados e válvula.
+                const floor=z-175;
+                const rim=(i:number,level:number,shrink:number,square=false)=>{
+                    const j=Math.floor(i/4)%4,theta=(j+(i%4)/3)*Math.PI/2;
+                    const r=square?0:42;
+                    return p(cx+(j===0||j===3?1:-1)*(a/2-r-shrink)+r*Math.cos(theta),
+                        cy+(j<2?1:-1)*(b/2-r-shrink)+r*Math.sin(theta),level);
+                };
+                for(let i=0;i<16;i++){
+                    const j=i+1;
+                    face(rim(i,z,0,true),rim(j,z,0,true),rim(j,z,0),rim(i,z,0),slab);
+                    face(rim(i,z,0),rim(j,z,0),rim(j,floor,18),rim(i,floor,18),metal,.86+.13*Math.sin(i*.5),1.1);
+                    face(rim(i,floor,18),rim(j,floor,18),p(cx,cy,floor),p(cx,cy,floor),0x87949a);
+                }
+                ring(cx,cy,31,31,floor,floor+3,0x525d64);
+                ring(cx,cy,21,21,floor+3,floor+4,metal);
+                // Parte inferior aparente na bancada suspensa.
+                ring(cx,cy,24,24,floor-130,floor,ice);
+                ring(cx,cy,36,36,floor-156,floor-88,ice);
+                part(cx-21,0,42,cy,floor-120,floor-78,ice);
+                for(const support of [w*.09,w*.91]){
+                    part(support-12,0,24,24,z-235,z-35,metal);
+                    part(support-12,0,24,d*.69,z-59,z-35,metal);
+                }
+                // Bica alta curvada, com canopla, comando e arejador.
+                const start=70,r=Math.min(113,(cy-start)/2),h=z+175;
+                ring(cx,start,34,34,z,z+14,ice);
+                ring(cx,start,19,19,z+14,h,ice);
+                part(cx,start-12,55,24,z+53,z+77,ice);
+                part(cx+42,start-10,12,20,z+55,z+122,ice);
+                function tube(i:number,j:number){
+                    const t=i*Math.PI/10,u=j*Math.PI/3,R=r+12*Math.cos(u);
+                    return p(cx+12*Math.sin(u),start+r-R*Math.cos(t),h+R*Math.sin(t));
+                }
+                for(let i=0;i<10;i++) for(let j=0;j<6;j++)
+                    face(tube(i,j),tube(i+1,j),tube(i+1,j+1),tube(i,j+1),ice,.91+.08*Math.cos(j));
+                ring(cx,start+2*r,15,15,h-22,h+3,metal);
+                return;
+            }
             if(k!=='single'){
                 part(.02*w,0,.96*w,.96*d,55,z-30,oak);
                 for(let i=1;i<Math.ceil(w/600);i++) part(w*i/Math.ceil(w/600),.96*d,5,2,55,z-30,0x835b40);

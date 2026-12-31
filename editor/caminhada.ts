@@ -76,12 +76,15 @@ export function simulation(scene:Scene,world:World){
         const n=(k:string)=>+keys.has(k);
         const ahead=n('w')-n('s'),side=n('d')-n('a'),rise=flying?n(' ')-Math.max(n('c'),n('control')):0;
         const step=dt*(flying?4.3:1.7)*(keys.has('shift')?1.95:1)/Math.max(1,Math.hypot(ahead,side,rise));
-        const s=Math.sin(cam.yaw),c=Math.cos(cam.yaw),dx=(side*c-ahead*s)*step,dz=(-side*s-ahead*c)*step;
+        move(side*step,ahead*step,rise*step);
+    }
+    function move(side:number,ahead:number,lift=0){
+        const s=Math.sin(cam.yaw),c=Math.cos(cam.yaw),dx=side*c-ahead*s,dz=-side*s-ahead*c;
         // Deslocamento subdividido e deslizamento ao longo das paredes.
-        const count=Math.ceil(Math.hypot(dx,dz,rise*step)/.045);
+        const count=Math.ceil(Math.hypot(dx,dz,lift)/.045);
         for(let i=0;i<count;i++){
-            if(rise){
-                const y=clamp(cam.y+rise*step/count,.25,Math.max(24,scene.all.radius*2));
+            if(lift){
+                const y=clamp(cam.y+lift/count,.25,Math.max(24,scene.all.radius*2));
                 if(clear({...cam,y},true)) cam.y=y;
             }
             const x=cam.x+dx/count,z=cam.z+dz/count;
@@ -115,11 +118,16 @@ export function simulation(scene:Scene,world:World){
         const hit=landing?undefined:aim(world,doors,cam,{x:-Math.sin(cam.yaw)*p,y:-Math.sin(cam.pitch),z:-Math.cos(cam.yaw)*p});
         if(!layer||hit!==target||animate) layer=surfaces(world,doors,hit);
         target=hit;
-        const label=hit?catalog[hit.gap.kind].name:'';
+        const label=hit?.gap.box?'Porta do box':hit?catalog[hit.gap.kind].name:'';
+        const action=hit&&!fixed(hit)?(hit.open?'Fechar':'Abrir')+' · '+label:'';
         const hint=delay?warning:!hit?'':fixed(hit)?label+' · Sem abertura':
             label+' · E ou clique para '+(hit.open?'fechar':'abrir');
-        return {layer,hint,active:!!landing||animate||delay>0,mode:landing?'Pousando…':flying?'Voo livre':'A pé'};
+        return {layer,hint,action,warning:delay?warning:'',active:!!landing||animate||delay>0,mode:landing?'Pousando…':flying?'Voo livre':'A pé'};
     }
-    return {cam,place,setFence,gravity,look,update,doors,clear,get flying(){return flying;},
+    return {cam,place,move,
+        useAt(dir:Point){
+            const door=aim(world,doors,cam,dir);
+            if(door&&!landing) toggle(door,cam);
+        },setFence,gravity,look,update,doors,clear,get flying(){return flying;},
         use(){if(target&&!landing) toggle(target,cam);}};
 }

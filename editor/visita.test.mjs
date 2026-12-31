@@ -3,9 +3,9 @@ import {strict as assert} from 'node:assert';
 import {build} from 'esbuild';
 const {outputFiles:[bundle]}=await build({write:false,bundle:true,format:'esm',
     stdin:{resolveDir:process.cwd(),contents:[
-        'maquete','caminhada','esquadrias','volumes','symbols'
+        'maquete','caminhada','esquadrias','volumes','symbols','acabamento'
     ].map(path=>'export * from "./'+path+'";').join('\n')}});
-const {buildScene,world,simulation,advance,aim,toggle,catalog}=await import(
+const {buildScene,world,simulation,advance,aim,toggle,catalog,marks,symbol}=await import(
     'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'));
 const box=(width,depth)=>({width:{value:width},depth:{value:depth},setbacks:{}});
 function site(kind,angle=0,edge=false){
@@ -347,3 +347,40 @@ console.log('OK · matriz norte/sul/leste/oeste, juntas, sobreposições e T');
     assert.ok(v.sim.cam.z>0&&v.sim.clear(v.sim.cam,false),'Religar do lado de fora');
 }
 console.log('OK · meia parede, passagem, vidro e porta de vidro, colunas, laje e muro');
+
+for(const side of [door,mirror]){
+    const slider={...side,kind:'slideDoor',width:800,offset:1450};
+    const v=pair([slider]);
+    assert.ok(v.scene.preview.length>0);
+    cross(v);
+    const shared=pair([side===door?mirror:door,{...side,kind:'slideDoor'}]);
+    assert.equal(shared.data.portals[0].kind,'slideDoor');
+    cross(shared);
+}
+console.log('OK · porta de correr de 80 cm e cadastro espelhado sem folha de giro duplicada');
+
+// Troca de tipo mantém o vão e tira a área varrida do desenho.
+for(const kind of ['door','slideDoor']){
+    let arcs=0;
+    const pen={line(){},swing(){arcs++},rect(){},pivot(){},dashed(){}};
+    symbol(pen,kind,80,120,4,5);
+    assert.equal(arcs,kind==='door'?1:0);
+}
+for(const opening of [door,mirror]){
+    const skins=[{id:'n',side:'s',mode:'half',height:1100,counter:450}];
+    for(const width of [900,1000,1200]){
+        const openings=[{...opening,kind:'passage',width,offset:1850-width/2}];
+        const segments=marks({skins,openings,wall:150},[north,south],{w:4000,h:6700});
+        assert.equal(segments.length,2);
+        assert.ok(segments.every(m=>m.depth===450&&Math.abs(m.y-3300)<.001));
+        assert.equal(segments[1].x-segments[0].u,width,'vão preservado na planta');
+        const v=setup({skins,openings});
+        assert.equal(v.sim.clear({x:1,y:1.16,z:3.51},true),false,'borda do tampo');
+        assert.equal(v.sim.clear({x:1,y:.8,z:3.59},true),true,'livre sob a borda');
+        assert.equal(v.sim.clear({x:1,y:1.4,z:3.3},true),true,'livre acima do balcão');
+        assert.ok(!blocked(v.scene,2,1.16),'sem pedra sobre a passagem');
+        v.start(1);v.step('w');assert.ok(v.sim.cam.z>3.7);
+        v.start(2.28);v.step('w');assert.equal(v.sim.cam.z<3,width>=1000,'a nova largura libera a borda');
+    }
+}
+console.log('OK · balcão 2D e 3D, passagem própria ou do vizinho de 90 a 120 cm, colisão e porta sem arco');

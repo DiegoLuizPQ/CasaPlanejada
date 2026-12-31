@@ -23,6 +23,13 @@ export function leaves(g:Portal,f:number,side:number):Solid[]{
         const reach=(.5-pivot)*len;
         panel(edge+sign*(len*pivot+reach*Math.cos(theta)),0,side*reach*Math.sin(theta),len,h,sign*side*theta);
     }
+    if(g.box){
+        // As duas folhas correm em trilhos distintos. O eixo local começa no painel fixo.
+        const track=g.d*.49;
+        panel(-w/4-f*w/2,0,track,w/2,h);
+        panel(w/4-f*w,0,-track,w/2,h);
+        return out;
+    }
     switch(kind){
         case 'door':case 'pivotDoor':
             swing(-w/2,w,1,kind==='pivotDoor'?.16:0);break;
@@ -33,7 +40,10 @@ export function leaves(g:Portal,f:number,side:number):Solid[]{
             for(const i of [0,1]) panel(-w/2+(i+.5)*w/2*Math.cos(a),0,side*w/4*Math.sin(a),w/2,h,(i?-1:1)*side*a);
             break;
         }
-        case 'glassSlide':case 'slideDoor':case 'gateSlide':
+        case 'slideDoor':
+            // Mostrar e colidir só com a parte fora do bolso da parede.
+            panel(-f*w/2,0,0,w*(1-f),h);break;
+        case 'glassSlide':case 'gateSlide':
             panel(-f*w,0,0,w,h);break;
         case 'window':case 'slideWindow':
             panel(-w/4,0,-depth*.54,w/2,h);
@@ -106,7 +116,7 @@ export function aim(world:World,doors:Door[],eye:Point,dir:Point){
 // Uma soleira de acesso fora da divisa só onde há portão de uma construção alinhado à borda.
 export function thresholds(world:World,corners:number[][]){
     for(const g of [...world.portals,...world.free]){
-        if(g.y-g.h/2>.1) continue;
+        if(g.box||g.y-g.h/2>.1) continue;
         for(let i=0;i<corners.length;i++){
             const [x,,z]=corners[i],[u,,v]=corners[(i+1)%corners.length];
             const span=Math.hypot(u-x,v-z);
@@ -158,7 +168,8 @@ export function surfaces(world:World,doors:Door[],target?:Door):Layer{
         if(d===target) rim({...d.gap,d:d.gap.d+.048},.025,0xffb647);
         for(const b of d.panels){
             if(window||k==='glassSlide'){
-                rim(b,.046,d===target?0xffb647:0x27534d);
+                rim(b,d.gap.box?.016:.046,d===target?0xffb647:0x27534d);
+                if(d.gap.box&&b===d.panels[1]) panel(b,b.w/2-.055,0,.025,.21,.064,0x365053);
                 panel(b,0,0,b.w,b.h,.005,0x82cbdf,0,true);
             }else{
                 const wood=d===target?0xb87949:0x966044;

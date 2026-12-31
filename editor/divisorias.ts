@@ -1,7 +1,7 @@
 import type {Box} from './parcel';
 import type {Kind} from './symbols';
 
-type Finish={a:number,b:number,mode:'half'|'glass',height?:number};
+type Finish={a:number,b:number,mode:'half'|'glass',height?:number,counter?:number};
 type Cut={a:number,b:number,low:number,high:number,kind:Kind};
 export type Run={vertical:boolean,axis:number,t:number,spans:number[][],cuts:Cut[],styles:Finish[]};
 type Depth={near:number,far:number};
@@ -62,7 +62,7 @@ export function partitions(){
                     strips.push(strip);
                 }else strip.far=Math.max(strip.far,part.far);
                 for(const style of part.styles){
-                    if(style.a<=a&&style.b>=b&&(!strip.style||style.mode==='half')) strip.style=style;
+                    if(style.a<=a&&style.b>=b&&(!strip.style||style.mode==='half'&&(!strip.style.counter||style.counter))) strip.style=style;
                 }
                 for(const cut of part.cuts){
                     if(cut.a>=b||cut.b<=a) continue;
@@ -83,7 +83,10 @@ export function partitions(){
         const aliases=new Map<Opening,Opening>();
         const free=(o:Opening)=>Number(['passage','arch','hatch'].includes(o.kind));
         const ordered=[...openings].sort((x,y)=>x.low-y.low || free(x)-free(y) || y.high-x.high ||
-            (y.b-y.a)-(x.b-x.a) || x.a-y.a || x.near-y.near ||
+            (y.b-y.a)-(x.b-x.a) || x.a-y.a ||
+            // Um cadastro de correr prevalece sobre o de giro no mesmo vão espelhado.
+            Number(y.kind==='slideDoor'||y.kind==='glassSlide')-Number(x.kind==='slideDoor'||x.kind==='glassSlide') ||
+            x.near-y.near ||
             x.kind.localeCompare(y.kind));
         for(const cut of ordered){
             if(aliases.has(cut)) continue;

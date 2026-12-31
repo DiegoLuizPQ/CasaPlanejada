@@ -1,11 +1,13 @@
 import {projected} from './itens';
 import {drawItem} from './itens-3d';
-import {columns,visibleSide} from './acabamento';
-import {partitions,type Run} from './divisorias';
-import {solid, type World} from './volumes';
+import {columns} from './acabamento';
+import {partitions} from './divisorias';
+import {createDoors,surfaces} from './esquadrias';
+import {solid,world as emptyWorld, type World} from './volumes';
 import {initial, rectangle, boxes, type Land, type Item} from './lot-map';
 import {bounds, type Edge, type Box} from './parcel';
-import {placedOpenings, type Opening} from './openings';
+import {walls} from './parede';
+export {walls,openingHeight} from './parede';
 import {catalog} from './symbols';
 import {labelSpace} from './geometry';
 
@@ -15,66 +17,6 @@ type Focus={name:string,x:number,z:number,radius:number,corners:V[],stops:Stop[]
 export type Scene={staticGlass:number,panes:Float32Array,body:Float32Array,roof:Float32Array,preview:Float32Array,all:Focus,homes:Focus[],draft:boolean};
 export const maxTriangles=60000;
 const top=2700;
-const sides=['n','e','s','w'] as const;
-type Side=typeof sides[number];
-const horizontal=(side:Side)=>side==='n'||side==='s';
-const end=(side:Side)=>side==='s'||side==='e';
-
-export function openingHeight(kind:Opening['kind']){
-    if(kind==='hatch') return [1000,2000];
-    if(catalog[kind].group==='Janelas') return [kind==='tiltWindow'?1600:1100,2100];
-    if(catalog[kind].group==='Portões de garagem') return [0,2300];
-    return [0,2100];
-}
-
-// Todas as distâncias permanecem em mm. Uma divisória partilhada tem uma só
-// faixa física, inclusive quando a abertura foi cadastrada em apenas um lado.
-export function walls(item:Item,b:Rect){
-    const runs=new Map<string,Run>(),rooms=item.plan??[];
-    const thickness=Math.min(item.wall||100,b.w/3,b.h/3);
-    function run(r:Rect,side:Side,owner:'frame'|'room'|'bath'){
-        const vertical=!horizontal(side), sign=end(side)?1:-1;
-        const extent=vertical?b.w:b.h;
-        const edge=vertical?r.x+(sign>0?r.w:0):r.y+(sign>0?r.h:0);
-        const t=thickness;
-        const offset=owner==='frame'?-sign*t/2:item.wall?sign*t/2:0;
-        const axis=Math.max(t/2,Math.min(extent-t/2,edge+offset));
-        const key=[vertical,axis].join('/');
-        if(!runs.has(key)) runs.set(key,{vertical,axis,t,spans:[],cuts:[],styles:[]});
-        return runs.get(key)!;
-    }
-    function outline(r:Rect,owner:'frame'|'room'|'bath'){
-        for(const side of sides){
-            const line=run(r,side,owner);
-            const a=line.vertical?r.y:r.x,length=line.vertical?r.h:r.w;
-            const extra=owner==='frame'?0:(item.wall?line.t:line.t/2);
-            line.spans.push([Math.max(0,a-extra),Math.min(line.vertical?b.h:b.w,a+length+extra)]);
-        }
-    }
-    outline(b,'frame');
-    for(const room of rooms){
-        outline(room,'room');
-        const bath=room.bath;
-        if(bath) outline({...bath,x:room.x+bath.x,y:room.y+bath.y},'bath');
-    }
-    for(const spec of item.skins??[]){
-        const frame=spec.id==='frame',r=frame?b:rooms.find(room=>room.id===spec.id);
-        if(!r) continue;
-        const side=visibleSide(spec.side,rooms.find(room=>room.id===spec.id)?.turn);
-        const line=run(r,side,frame?'frame':'room');
-        const a=line.vertical?r.y:r.x;
-        line.styles.push({...spec,a,b:a+(line.vertical?r.h:r.w)});
-    }
-    for(const {item:o,area} of placedOpenings(item.openings??[],rooms,{w:b.w,h:b.h})){
-        const line=run(area,o.side,o.id==='frame'?'frame':o.bath?'bath':'room');
-        const a=(line.vertical?area.y:area.x)+o.offset;
-        const [low,high]=openingHeight(o.kind);
-        if(!line.cuts.some(c=>c.a===a && c.b===a+o.width && c.low===low && c.high===high && c.kind===o.kind))
-            line.cuts.push({a,b:a+o.width,low,high,kind:o.kind});
-    }
-    return [...runs.values()];
-}
-
 // Fatias verticais em vez de um leque de triângulos, inclusive em terrenos côncavos.
 export function strips(p:Edge[]){
     const xs=[...new Set(p.map(q=>q[0]))].sort((a,b)=>a-b);
@@ -99,6 +41,7 @@ const floors=[0xe9c99e,0xdcc5aa,0xc3d8cd,0xe9d3af,0xd5c6ba];
 export function buildScene(land:Land,items:Item[],world?:World):Scene{
     const state=initial(land),p=state.boundary??rectangle(land);
     if(p.length<3) throw Error('Defina o contorno do terreno no editor 2D.');
+    const display=emptyWorld();
     const f=bounds(p),body:number[]=[],doorGlass:number[]=[],panes:number[]=[],roof:number[]=[],preview:number[]=[],homes:Focus[]=[];
     let draft=false,mesh=body,building:Box|undefined;
     const all:Focus={x:(f.x+f.w/2)/1000,z:(f.y+f.h/2)/1000,radius:Math.hypot(f.w,f.h)/2000,name:land.name,corners:p.map(([x,z])=>[x/1000,0,z/1000]),stops:[]};
@@ -170,7 +113,7 @@ export function buildScene(land:Land,items:Item[],world?:World):Scene{
             }
         }
         for(const f of projected(item.fixtures??[],item.plan??[])){
-            drawItem(f,point,block,face,(...args)=>{ mesh=panes;face(...args);mesh=body; },world);
+            drawItem(f,point,block,face,(...args)=>{ mesh=panes;face(...args);mesh=body; },world,display.portals);
         }
         if(!home.stops.length) stop({x:0,y:0,w,h},item.name);
         if(item.canopy){
@@ -213,7 +156,11 @@ export function buildScene(land:Land,items:Item[],world?:World):Scene{
                     hi=Math.min(hi,height);
                     if(lo>=hi) return;
                     if(strip.style?.mode!=='glass'){
-                        piece(a,b,lo,hi,stone,t,hi===height?trim:stone);
+                        const depth=strip.style?.counter;
+                        if(depth&&hi===height&&hi-lo>30){
+                            piece(a,b,lo,hi-30,stone,t);
+                            piece(a,b,hi-30,hi,0x16191d,depth,0x303339);
+                        }else piece(a,b,lo,hi,stone,t,hi===height?trim:stone);
                         return;
                     }
                     // Um plano translúcido, com batentes e colisão no vidro inteiro.
@@ -246,10 +193,11 @@ export function buildScene(land:Land,items:Item[],world?:World):Scene{
             piece(b-edge,b,low,high,color,t+12);
             piece(a,b,high-edge,high,color,t+12);
             if(low) piece(a,b,low,low+edge,color,t+22);
-            if(world&&kind!=='hatch'){
+            if((world||kind==='slideDoor')&&kind!=='hatch'){
                 const aperture=volume(a+edge,b-edge,low+(low?edge:0),high-edge,t);
                 if(reverse){aperture.c*=-1;aperture.s*=-1;}
-                world.portals.push({...aperture,kind});
+                world?.portals.push({...aperture,kind});
+                if(kind==='slideDoor') display.portals.push({...aperture,kind});
             }
             if(kind==='glassSlide'){
                 mesh=doorGlass;
@@ -264,6 +212,13 @@ export function buildScene(land:Land,items:Item[],world?:World):Scene{
                 mesh=body;
             }
         }
+    }
+    // Maquete fechada. Durante a caminhada, só as folhas animadas são desenhadas.
+    if(display.portals.length){
+        const closed=surfaces(display,createDoors(display));
+        if(body.length+doorGlass.length+panes.length+roof.length+preview.length+closed.mesh.length>maxTriangles*18)
+            throw new RangeError('Projeto muito detalhado para esta prévia. A planta 2D continua disponível.');
+        for(let i=0;i<closed.mesh.length;i++) (i<closed.glass*6?preview:doorGlass).push(closed.mesh[i]);
     }
     return {staticGlass:panes.length,panes:new Float32Array(panes.concat(doorGlass)),body:new Float32Array(body),preview:new Float32Array(preview),roof:new Float32Array(roof),all,homes,draft};
 }

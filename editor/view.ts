@@ -232,12 +232,12 @@ export class View {
         if(fixtures?.length) drawFixtures(c,fixtures,rectangles,x,y,s);
         if(frame&&(canopy||skins?.length)){
             if(canopy) outline(x,y,frame.w*s,frame.h*s,ink,true,2);
-            for(const m of marks({canopy,skins},rectangles,frame)){
+            for(const m of marks({canopy,skins,openings,wall},rectangles,frame)){
                 const px=x+m.x*s,py=y+m.y*s;
                 if(m.t){c.fillStyle=m.color;c.fillRect(px,py,Math.max(4,m.t*s),Math.max(4,m.t*s));continue;}
                 const u=x+m.u*s,v=y+m.v*s;
-                c.setLineDash(m.dash?[7,3]:[]);line(px,py,u,v,m.color,4);c.setLineDash([]);
-                if(Math.hypot(px-u,py-v)>145){
+                c.setLineDash(m.dash?[7,3]:[]);line(px,py,u,v,m.color,m.depth?Math.max(2,m.depth*s):4);c.setLineDash([]);
+                if(Math.hypot(px-u,py-v)>145 && !m.depth){
                     c.save();c.translate((px+u)/2,(py+v)/2);if(px===u)c.rotate(-Math.PI/2);
                     c.fillStyle='#fffefa';c.fillRect(-65,-9,130,18);text(m.label,0,0,11,m.color,true);c.restore();
                 }

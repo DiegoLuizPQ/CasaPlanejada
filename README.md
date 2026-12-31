@@ -32,7 +32,7 @@ Para visitar seu próprio projeto, entre com o Quati e abra **Terreno → Ver em
   <img src="public/assets/primeira-pessoa.webp" width="52%" alt="Porta de vidro de correr em destaque na visita em primeira pessoa">
 </p>
 
-- **Maquete no computador e no celular** — gire, aproxime, escolha uma construção e alterne a laje para observar os ambientes. No toque, arraste para olhar e use as setas na tela ao entrar.
+- **Maquete no computador e no celular** — gire, aproxime, escolha uma construção e alterne a laje para observar os ambientes. No toque, arraste para olhar e use as setas na tela ao entrar. Toque nas portas próximas para abrir e fechar.
 - **Primeira pessoa no PC** — clique em **Entrar**, use o mouse para olhar e caminhe com WASD ou as setas. Aproxime-se de uma folha móvel e pressione **E** ou clique para abrir ou fechar. Uma porta fechada bloqueia a passagem.
 - **Pausa no PC** — com **Esc**, oculte o muro, alterne a gravidade para voar ou volte à maquete. As escolhas da visita são temporárias.
 
@@ -47,7 +47,8 @@ Veja os [controles, regras de geometria e testes da visita](docs/ambiente-3d.md)
 | Organizar os ambientes | Experimentar sugestões de distribuição, mover e redimensionar cômodos e acompanhar a área disponível. |
 | Detalhar a planta | Escolher entre [20 tipos de abertura](app/openings.json), incluindo portas, janelas, passagens e portões. Ajustar a parede, a posição e a largura. |
 | Definir acabamentos | Em **Paredes e cobertura**, escolher vidro ou meia parede com altura e passagem ajustáveis. Uma construção aberta pode ter só colunas e teto. Em **Aberturas**, escolher uma porta de vidro de correr. |
-| Posicionar itens fixos | Em **Editar planta → Itens fixos**, escolha o ambiente e arraste pias, vasos, ralos, chuveiros, torneiras e boxes. Ajuste as medidas em centímetros e confira a circulação na visita 3D. |
+| Posicionar itens fixos | Em **Editar planta → Itens fixos**, escolha o ambiente e arraste pias, vasos, ralos, chuveiros, torneiras e boxes. Ajuste as medidas em centímetros e teste a porta do box na visita 3D. |
+| Montar a cozinha americana | Posicione a bancada de pedra preta com cuba inox e bica alta branca. Em **Paredes e cobertura**, adicione o balcão à meia parede e ajuste o vão da passagem. |
 | Conferir a circulação | Cadastrar uma porta em uma face da divisória. A visita recorta as paredes em contato, inclusive em construções encostadas. |
 | Retomar o estudo | Salvar projetos na conta, registrar anotações e comparar a mesma construção em terrenos diferentes. |
 

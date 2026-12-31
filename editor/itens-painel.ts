@@ -1,4 +1,5 @@
 import {meters,parseLength,type Layout,type Rect,type Room} from './geometry';
+import {catalog} from './symbols';
 import {placedOpenings} from './openings';
 import {boundsOf,category,createItem,intersects,isBox,isHeavy,isSink,itemFits,kinds,
     orient,svgNode,symbol,title,type Fixture,type Model} from './itens';
@@ -38,7 +39,7 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
             if(o.id!==r.id||!!o.bath!==r.bath) return [];
             const v=o.side==='e'||o.side==='w',end=o.side==='s'||o.side==='e';
             const x=v?(end?b.w:0):o.offset,y=v?o.offset:(end?b.h:0);
-            return [{x,y,w:v?0:o.width,h:v?o.width:0}];
+            return [{x,y,w:v?0:o.width,h:v?o.width:0,window:catalog[o.kind].group==='Janelas'}];
         });
     }
     function warning(f:Fixture,skip=active){
@@ -46,7 +47,7 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
             const b=boundsOf(f);
             if(local().some(i=>i!==skip&&isHeavy(items[i].kind)&&intersects(b,boundsOf(shown(i)))))
                 return 'Confira se há espaço entre as peças.';
-            if(passages().some(p=>intersects(b,{x:p.x-100,y:p.y-100,w:p.w+200,h:p.h+200})))
+            if(passages().some(p=>!(p.window&&isSink(f.kind))&&intersects(b,{x:p.x-100,y:p.y-100,w:p.w+200,h:p.h+200})))
                 return 'Confira a passagem junto à abertura em azul.';
         }
         const edge=boundsOf(f),r=area();
@@ -97,10 +98,14 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
         const f=shown(),k=f.kind;
         if(!note) message.textContent=warning(f);
         for(const key of fields) input(key).value=cm(f[key]);
+        el('entry').hidden=!isBox(k);
+        select('door').value=f.slider?'slide':'free';
         el('alt').hidden=!f.z;
         el('level').textContent=category(k)==='Torneira'?'Altura da base (cm)':k==='rain'||k==='electric'?
             'Altura da ducha (cm)':'Altura total (cm)';
-        el('note').textContent='Giro de '+f.q*90+'°. '+(isBox(k)?'O lado sem vidro fica livre. Adicione o chuveiro e o ralo separadamente.':
+        el('note').textContent='Giro de '+f.q*90+'°. '+(isBox(k)?
+            (f.slider?'A seta mostra o sentido de abertura. Toque na porta ou use E na visita 3D.':'Entrada sem porta. Escolha a porta de correr para fechar a frente.'):
+            k==='granite'?'A bica alta branca já vem com a cuba inox. Encoste a borda traseira sob a janela e confira a altura no 3D.':
             isSink(k)?'Para incluir uma torneira, escolha o modelo no catálogo com esta pia selecionada.':
             'Posição a partir do canto superior esquerdo do ambiente.');
     }
@@ -133,6 +138,10 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
             f.w=Math.min(r.w,f.w);f.d=Math.min(r.h,f.d);
             if(Math.min(f.w,f.d)<40) {message.textContent='Confira as medidas do cômodo.';return;}
         }
+        if(k==='granite'&&(f.w<600||f.d<400)){
+            message.textContent='A bancada com cuba precisa de pelo menos 60 × 40 cm.';return;
+        }
+        if(isBox(k)&&f.w>=700&&f.d>=450) f.slider=true;
         const base=nearby!==undefined&&(!selected||!isBox(selected.kind))?shown(nearby):selected;
         let target:Fixture|undefined,fallback:Fixture|undefined;
         if(base && ((isSink(base.kind)&&category(k)==='Torneira')||
@@ -181,6 +190,16 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
         if(active<0) return true;
         const f=shown();
         for(const key of fields) f[key]=parseLength(input(key).value,true);
+        if(f.kind==='granite'&&(f.w<600||f.d<400||f.z<500||f.z>2200)){
+            message.textContent='Para a cuba e a bica, use ao menos 60 × 40 cm e altura entre 50 e 220 cm.';return false;
+        }
+        if(isBox(f.kind)&&select('door').value==='slide'){
+            if(f.w<700||f.d<450||f.z<1000){
+                message.textContent='Para abrir e entrar, use no mínimo 70 × 45 cm e 100 cm de altura, ou escolha passagem livre.';
+                return false;
+            }
+            f.slider=true;
+        }else delete f.slider;
         if(!(f.w>=40&&f.d>=40&&f.w<=10000&&f.d<=10000&&
             (items[active].z?f.z>=100&&f.z<=2600:f.z===0)&&fit(f))){
             message.textContent=issue;return false;
@@ -188,6 +207,7 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
         store(f);message.textContent=warning(f);draw();return true;
     }
     for(const k of fields) input(k).addEventListener('change',read,on);
+    select('door').addEventListener('change',()=>{if(read()) refresh();},on);
     el('add').addEventListener('click',()=>{if(read()) add();},on);
     el('adapt').addEventListener('click',()=>{if(read()) add(true);},on);
     model.addEventListener('change',()=>{el('adapt').hidden=true;message.textContent='';},on);
