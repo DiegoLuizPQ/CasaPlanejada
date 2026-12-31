@@ -47,7 +47,7 @@ Veja os [controles, regras de geometria e testes da visita](docs/ambiente-3d.md)
 | Organizar os ambientes | Experimentar sugestões de distribuição, mover e redimensionar cômodos e acompanhar a área disponível. |
 | Detalhar a planta | Escolher entre [20 tipos de abertura](app/openings.json), incluindo portas, janelas, passagens e portões. Ajustar a parede, a posição e a largura. |
 | Definir acabamentos | Em **Paredes e cobertura**, escolher vidro ou meia parede com altura e passagem ajustáveis. Uma construção aberta pode ter só colunas e teto. Em **Aberturas**, escolher uma porta de vidro de correr. |
-| Posicionar itens fixos | Em **Editar planta → Itens fixos**, escolha o ambiente e arraste pias, vasos, ralos, chuveiros, torneiras e boxes. Ajuste as medidas em centímetros e teste a porta do box na visita 3D. |
+| Posicionar itens fixos | Em **Editar planta → Itens fixos**, escolha o ambiente e arraste pias, vasos, ralos, chuveiros, torneiras e boxes. Troque o box por uma cabine completa com porta de correr e teste a entrada na visita 3D. Use **Mostrar itens fixos** para ver as peças na planta 2D, que começa com elas ocultas. |
 | Montar a cozinha americana | Posicione a bancada de pedra preta com cuba inox e bica alta branca. Em **Paredes e cobertura**, adicione o balcão à meia parede e ajuste o vão da passagem. |
 | Conferir a circulação | Cadastrar uma porta em uma face da divisória. A visita recorta as paredes em contato, inclusive em construções encostadas. |
 | Retomar o estudo | Salvar projetos na conta, registrar anotações e comparar a mesma construção em terrenos diferentes. |

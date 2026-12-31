@@ -1,7 +1,7 @@
 import {meters,parseLength,type Layout,type Rect,type Room} from './geometry';
 import {catalog} from './symbols';
 import {placedOpenings} from './openings';
-import {boundsOf,category,createItem,intersects,isBox,isHeavy,isSink,itemFits,kinds,
+import {boundsOf,category,createItem,intersects,isBox,isCabin,hasDoor,isHeavy,isSink,itemFits,kinds,
     orient,svgNode,symbol,title,type Fixture,type Model} from './itens';
 
 export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:string,bath:boolean,save:(s:Layout)=>void){
@@ -10,6 +10,8 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
     const dialog=document.getElementById('items-dialog') as HTMLDialogElement;
     const plot=document.getElementById('fx-plot') as unknown as SVGSVGElement;
     const room=select('room'),model=select('model'),list=select('list'),message=el('message');
+    const shell=select('shell');
+    shell.replaceChildren(...kinds.filter(isBox).map(k=>new Option(title(k),k)));
     const fields=['w','d','x','y','z'] as const;
     const input=(k:string)=>el<HTMLInputElement>(k);
     const events=new AbortController(),on={signal:events.signal};
@@ -98,13 +100,16 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
         const f=shown(),k=f.kind;
         if(!note) message.textContent=warning(f);
         for(const key of fields) input(key).value=cm(f[key]);
-        el('entry').hidden=!isBox(k);
-        select('door').value=f.slider?'slide':'free';
+        el('box').hidden=!isBox(k);
+        if(isBox(k)) shell.value=k;
+        el('entry').hidden=!isBox(k)||isCabin(k);
+        select('door').value=hasDoor(f)?'slide':'free';
         el('alt').hidden=!f.z;
         el('level').textContent=category(k)==='Torneira'?'Altura da base (cm)':k==='rain'||k==='electric'?
             'Altura da ducha (cm)':'Altura total (cm)';
-        el('note').textContent='Giro de '+f.q*90+'°. '+(isBox(k)?
-            (f.slider?'A seta mostra o sentido de abertura. Toque na porta ou use E na visita 3D.':'Entrada sem porta. Escolha a porta de correr para fechar a frente.'):
+        el('note').textContent='Giro de '+f.q*90+'°. '+(isCabin(k)?
+            'Entrada à '+(k==='cabin'?'direita':'esquerda')+'. Vidro nas duas laterais e no fundo. Na frente, a porta de correr abre com E, clique ou toque. A seta indica para onde ela corre.':
+            isBox(k)?(f.slider?'A seta mostra o sentido de abertura. Toque na porta ou use E na visita 3D.':'Entrada sem porta. Escolha a porta de correr para fechar a frente.'):
             k==='granite'?'A bica alta branca já vem com a cuba inox. Encoste a borda traseira sob a janela e confira a altura no 3D.':
             isSink(k)?'Para incluir uma torneira, escolha o modelo no catálogo com esta pia selecionada.':
             'Posição a partir do canto superior esquerdo do ambiente.');
@@ -128,6 +133,8 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
         const b=boundsOf(f),r=area();
         return {...f,x:Math.max(0,Math.min(r.w-b.w,Math.round(f.x))),y:Math.max(0,Math.min(r.h-b.h,Math.round(f.y)))};
     }
+    const cabinIssue='A cabine precisa de pelo menos 70 × 50 cm e altura de 100 cm. Ajuste as medidas antes da troca.';
+    const cabinFits=(f:Fixture)=>f.w>=700&&f.d>=500&&f.z>=1000;
     function add(adapt=false){
         if(items.length>=100){message.textContent='Limite de 100 itens por construção.';return;}
         const r=area(),k=model.value as Model,f=createItem(k,r.id,r.bath);
@@ -141,7 +148,9 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
         if(k==='granite'&&(f.w<600||f.d<400)){
             message.textContent='A bancada com cuba precisa de pelo menos 60 × 40 cm.';return;
         }
-        if(isBox(k)&&f.w>=700&&f.d>=450) f.slider=true;
+        if(isCabin(k)){
+            if(!cabinFits(f)){message.textContent=cabinIssue;return;}
+        }else if(isBox(k)&&f.w>=700&&f.d>=450) f.slider=true;
         const base=nearby!==undefined&&(!selected||!isBox(selected.kind))?shown(nearby):selected;
         let target:Fixture|undefined,fallback:Fixture|undefined;
         if(base && ((isSink(base.kind)&&category(k)==='Torneira')||
@@ -193,7 +202,9 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
         if(f.kind==='granite'&&(f.w<600||f.d<400||f.z<500||f.z>2200)){
             message.textContent='Para a cuba e a bica, use ao menos 60 × 40 cm e altura entre 50 e 220 cm.';return false;
         }
-        if(isBox(f.kind)&&select('door').value==='slide'){
+        if(isCabin(f.kind)){
+            if(!cabinFits(f)){message.textContent=cabinIssue;return false;}
+        }else if(isBox(f.kind)&&select('door').value==='slide'){
             if(f.w<700||f.d<450||f.z<1000){
                 message.textContent='Para abrir e entrar, use no mínimo 70 × 45 cm e 100 cm de altura, ou escolha passagem livre.';
                 return false;
@@ -207,6 +218,20 @@ export function editItems(plan:Layout,rooms:Rect[],names:Map<string,Room>,id:str
         store(f);message.textContent=warning(f);draw();return true;
     }
     for(const k of fields) input(k).addEventListener('change',read,on);
+    shell.addEventListener('change',()=>{
+        if(active<0||!isBox(items[active].kind)) return;
+        const next=shell.value as Model;
+        shell.value=items[active].kind;
+        if(!isBox(next)||!read()) return;
+        // Trocar apenas o fechamento no sistema de coordenadas original.
+        const old=items[active],f={...old,kind:next};
+        if(isCabin(next)){
+            if(!cabinFits(f)){message.textContent=cabinIssue;return;}
+            delete f.slider;
+        }else if(hasDoor(old)) f.slider=true;
+        items[active]=f;
+        refresh();
+    },on);
     select('door').addEventListener('change',()=>{if(read()) refresh();},on);
     el('add').addEventListener('click',()=>{if(read()) add();},on);
     el('adapt').addEventListener('click',()=>{if(read()) add(true);},on);

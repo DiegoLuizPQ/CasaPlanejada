@@ -45,17 +45,24 @@ export function at(f:Fixture,u:number,v:number){
     return {x:o.x+[u,-v,-u,v][f.q],y:o.y+[v,u,-v,-u][f.q]};
 }
 export const isBox=(k:Model)=>category(k)==='Box';
+export const isCabin=(k:Model)=>k==='cabin'||k==='cabinLeft';
+export const hasDoor=(f:Fixture)=>isCabin(f.kind)||!!f.slider;
 export const isSink=(k:Model)=>category(k).startsWith('Pia');
 export const isHeavy=(k:Model)=>isSink(k)||category(k)==='Vaso sanitário';
 // Duas folhas telescópicas recolhem sobre o vidro fixo, inclusive no box de 90.
 export function boxFront(f:Fixture){
-    const gap=f.slider?f.w*2/3:Math.min(f.w*.58,650),left=f.kind==='mirror';
+    const gap=hasDoor(f)?f.w*2/3:Math.min(f.w*.58,650),left=f.kind==='mirror'||f.kind==='cabinLeft';
     return {gap,left,x:left?0:f.w-gap};
 }
 export function glass(f:Fixture){
     const {gap,left}=boxFront(f);
     const panels=[{x:left?gap:0,y:f.d-15,w:f.w-gap,h:15}];
-    if(f.kind!=='screen') panels.push({x:left?f.w-15:0,y:0,w:15,h:f.d});
+    // A cabine é independente da alvenaria. Mesmo contorno para SVG, canvas,
+    // faces da maquete e volumes de colisão. A frente móvel fica no trilho.
+    if(isCabin(f.kind)){
+        panels.push({x:0,y:0,w:f.w,h:15},
+            {x:0,y:15,w:15,h:f.d-30},{x:f.w-15,y:15,w:15,h:f.d-30});
+    }else if(f.kind!=='screen') panels.push({x:left?f.w-15:0,y:0,w:15,h:f.d});
     return panels;
 }
 // A cuba fica um pouco à direita do centro para deixar área de apoio.
@@ -73,7 +80,7 @@ export function glyph(f:Fixture){
     const grid=Array.from({length:k==='linear'?12:4},(_,i)=>'M'+(w*(i+1)/(k==='linear'?13:5))+' '+d*.23+'v'+d*.54).join('');
     if(isBox(k)){
         const panes=glass(f).map(b=>box(b.x,b.y,b.w,b.h)).join('');
-        if(!f.slider) return panes;
+        if(!hasDoor(f)) return panes;
         const {x,gap,left}=boxFront(f),mid=x+gap/2,s=left?1:-1;
         return panes+box(x,d-(left?44:24),gap/2,18)+box(mid,d-(left?24:44),gap/2,18)
             +'M'+(mid-s*gap*.23)+' '+(d-105)+'h'+s*gap*.46+'m'+(-s*65)+' -42l'+s*65+' 42l'+(-s*65)+' 42';

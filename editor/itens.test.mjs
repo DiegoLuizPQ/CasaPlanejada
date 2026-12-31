@@ -3,7 +3,7 @@ import {build} from 'esbuild';
 const {outputFiles:[file]}=await build({write:false,bundle:true,format:'esm',
     stdin:{resolveDir:process.cwd(),contents:['itens','maquete','volumes','caminhada','geometry']
         .map(path=>'export * from "./'+path+'";').join('\n')}});
-const {glyph,orient,boundsOf,projected,itemFits,createItem,kinds,isBox,isHeavy,world,buildScene,simulation,measureProblem}=
+const {glass,isCabin,glyph,orient,boundsOf,projected,itemFits,createItem,kinds,isBox,isHeavy,world,buildScene,simulation,measureProblem}=
     await import('data:text/javascript;base64,'+Buffer.from(file.contents).toString('base64'));
 const m=(width,depth)=>({width:{value:width},depth:{value:depth},setbacks:{}});
 const room={id:'a',name:'Banho',x:100,y:100,w:4000,h:4000,index:0,turn:false,free:false};
@@ -15,7 +15,7 @@ function buildIt(fixtures,angle=0){
     return {scene,data};
 }
 const empty=buildIt();
-assert.equal(kinds.length,22);
+assert.equal(kinds.length,24);
 for(const k of kinds){
     for(const q of [0,1,2,3]){
         const f={...createItem(k,'a',false),q,x:310,y:120};
@@ -54,14 +54,14 @@ assert.ok(walk('granite',.3)>3.88);
 assert.ok(walk('tank',.18)>3.9);
 assert.ok(walk('double',.6)>3.87);
 assert.ok(walk('linear',.35)<3.8);
-console.log('OK · 22 modelos × 4 giros, suíte, medidas, 3D e colisões');
+console.log('OK · 24 modelos × 4 giros, suíte, medidas, 3D e colisões');
 
 // O ponto de partida é calculado a partir do vão já transformado para o terreno.
-for(const kind of ['screen','corner','mirror']) for(const q of [0,1,2,3]) for(const angle of [0,37]){
+for(const kind of kinds.filter(isBox)) for(const q of [0,1,2,3]) for(const angle of [0,37]){
     const f={...createItem(kind,'a',false),q,x:1200,y:1200};
     const legacy=buildIt([f],angle);
-    assert.equal(legacy.data.portals.length,0);
-    const {scene,data}=buildIt([{...f,slider:true}],angle);
+    assert.equal(legacy.data.portals.length,Number(isCabin(kind)));
+    const {scene,data}=isCabin(kind)?legacy:buildIt([{...f,slider:true}],angle);
     assert.equal(scene.panes.length-scene.staticGlass,2*6*6);
     assert.ok(scene.preview.length>0);
     const sim=simulation(scene,data);
@@ -69,8 +69,20 @@ for(const kind of ['screen','corner','mirror']) for(const q of [0,1,2,3]) for(co
     const d=sim.doors[0],g=d.gap;
     assert.equal(g.box,true);
     assert.ok(Math.abs(g.w-f.w/1500)<.0001);
-    const sign=kind==='mirror'?-1:1;
+    const sign=kind==='mirror'||kind==='cabinLeft'?-1:1;
     const ax=-g.s*sign,az=g.c*sign;
+    if(isCabin(kind)){
+        assert.equal(glass(f).length,4);
+        assert.equal(scene.staticGlass,4*6*6);
+        // Deslocar do meio do vão em direção ao centro da cabine.
+        const center={x:g.x-g.c*.15-ax*.42,z:g.z-g.s*.15-az*.42};
+        for(const [dx,dz] of [[-ax,-az],[g.c,g.s],[-g.c,-g.s]]){
+            Object.assign(sim.cam,center,{y:1.735,yaw:Math.atan2(-dx,-dz),pitch:0});
+            assert.ok(sim.clear(sim.cam,false));
+            sim.move(0,1.1);
+            assert.ok(Math.hypot(sim.cam.x-center.x,sim.cam.z-center.z)<.3,'laterais e fundo não atravessáveis');
+        }
+    }
     const dist=()=>ax*(sim.cam.x-g.x)+az*(sim.cam.z-g.z);
     const step=(keys='',n=1)=>{
         let frame;
@@ -101,7 +113,7 @@ for(const kind of ['screen','corner','mirror']) for(const q of [0,1,2,3]) for(co
     sim.use();step('',22);step('w',12);
     assert.ok(dist()>.25,'saiu');
 }
-console.log('OK · box frontal e dois cantos × 4 giros × 2 implantações, toque, mira, travessia bilateral e legado');
+console.log('OK · cinco boxes, incluindo duas cabines × 4 giros × 2 implantações, toque, mira, travessia bilateral e legado');
 
 const sink={...createItem('granite','a',false),x:0,y:0,w:2000};
 assert.equal(itemFits({...sink,q:1,x:3400},room),true);

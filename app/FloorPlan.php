@@ -208,7 +208,10 @@ final class FloorPlan
                 || $y+$depth<=$b['y'] || $y>=$b['y']+$b['h'],'Um item do quarto ocupa o banho da suíte.');
             $fixture=compact('id','bath','kind','x','y','w','d','z','q');
             // Sem a chave, preserva a passagem livre dos boxes da 1.14.
-            if (array_key_exists('slider',$entry)) {
+            if (in_array($kind,['cabin','cabinLeft'],true)) {
+                self::check($w>=700 && $d>=500 && $z>=1000 && !array_key_exists('slider',$entry),
+                    'A cabine inclui a porta e precisa de pelo menos 70 × 50 cm e 100 cm de altura.');
+            } elseif (array_key_exists('slider',$entry)) {
                 self::check($entry['slider']===true && $models[$kind][0]==='Box'
                     && $w>=700 && $d>=450 && $z>=1000,'Confira as medidas e a porta do box.');
                 $fixture['slider']=true;

@@ -456,7 +456,10 @@ try {
     const box={...piece,kind:'corner',w:800,d:800,z:1900};
     for(const invalid of [{...piece,slider:true},{...box,slider:1},{...box,slider:true,w:500}])
         await save(fixed([invalid]),422);
-    for(const entry of [box,{...box,slider:true},box]){
+    const cabin={...box,kind:'cabin'};
+    for(const invalid of [{...cabin,slider:true},{...cabin,w:699},{...cabin,d:499},{...cabin,z:999}])
+        await save(fixed([invalid]),422);
+    for(const entry of [box,{...box,slider:true},cabin,{...cabin,kind:'cabinLeft'},box]){
         assert.deepEqual((await save(fixed([entry]))).houses.at(-1).layout.fixtures,[entry]);
         assert.deepEqual((await save(fixed(undefined,'land'))).houses.at(-1).floor.fixtures,[entry]);
     }

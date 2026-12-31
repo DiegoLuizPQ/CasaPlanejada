@@ -321,6 +321,21 @@ function initPlanning() {
         b.onclick=handler;
         return b;
     };
+    // Preferência apenas desta página, fora do layout e do histórico do projeto.
+    function fixtureSwitch(){
+        const root=document.documentElement;
+        const control=button('Mostrar itens fixos','fixture-switch',()=>{
+            const shown=root.toggleAttribute('data-show-fixtures');
+            for(const other of document.querySelectorAll('.fixture-switch'))
+                other.setAttribute('aria-checked',String(shown));
+            document.dispatchEvent(new Event('casa:fixture-visibility'));
+        });
+        control.setAttribute('role','switch');
+        control.setAttribute('aria-checked',String(root.hasAttribute('data-show-fixtures')));
+        return control;
+    }
+    byId('ed-items')?.after(fixtureSwitch());
+    byId('lot-heading')?.parentElement.after(fixtureSwitch());
     const asNumber = (value,area=false) => value==null ? '' :
         (value/(area?1000000:1000)).toLocaleString('pt-BR',{useGrouping:false,maximumFractionDigits:area?6:3});
     const metric = (d,area=false) => {
@@ -771,6 +786,7 @@ function initPlanning() {
             content.append(controls);
             resize(0);
         }
+        if(sketch.querySelector('[data-fixtures]')) content.append(fixtureSwitch());
         content.append(sketch);
         if(land && item.buildings?.length) content.append(siteLegend(item));
         if(!land) {
@@ -845,6 +861,7 @@ function initPlanning() {
             bar.append(element('strong','',key==='land'?'Terreno':'Planta 2D'),
                 button('Ampliar','expand',()=>showDiagram(item,key==='land')));
             visual.append(bar,drawing);
+            if(drawing.querySelector('[data-fixtures]')) visual.append(fixtureSwitch());
             card.classList.add('with-drawing');
             card.append(visual);
         }

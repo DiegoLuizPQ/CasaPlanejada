@@ -55,7 +55,8 @@ function open(opt:Options) {
         const rectangles=list(trial??state);
         const bad=trial || pending()?conflicts(rectangles,opt.frame,state.wall):new Set<string>();
         if(invalid) bad.add(selected);
-        return {rectangles,fixtures:state.fixtures,skins:state.skins,canopy:state.canopy,wall:state.wall,selected,bathSelected,bad,openings:state.openings??[],
+        return {rectangles,fixtures:document.documentElement.hasAttribute('data-show-fixtures')?state.fixtures:undefined,
+            skins:state.skins,canopy:state.canopy,wall:state.wall,selected,bathSelected,bad,openings:state.openings??[],
             handle:canResize(),grid:enabled('grid')?step():0,
             dims:enabled('dims'),dragging:!!trial};
     },el('fit'));
@@ -311,6 +312,7 @@ function open(opt:Options) {
         toggle('pan',false);
         choose(picker.value.replace(/^bath:/,''),picker.value.startsWith('bath:'));
     },opts);
+    document.addEventListener('casa:fixture-visibility',()=>view.redraw(),opts);
     el('step').addEventListener('change',()=>view.redraw(),opts);
     el('coords').addEventListener('submit',e=>{
         e.preventDefault();

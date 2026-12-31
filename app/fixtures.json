@@ -18,6 +18,8 @@
     "lowTap": ["Torneira","Mesa · bica baixa",50,140,850],
     "tallTap": ["Torneira","Mesa · bica alta",55,210,900],
     "wallTap": ["Torneira","Parede",65,200,1150],
+    "cabin": ["Box","Cabine completa · direita",900,900,1900],
+    "cabinLeft": ["Box","Cabine completa · esquerda",900,900,1900],
     "screen": ["Box","Frontal · entrada à direita",1200,800,1900],
     "corner": ["Box","Canto · entrada à direita",900,900,1900],
     "mirror": ["Box","Canto · entrada à esquerda",900,900,1900]

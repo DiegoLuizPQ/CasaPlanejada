@@ -333,6 +333,10 @@ $areas = [
             <button type="button" id="fx-adapt" hidden></button>
             <div id="fx-options" hidden>
                 <label>Na planta<select id="fx-list"></select></label>
+                <label id="fx-box" hidden>Modelo do box
+                    <select id="fx-shell"></select>
+                    <small>Trocar o modelo mantém posição, medidas e giro.</small>
+                </label>
                 <div class="fx-row">
                     <button type="button" id="fx-turn">Girar 90°</button>
                     <button type="button" id="fx-remove">Remover</button>

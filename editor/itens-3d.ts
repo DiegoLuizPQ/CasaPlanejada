@@ -1,4 +1,4 @@
-import {at,boxFront,category,inset,glass,isBox,isHeavy,type Fixture} from './itens';
+import {at,boxFront,category,inset,glass,hasDoor,isBox,isCabin,isHeavy,type Fixture} from './itens';
 import {solid,type Portal,type World} from './volumes';
 
 type V=[number,number,number];
@@ -41,7 +41,16 @@ export function drawItem(f:Fixture,point:(x:number,h:number,z:number)=>V,block:B
             part(x,y,15,15,0,z,dark);part(x+a-15,y+b-15,15,15,0,z,dark);
             obstacle(x,y,a,b,z);
         }
-        if(f.slider){
+        if(isCabin(k)){
+            // Perfis largos no alto ajudam a distinguir a cabine na vista de cima.
+            const rail=0x28585c;
+            for(const y of [0,d-32]) part(0,y,w,32,z-25,z+2,rail);
+            for(const x of [0,w-32]){
+                part(x,32,32,d-64,z-25,z+2,rail);
+                part(x,d-32,32,32,0,z-25,rail);
+            }
+        }
+        if(hasDoor(f)){
             const {x,gap,left}=boxFront(f);
             const a=p(left?x+gap:x,d-30,0),b=p(left?x:x+gap,d-30,0);
             const door:Portal={...solid(a,b,z/1000,.018),box:true,kind:'glassSlide'};
